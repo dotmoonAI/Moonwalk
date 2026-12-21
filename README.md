@@ -2,6 +2,18 @@
 
 Moonwalk, by DotMoon: say what you want done, and it does it on your computer with a cursor of its own.
 
+## Windows app
+
+`app/` is the Moonwalk app: the moon, a text box, and sign-in through Supabase. It can't use the computer yet.
+
+```bash
+cd app
+npm install
+npm start      # run it
+npm test       # test the sign-in
+npm run dist   # build dist/Moonwalk.exe
+```
+
 ## Websites
 
 Two self-contained pages in `docs/`, with no build step:

@@ -1,0 +1,30 @@
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;src:url(hanken-latin.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;src:url(hanken-latin-ext.woff2) format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{color-scheme:dark;background:#000;color:#fff;font:500 16px/1.5 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{height:100vh;display:flex;flex-direction:column;user-select:none;overflow:hidden}
+header{height:36px;flex:none;-webkit-app-region:drag}
+main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 28px;text-align:center}
+#moon{width:112px;fill:#fff;margin-bottom:10px;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.busy #moon,.loading #moon{animation:breathe 2s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45;transform:scale(.95)}}
+h1{font-size:34px;font-weight:600;letter-spacing:-.032em;line-height:1.05;overflow-wrap:anywhere}
+p{color:#b9b9b9;min-height:1.5em;max-width:300px;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#login,#ask{width:100%;max-width:320px;margin-top:8px}
+#login{display:flex;flex-direction:column;gap:10px}
+#login button{padding:12px;border-radius:99px;background:#fff;color:#000}
+#login button+button:not([hidden]){background:#1c1c1c;color:#fff}
+#login button:hover{opacity:.85}
+#ask{display:flex;padding:5px;border-radius:99px;background:#1c1c1c;border:1px solid #333}
+#ask:focus-within{border-color:#888}
+#text{flex:1;min-width:0;padding:6px 14px;font:inherit;color:#fff;background:none;border:0;outline:0;user-select:text}
+#text::placeholder{color:#8f8f8f}
+#ask button{width:38px;height:38px;border-radius:50%;background:#fff;color:#000}
+footer{height:44px;flex:none;display:flex;justify-content:space-between;gap:16px;padding:0 20px;font-size:13px;color:#b9b9b9}
+#who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#out{flex:none;height:20px} #out:hover{color:#fff}
+body:not(.in) :is(#ask,footer *){display:none} .in #login{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

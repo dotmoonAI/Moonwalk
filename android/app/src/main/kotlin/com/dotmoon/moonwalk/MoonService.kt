@@ -58,6 +58,7 @@ class MoonService : AccessibilityService(), Host {
     private var bars: Boolean? = null
     private var away = false
     private var quietUntil = 0L
+    private var pressedUntil = 0L
     private var shrinking: Job? = null
 
     // ---------- coming and going ----------
@@ -133,7 +134,8 @@ class MoonService : AccessibilityService(), Host {
         val hand = object : View(this) {
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                    if (working && SystemClock.uptimeMillis() > quietUntil) Moon.control.stop(Why.Grabbed)
+                    val echo = event.deviceId <= 0 && event.eventTime <= pressedUntil
+                    if (working && !echo && event.eventTime > quietUntil) Moon.control.stop(Why.Grabbed)
                     return false
                 }
                 // The page draws in the other window, so it gets the touch from here.
@@ -228,6 +230,15 @@ class MoonService : AccessibilityService(), Host {
         aside = true
         arrange()
         try { delay(48); act() } finally { aside = false; quietUntil = SystemClock.uptimeMillis() + 120; arrange() }
+    }
+
+    /**
+     * Android tells every floating window about a press an app made through accessibility, as if someone had
+     * touched beside it. That one comes from no touchscreen, so a real finger still counts in the meantime.
+     */
+    fun pressing(act: () -> Boolean): Boolean {
+        pressedUntil = Long.MAX_VALUE
+        try { return act() } finally { pressedUntil = SystemClock.uptimeMillis() + 1000 }
     }
 
     /** Sends the cursor somewhere. Says whether it was already out. */

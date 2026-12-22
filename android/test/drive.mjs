@@ -62,6 +62,24 @@ async function type(text) {
   await until('it hears the keys', async () => (await ask(false, `document.querySelector('#text').value`)) === text);
 }
 
+const failed = [];
+/** One thing at a time, each from rest, so one failure doesn't hide the others. */
+async function scene(name, act) {
+  console.log(`-- ${name}`);
+  try {
+    await until('it is at rest', async () => (await mode()) === 'idle');
+    await wait(1500);
+    await listen();
+    await act();
+  } catch (e) {
+    failed.push(name);
+    console.log('FAIL', name, '·', e.message);
+    try { picture('failed'); console.log((await ask(false, `heard.splice(0).join('\\n')`)).slice(-2500)); } catch (e) { console.log(e.message); }
+    console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1200) })).join('\n'));
+    sh('input tap 500 1900'); await wait(500); sh('input keyevent 3');
+  }
+}
+
 try {
   sh('cmd overlay enable com.android.internal.display.cutout.emulation.hole');
   sh('settings put global window_animation_scale 1');
@@ -93,54 +111,58 @@ try {
   await press(true, '#skip');
   await until('it moves in around the camera', async () => (await mode()) === 'island', 30_000);
   await wait(1200); picture('hello');
+  sh('input tap 500 1900');
 
-  await type('internet please');
-  picture('typed');
-  sh('input keyevent 66');
-  await until('it opens Settings and taps a row', () => seen.think.some(b => b.goal.startsWith('internet') && b.history.length >= 2), 40_000);
-  picture('working');
-  await until('it says so', async () => (await words()).includes('looking at it'));
-  picture('done');
-  const first = seen.think.filter(b => b.goal.startsWith('internet'));
-  check('it knows the day, the time and the battery', /202\d/.test(first[0].time) && /%/.test(first[0].battery), JSON.stringify([first[0].time, first[0].battery]));
-  check('it read the page behind the row', /Internet|Airplane/.test(first.at(-1).screen), first.at(-1).screen.slice(0, 600));
-  check('it leaves itself out', !first.some(b => /Moonwalk/.test(b.screen.split('\n').slice(1).join())), first.at(-1).screen.slice(0, 600));
-  console.log(first.map(b => JSON.stringify(b.history.at(-1)?.results)).join(' '));
-
-  await until('it goes to rest', async () => (await mode()) === 'idle');
-  await wait(1800); picture('rest');
-  await type('search battery'); sh('input keyevent 66');
-  await until('it types into another app', async () => (await words()).includes('Typed it'), 45_000);
-  picture('search');
-
-  await until('it goes to rest', async () => (await mode()) === 'idle');
-  await type('send it'); sh('input keyevent 66');
-  await until('it asks before sending', async () => (await mode()) === 'ask');
-  await wait(900); picture('ask');
-  await press(false, '#yes');
-  await until('it goes on after a yes', async () => (await words()).includes('Sent'));
-
-  await until('it goes to rest', async () => (await mode()) === 'idle');
-  await type('slow one'); sh('input keyevent 66');
-  await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));
-  await wait(900);
-  sh('input tap 500 1500');
-  await until('a touch stops it', async () => (await words()).includes('I’ve stopped'), 5000);
-  picture('stopped');
-
-  await until('it goes to rest', async () => (await mode()) === 'idle');
-  await press(false, '#open');
-  await until('it listens', async () => (await mode()) === 'listening');
-  await wait(2500); picture('listening');
-  check('it is still listening', (await mode()) === 'listening', await ask(false, `document.querySelector('#text').placeholder`));
-  const ears = sh('dumpsys audio').split('\n').filter(l => /silenced/i.test(l) && l.includes('moonwalk'));
-  check('Android lets it hear over another app', ears.some(l => /silenced:false|not silenced/i.test(l)), ears.join(' | ') || 'no recording at all');
-  sh('input tap 500 2100');
-  await until('it goes to rest', async () => (await mode()) === 'idle');
-  await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
-  sh('input tap 500 2100');
-  await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);
+  await scene('a task in Settings', async () => {
+    await type('internet please');
+    picture('typed');
+    sh('input keyevent 66');
+    await until('it opens Settings and taps a row', () => seen.think.some(b => b.goal.startsWith('internet') && b.history.length >= 2), 40_000);
+    picture('working');
+    await until('it says so', async () => (await words()).includes('looking at it'));
+    picture('done');
+    const first = seen.think.filter(b => b.goal.startsWith('internet'));
+    check('it knows the day, the time and the battery', /202\d/.test(first[0].time) && /%/.test(first[0].battery), JSON.stringify([first[0].time, first[0].battery]));
+    check('it read the page behind the row', /Internet|Airplane/.test(first.at(-1).screen), first.at(-1).screen.slice(0, 600));
+    check('it leaves itself out', !first.some(b => /Moonwalk/.test(b.screen.split('\n').slice(1).join())), first.at(-1).screen.slice(0, 600));
+    console.log(first.map(b => JSON.stringify(b.history.at(-1)?.results)).join(' '));
+  });
+  await scene('typing into another app', async () => {
+    await type('search battery'); sh('input keyevent 66');
+    await until('it types into another app', async () => (await words()).includes('Typed it'), 45_000);
+    picture('search');
+  });
+  await scene('asking first', async () => {
+    await type('send it'); sh('input keyevent 66');
+    await until('it asks before sending', async () => (await mode()) === 'ask');
+    await wait(900); picture('ask');
+    await press(false, '#yes');
+    await until('it goes on after a yes', async () => (await words()).includes('Sent'));
+  });
+  await scene('letting go', async () => {
+    await type('slow one'); sh('input keyevent 66');
+    await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));
+    await wait(900);
+    sh('input tap 500 1500');
+    await until('a touch stops it', async () => (await words()).includes('I’ve stopped'), 5000);
+    picture('stopped');
+  });
+  await scene('hearing', async () => {
+    await press(false, '#open');
+    await until('it listens', async () => (await mode()) === 'listening');
+    await wait(2500); picture('listening');
+    check('it is still listening', (await mode()) === 'listening', await ask(false, `document.querySelector('#text').placeholder`));
+    const ears = sh('dumpsys audio').split('\n').filter(l => /silenced/i.test(l) && l.includes('moonwalk'));
+    check('Android lets it hear over another app', ears.some(l => /silenced:false|not silenced/i.test(l)), ears.join(' | ') || 'no recording at all');
+    sh('input tap 500 2100');
+  });
+  await scene('options', async () => {
+    await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
+    sh('input tap 500 2100');
+    await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);
+  });
   check('nothing crashed', !/FATAL EXCEPTION[\s\S]{0,300}moonwalk/.test(String(adb('logcat', '-d', '-b', 'crash'))));
+  if (failed.length) throw new Error(failed.join(', '));
   console.log('ALL GOOD');
   process.exit(0);
 } catch (e) {
@@ -151,7 +173,7 @@ try {
   try {
     const log = String(adb('logcat', '-d'));
     writeFileSync('pictures/log.txt', log);
-    console.log(log.split('\n').filter(l => /moonwalk|AndroidRuntime|chromium|\bDEBUG\b|libc/i.test(l)).slice(-90).join('\n'));
+    console.log(log.split('\n').filter(l => /AndroidRuntime|FATAL|\bDEBUG\b|CONSOLE\((?!0)|ANR in/.test(l)).slice(-60).join('\n'));
   } catch (e) { console.log(e.message); }
   process.exit(1);
 }

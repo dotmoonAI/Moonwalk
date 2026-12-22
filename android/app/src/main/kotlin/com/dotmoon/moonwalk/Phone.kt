@@ -244,7 +244,7 @@ class Phone(private val service: MoonService) : Hands {
             val n = at ?: return false
             if (action in n.actionList) {
                 val outer = Rect().also(n::getBoundsInScreen)
-                return outer.contains(box) && n.performAction(action.id)
+                return outer.contains(box) && service.pressing { n.performAction(action.id) }
             }
             at = n.parent
         }

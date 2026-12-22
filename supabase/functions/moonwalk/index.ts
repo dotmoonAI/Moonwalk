@@ -8,8 +8,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
-// Tried in this order. All of them are free, so when one is used up or down, the next one takes over.
-const MODELS = env('BRAIN_MODELS', 'gemini-helium,gemini-3.6-flash,nvidia/nemotron-3.5-super-vl:free').split(',').map(m => m.trim()).filter(Boolean);
+// Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
+const MODELS = env('BRAIN_MODELS', 'gemini-4-hydrogen,gemini-helium,nvidia/nemotron-3.5-super-vl:free').split(',').map(m => m.trim()).filter(Boolean);
 const VOICE = env('VOICE_ID', '536d3a5e000945adb7038665781a4aca');
 const LIMIT = Number(env('WEEKLY_LIMIT', '2000'));
 const COST = { think: 2, speak: 1, listen: 1, remember: 1 };
@@ -303,7 +303,8 @@ function google(model: string, q: Question, stream: boolean): [string, RequestIn
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: q.instructions }] },
       contents: [{ role: 'user', parts: q.content.map(p => 'text' in p ? p : { inlineData: { mimeType: 'image/jpeg', data: p.jpeg } }) }],
-      generationConfig: { maxOutputTokens: q.max, thinkingConfig: { thinkingLevel: 'MINIMAL' }, responseMimeType: 'application/json', responseJsonSchema: q.schema },
+      // Hydrogen always thinks a little, and that counts towards its length.
+      generationConfig: { maxOutputTokens: q.max + 4000, thinkingConfig: { thinkingLevel: model.includes('hydrogen') ? 'LOW' : 'MINIMAL' }, responseMimeType: 'application/json', responseJsonSchema: q.schema },
     }),
   }];
 }
@@ -327,27 +328,52 @@ function wordsIn(data: any): string {
   return data.choices?.[0]?.message?.content ?? data.choices?.[0]?.delta?.content ?? '';
 }
 
-/** Asks each brain in turn, until one gives an answer that `use` can work with. */
-async function brain<T>(q: Question, stream: boolean, use: (response: Response) => Promise<T> | T): Promise<T> {
+/** Models that were slow or overloaded a moment ago. They go to the back of the line for a while. */
+const late = new Map<string, number>();
+
+/** Asks the first brain. When it is slow the next one starts beside it, and the first answer that `use` can work with wins. */
+function brain<T>(q: Question, stream: boolean, use: (response: Response) => Promise<T> | T): Promise<T> {
   if (!brains.length) throw new Problem(503, 'The server is missing its GEMINI_API_KEY.');
   const until = (model: string) => resting.get(model)?.until ?? 0;
-  const awake = brains.filter(model => until(model) < Date.now());
+  const isLate = (model: string) => Number((late.get(model) ?? 0) > Date.now());
+  const line = brains.filter(model => until(model) < Date.now()).sort((a, b) => isLate(a) - isLate(b));
   // If they all rest, the one that is back first knows how long it takes.
   let problem = resting.get(brains.reduce((a, b) => until(b) < until(a) ? b : a))?.why;
-  for (const [i, model] of awake.entries()) {
-    const last = i === awake.length - 1, stop = new AbortController();
-    // A slow one makes way for the next. Once a stream has started it may take its time.
-    const timer = setTimeout(() => stop.abort(), last ? 45_000 : 20_000);
-    try {
-      const [url, init] = (isGoogle(model) ? google : openrouter)(model, q, stream);
-      const response = await outside('brain', url, { ...init, signal: stop.signal }, (status, reason, why) => rest(model, status, reason, why));
-      return await use(response);
-    } catch (e) {
-      console.error('brain', model, e instanceof Error ? e.message : e);
-      problem = e instanceof Problem ? e : new Problem(502, 'My brain isn’t answering. Try again.');
-    } finally { clearTimeout(timer); }
-  }
-  throw problem ?? new Problem(502, 'My brain isn’t answering. Try again.');
+  const running = new Map<string, AbortController>();
+  let patience = 0, over = false;
+  return new Promise((won, lost) => {
+    const next = () => {
+      clearTimeout(patience);
+      const model = line.shift();
+      if (model) { patience = setTimeout(next, running.size ? 3000 : 6000); ask(model); }
+      else if (!running.size) { over = true; lost(problem ?? new Problem(502, 'My brain isn’t answering. Try again.')); }
+    };
+    const ask = async (model: string) => {
+      const stop = new AbortController(), began = Date.now();
+      const timer = setTimeout(() => stop.abort(), 30_000);
+      running.set(model, stop);
+      try {
+        const [url, init] = (isGoogle(model) ? google : openrouter)(model, q, stream);
+        const response = await outside('brain', url, { ...init, signal: stop.signal }, (status, reason, why) => rest(model, status, reason, why));
+        const result = await use(response);
+        if (over) return;
+        over = true;
+        clearTimeout(patience);
+        running.delete(model);
+        for (const [other, stop] of running) { late.set(other, Date.now() + 60_000); stop.abort(); }
+        console.log('brain', model, 'took', Date.now() - began, 'ms');
+        won(result);
+      } catch (e) {
+        if (over) return;
+        running.delete(model);
+        late.set(model, Date.now() + 60_000);
+        console.error('brain', model, e instanceof Error ? e.message : e);
+        problem = e instanceof Problem ? e : new Problem(502, 'My brain isn’t answering. Try again.');
+        next();
+      } finally { clearTimeout(timer); }
+    };
+    next();
+  });
 }
 
 /** Asks the AI for an answer in exactly the shape of `schema`. */

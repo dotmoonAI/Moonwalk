@@ -190,9 +190,9 @@ $('#light').onclick = () => { if (!busy) light(dark()); };
 /* ---------- it opens with a mistake, and Moonwalk fixes it ---------- */
 dot.voice = () => bar.level.you;
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const b = $('#hero').getBoundingClientRect(); dot.point(e.clientX - b.left, e.clientY - b.top); } }, { passive: true });
-$('#hero').addEventListener('click', e => { const b = $('#hero').getBoundingClientRect(); if (!e.target.closest('button,a,.pill') && dot.near(e.clientX - b.left, e.clientY - b.top)) dot.dive(); });
-// Keep pressing, and you keep falling
-$('#hero').addEventListener('pointerdown', e => { const b = $('#hero').getBoundingClientRect(); if (e.target.closest('button,a,.pill') || !dot.near(e.clientX - b.left, e.clientY - b.top)) return; dot.hold = true; const stop = () => { dot.hold = false; }; for (const w of ['pointerup', 'pointercancel']) addEventListener(w, stop, { once: true }); });
+const onDot = e => { const b = $('#hero').getBoundingClientRect(); return !e.target.closest('button,a,.pill') && dot.near(e.clientX - b.left, e.clientY - b.top); };
+// Press the logo, and you fall in again
+$('#hero').addEventListener('click', async e => { if (busy || still || !onDot(e)) return; busy = true; root.classList.add('film'); await dot.enter(); root.classList.remove('film'); busy = false; });
 async function opening() {
   dot.night = +dark();
   if (still || scrollY > 40) { pill.querySelector('b span').textContent = L.ask; dot.appear(); return; }
@@ -206,7 +206,7 @@ async function film() {
   root.classList.add('film');
   // The dot that ends the headline is the one that opens. Languages that end differently get one of their own.
   const end = thing.firstChild, at = document.createRange(), full = /[.。]$/.test(L.was); let from; if (full) { at.setStart(end, L.was.length - 1); at.setEnd(end, L.was.length); const b = at.getBoundingClientRect(), hero = $('#hero').getBoundingClientRect(), size = parseFloat(getComputedStyle(h1).fontSize), x = fit.x; x.font = `600 100px ${getComputedStyle(h1).fontFamily}`; const m = x.measureText(L.was.at(-1)), k = size / 100, high = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * k; from = [b.left - hero.left + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2 * k, (b.top + b.bottom) / 2 - hero.top + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - m.actualBoundingBoxAscent) * k + high / 2, high / 2]; at.surroundContents(document.createElement('i')); }
-  await dot.enter(from); root.classList.remove('film'); await wait(1300);
+  await dot.enter(from); root.classList.remove('film'); await wait(1200);
 }
 async function fix() {
   await act(L.ask, async () => {

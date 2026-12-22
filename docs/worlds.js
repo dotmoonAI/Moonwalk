@@ -1,6 +1,6 @@
 /* The opening of DotMoon's page: everything there is to know, inside one dot. The dot that ends the headline opens, and the camera falls in.
-   Every world hides a dot, and in that dot is the next world: a question, the planets, the Earth, a city, an eye, a maze, mathematics,
-   machines, music, a flower, a cell, an atom, a game, software. And the last one ends in the question again, so it never stops.
+   Every world hides a dot, and in that dot is the next, bigger world: a question, an atom, a cell, a flower, an eye, a maze, mathematics,
+   machines, music, software, a game, a city, the planets, the Earth. And the dots that draw the Earth's land become DotMoon's logo.
    Each world is drawn in a circle of radius 1. `door` says where its dot is, how big, and how much the camera rolls on the way in. */
 const { sin, cos, PI, min, max, abs, hypot, floor, sqrt, atan2, exp, log } = Math, TAU = PI * 2;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), smooth = (t, a = 0, b = 1) => { t = clamp((t - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -35,60 +35,37 @@ const WORLDS = [
       p.c.lineCap = 'butt'; p.c.lineJoin = 'round'; p.line(.152, c => { c.arc(0, -.235, .225, PI * 1.03, PI * 2.20); c.bezierCurveTo(.095, -.01, .0, .03, 0, .27); });
     },
   },
-  // ---------- the planets ----------
+  // ---------- matter ----------
   {
-    door(t) { const a = 2.45 - t * .10; return [cos(a) * .47, sin(a) * .47, .068, -.7]; },
-    stars: (r => [...Array(150)].map(() => { const a = r() * TAU, d = .2 + .8 * sqrt(r()); return [cos(a) * d, sin(a) * d, .0014 + .003 * r() ** 3]; }))(chance(4)),
+    door: () => [0, 0, .078, -.85], names: 'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe'.split(' '),
     draw(p, t) {
-      for (const [x, y, r] of this.stars) p.dot(x, y, r); for (const [r, w] of [[.20, .004], [.31, .004], [.47, .006], [.62, .004], [.76, .004], [.87, .004]]) p.ring(0, 0, r, w);
-      p.line(.0035, c => { for (let i = 0; i < 180; i++) { const a = i / 180 * TAU + t * .01, r = i % 15 ? i % 5 ? .955 : .94 : .915; c.moveTo(cos(a) * r, sin(a) * r); c.lineTo(cos(a) * .975, sin(a) * .975); } });
-      p.shape(c => { for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + t * .05, l = i % 2 ? .146 : .168; c.moveTo(cos(a - .07) * .115, sin(a - .07) * .115); c.lineTo(cos(a) * l, sin(a) * l); c.lineTo(cos(a + .07) * .115, sin(a + .07) * .115); } }); p.dot(0, 0, .108);
-      for (const [r, a0, v, s] of [[.20, 1, .5, .017], [.31, 4.2, .3, .029], [.62, 5.6, .072, .024], [.76, .35, .05, .078], [.87, 3.75, .034, .052]]) {
-        const a = a0 - t * v, x = cos(a) * r, y = sin(a) * r; p.dot(x, y, s + .014, p.paper); p.dot(x, y, s);
-        if (s === .078) { p.c.save(); p.c.beginPath(); p.c.arc(x, y, s, 0, TAU); p.c.clip(); for (const [d, w] of [[-.042, .008], [-.014, .013], [.022, .007], [.047, .01]]) p.line(w, c => { c.moveTo(x - .1, y + d); c.lineTo(x + .1, y + d); }, p.paper); p.c.restore(); }
-        if (s === .052) { p.line(.021, c => c.ellipse(x, y, .103, .028, -.4, 0, TAU), p.paper); p.line(.010, c => c.ellipse(x, y, .100, .026, -.4, 0, TAU)); p.shape(c => c.arc(x, y, s, PI - .4, TAU - .4)); }
-      }
-      const [x, y, r] = this.door(t), m = t * .8; p.dot(x, y, r + .016, p.paper); p.ring(x, y, .115, .0035); p.dot(x + cos(m) * .115, y + sin(m) * .115, .015);
+      const { c } = p; for (const [i, n] of this.names.entries()) { const a = i / 54 * TAU + t * .03; p.write(n, sin(a) * .945, -cos(a) * .945, .056, a); } p.ring(0, 0, .885, .004);
+      for (let i = 0; i < 9; i++) { const a = i / 9 * PI + t * .02; p.line(.0055, c => c.ellipse(0, 0, .80, .235, a, 0, TAU)); }
+      for (let i = 0; i < 9; i++) { const a = i / 9 * PI + t * .02; for (let k = 0; k < 14; k++) { const b = t * (1.5 + .13 * i) * (i % 2 ? 1 : -1) + i * 2.1 - k * .035 * (i % 2 ? 1 : -1), x = cos(b) * .80, y = sin(b) * .235, q = .027 * (1 - k / 14); p.dot(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a), k ? q * .8 : .027); } }
+      p.dot(0, 0, .185, p.paper); for (let i = 0; i < 14; i++) { const a = i * 2.399963 + t * .12, d = .118 + .012 * sin(t * .9 + i * 2), x = cos(a) * d, y = sin(a) * d; p.dot(x, y, .043, p.paper); p.dot(x, y, .037); if (i % 2) p.dot(x, y, .026, p.paper); } p.dot(0, 0, .092, p.paper);
     },
   },
-  // ---------- the Earth, and everything that crosses it ----------
+  // ---------- life ----------
   {
-    land: 'AwAADBIG_cR_n_rRv_8_yQP__4D8wEf_-QB_cBP__9AB_4AP___gAB_8AP-__4AAP_AAxm__wAAD_gAET3_9AAAB_gADwf__kAAAD8AAP____AAAABwAAP_u__wAAAAGEAA__-ffAAAAADkAA__uHGAAAAAAMAAP__AQ4AAAAAADgAf_-BAgAAAAAAHwAd_8ABAAAAAAAP4AA_4AAIAAAAAAP-AA_wABIYAAAAAP_gAfwAAgHAAAAAP_gAfgAAACAAAAAf8AD-QAAEAAAAAB_gAfkAAH4CAAAA_gAPsAAf4AAAAB8AA8AAD_gAAAAeAAOAAB_gAAAA4AAgAAIcAAAAcAAAAAAYIAABAAAAAAAIAADAAAAAAAAAAgAAAAAAAAEAAAAAA',
-    towns: [[40.7, -74], [51.5, 0], [35.7, 139.7], [-23.5, -46.6], [6.5, 3.4], [28.6, 77.2], [-33.9, 18.4], [55.7, 37.6], [30, 31.2], [1.3, 103.8], [-1.3, 36.8], [48.8, 2.3], [64.1, -21.9], [19.4, -99.1], [41, 29], [24.4, 54.4], [14.7, -17.4], [-34.6, -58.4]],
-    trips: [[0, 1], [3, 4], [1, 5], [4, 10], [6, 8], [7, 9], [11, 16], [12, 7], [0, 16], [3, 6], [8, 15], [14, 1], [10, 5], [13, 11], [17, 4], [6, 9], [15, 2], [3, 11]],
-    spin: t => (14 + 34 * sin(t * .11)) * PI / 180,
-    at(lat, lon, t) { const a = lat * PI / 180, b = lon * PI / 180 - this.spin(t), y = sin(a), z = cos(a) * cos(b), k = .21; return [cos(a) * sin(b), -(y * cos(k) - z * sin(k)), y * sin(k) + z * cos(k)]; },
-    door(t) { const [x, y] = this.at(4, 21, t); return [x * .8, y * .8, .062, .75]; },
-    dots() { let i = 0; const all = [], abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; for (let lat = 78; lat >= -54; lat -= 4) { const m = Math.round(90 * cos(lat * PI / 180)); for (let j = 0; j < m; j++, i++) if (abc.indexOf(this.land[floor(i / 6)]) >> 5 - i % 6 & 1) all.push([lat, -180 + 360 * (j + .5) / m]); } return all; },
+    door: t => [-.10 + .012 * sin(t * .5), .05 + .012 * cos(t * .43), .105, .65],
+    blob(c, x, y, r, t, seed, wob = .035) { for (let i = 0; i <= 72; i++) { const a = i / 72 * TAU, d = r * (1 + wob * sin(a * 3 + t * .6 + seed) + wob * .7 * sin(a * 5 - t * .45 + seed * 2)); c.lineTo(x + cos(a) * d, y + sin(a) * d); } c.closePath(); },
     draw(p, t) {
-      this.all ??= this.dots(); const R = .8, [dx, dy] = this.door(t); p.ring(0, 0, R + .012, .007); p.ring(0, 0, R + .05, .0025);
-      p.shape(c => { for (const [lat, lon] of this.all) { const [x, y, z] = this.at(lat, lon, t); if (z < .03 || !p.sees(x * R, y * R, .03) || hypot(x * R - dx, y * R - dy) < .088) continue; const r = .0215 * sqrt(z); c.moveTo(x * R + r, y * R); c.arc(x * R, y * R, r, 0, TAU); } });
-      for (const [i, [a, b]] of this.trips.entries()) {
-        const s = (t * .17 + i * .377) % 1.5, A = this.at(...this.towns[a], t), B = this.at(...this.towns[b], t), w = Math.acos(clamp(A[0] * B[0] + A[1] * B[1] + A[2] * B[2], -1, 1)), from = smooth(s, .55, 1.3), to = smooth(s, 0, .8); if (to - from < .004) continue;
-        const spot = k => { const u = sin((1 - k) * w) / sin(w), v = sin(k * w) / sin(w), h = R * (1 + .30 * w / 2 * sin(k * PI)); return [0, 1, 2].map(q => (A[q] * u + B[q] * v) * h); };
-        for (const [paint, thick] of [[p.paper, .021], [p.ink, .0095]]) p.line(thick, c => { let on = false; for (let k = 0; k <= 30; k++) { const [x, y, z] = spot(mix(from, to, k / 30)); if (z < 0 && hypot(x, y) < R) { on = false; continue; } on ? c.lineTo(x, y) : c.moveTo(x, y); on = true; } }, paint);
-        const [x, y, z] = spot(to); if (z > 0) { p.dot(x, y, .022, p.paper); p.dot(x, y, .016); }
-      }
-      p.ring(dx, dy, .079, .005);
-      p.line(.004, c => c.ellipse(0, 0, .945, .25, -.42, 0, TAU)); for (let i = 0; i < 3; i++) { const a = t * .3 + i * TAU / 3, x = cos(a) * .945, y = sin(a) * .25, q = cos(-.42), s = sin(-.42); p.dot(x * q - y * s, x * s + y * q, .014); }
+      const { c } = p, [x, y] = this.door(t), r = chance(12); c.lineJoin = c.lineCap = 'round';
+      for (const [a, b, s, q] of [[.80, -.62, .30, 1], [-.86, .60, .27, 2], [.74, .74, .33, 3], [-.72, -.80, .31, 4], [1.03, .10, .20, 5], [-1.04, -.12, .19, 6]]) { p.line(.016, c => this.blob(c, a, b, s, t, q)); p.dot(a + .02 * sin(t * .4 + q), b, s * .3); for (let i = 0; i < 9; i++) { const g = i * 2.4 + q + t * .05, d = s * (.48 + .035 * (i % 5)); p.dot(a + cos(g) * d, b + sin(g) * d, .008 + .006 * (i % 3)); } }
+      p.shape(c => this.blob(c, 0, 0, .70, t, 0, .024), p.paper); p.line(.026, c => this.blob(c, 0, 0, .70, t, 0, .024)); p.line(.005, c => this.blob(c, 0, 0, .665, t, 0, .024));
+      for (const [k, d] of [.225, .262, .299, .336].entries()) p.line(.0105, c => { for (let i = 0; i <= 60; i++) { const a = mix(-2.6 + k * .16, .55 + k * .25, i / 60), e = d + .011 * sin(a * 13 + t * .8 + k * 2); c.lineTo(x + cos(a) * e, y + sin(a) * e); } });
+      p.ring(x, y, .165, .012); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + t * .06; p.dot(x + cos(a) * .165, y + sin(a) * .165, .0125, p.paper); }
+      for (const [a, b, g, l] of [[.36, .30, .5, .2], [-.38, .42, -.5, .19], [.40, -.22, -1.0, .18], [-.42, -.27, .7, .17], [.03, .50, .05, .17]]) { c.save(); c.translate(a + .012 * sin(t * .5 + a * 9), b + .012 * cos(t * .4 + b * 9)); c.rotate(g + .08 * sin(t * .3 + a * 5)); p.box(-l / 2, -.05, l, .1, .05); p.line(.0115, c => { for (let i = 0; i <= 8; i++) c.lineTo(-l / 2 + .03 + i * (l - .06) / 8, i % 2 ? .027 : -.027); }, p.paper); c.restore(); }
+      for (let i = 0; i < 95; i++) { const a = r() * TAU, d = .20 + .44 * sqrt(r()), v = .15 * (r() - .5), s = .0035 + .009 * r() ** 3; p.dot(cos(a + t * v) * d, sin(a + t * v) * d, s); }
     },
   },
-  // ---------- a city, from above ----------
+  // ---------- a flower: the angle nature counts with ----------
   {
-    heart: [-.16, .10], door() { return [...this.heart, .088, -.9]; },
-    plan() {
-      const r = chance(21), R = [.165, .285, .42, .575, .75, .945, 1.16, 1.4], many = [12, 12, 24, 24, 48, 48, 48], all = []; for (let i = 0; i < 7; i++) for (let j = 0; j < many[i]; j++) { const kind = r(), cut = R[i + 1] - R[i] > .13 && kind < .55; const [a, b, s] = [R[i], R[i + 1], TAU / many[i]]; if (cut) { const m = mix(a, b, .35 + r() * .3); all.push([a, m, j * s, s, 1], [m, b, j * s, s, r() < .1 ? 0 : 1]); } else all.push([a, b, j * s, s, kind > .93 ? 0 : 1]); }
-      this.streets = R; this.cars = [...Array(190)].map(() => { const ring = r() < .5, i = 1 + floor(r() * 5); return { ring, r: R[i], a: ring ? r() * TAU : floor(r() * 12) / 12 * TAU, from: r() * 1.5, way: r() < .5 ? 1 : -1, v: .035 + .05 * r() }; }); return all;
-    },
+    door: () => [0, 0, .088, -.75],
     draw(p, t) {
-      this.blocks ??= this.plan(); const [hx, hy] = this.heart, { c } = p; c.save(); c.translate(hx, hy); p.view[0] -= hx; p.view[1] -= hy;
-      const g = .0135; c.lineJoin = 'round';
-      for (const [r0, r1, a, s, full] of this.blocks) { const m = (r0 + r1) / 2; if (!p.sees(cos(a + s / 2) * m, sin(a + s / 2) * m, .14)) continue; const w = floor(a / (TAU / 12) + .01) * TAU / 12 - a > -.01 ? g * 1.25 : g * .62, e = floor((a + s) / (TAU / 12) + .01) * TAU / 12 - a - s > -.01 ? g * 1.25 : g * .62, A = r0 + g, B = r1 - g;
-        const make = c => { c.arc(0, 0, B, a + w / B, a + s - e / B); c.arc(0, 0, A, a + s - e / A, a + w / A, true); c.closePath(); }; if (full) p.shape(make); else { p.line(.004, make); for (let i = 1; i < 4; i++) for (let j = 1; j < 3; j++) { const q = a + s * i / 4, d = mix(A, B, j / 3); p.dot(cos(q) * d, sin(q) * d, .0095); } } }
-      const river = c => { c.moveTo(-1.5, .95); c.bezierCurveTo(-.7, .75, -.35, .30, .15, .42); c.bezierCurveTo(.6, .52, .62, .0, 1.4, -.25); }; p.line(.115, river); p.line(.103, river, p.paper); c.save(); c.setLineDash([.05, .035, .02, .06]); for (const [o, v] of [[-.024, 1], [.008, .7], [.03, 1.2]]) { c.save(); c.translate(o * .3, o); c.lineDashOffset = -t * .035 * v; p.line(.0032, river); c.restore(); } c.restore();
-      p.ring(0, 0, .105, .003); p.ring(0, 0, .152, .003);
-      for (const q of this.cars) { const k = q.from + t * q.v * q.way, d = q.ring ? q.r + q.way * .0055 : .15 + ((k % 1.2) + 1.2) % 1.2, a = q.ring ? q.a + k / q.r * .8 : q.a + q.way * .0065 / d; p.dot(cos(a) * d, sin(a) * d, .0044); }
-      c.restore(); p.view[0] += hx; p.view[1] += hy;
+      const { c } = p, turn = t * .035, leaf = (n, r0, r1, w, off, paint, edge) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + turn + off; c.save(); c.rotate(a); const l = r1 + .012 * sin(t * .7 + i * 2.4), make = c => { c.moveTo(r0, 0); c.bezierCurveTo(r0 + .08, -w * 1.15, l - .16, -w, l, 0); c.bezierCurveTo(l - .16, w, r0 + .08, w * 1.15, r0, 0); }; p.shape(make, paint); p.line(edge, make, p.paper); p.line(.0045, c => { c.moveTo(r0 + .12, 0); c.lineTo(l - .09, 0); }, p.paper); c.restore(); } };
+      leaf(21, .42, .985, .092, .15, p.ink, .012); leaf(21, .40, .86, .086, 0, p.ink, .014); p.dot(0, 0, .565, p.paper);
+      p.shape(c => { for (let i = 14; i < 620; i++) { const r = .0221 * sqrt(i), a = i * 2.399963 + turn * (1 + .0), s = (.0052 + .0102 * smooth(r, .08, .5)) * (1 + .22 * sin(r * 17 - t * 1.1)); if (!p.sees(cos(a) * r, sin(a) * r, .02)) continue; c.moveTo(cos(a) * r + s, sin(a) * r); c.arc(cos(a) * r, sin(a) * r, s, 0, TAU); } }); p.dot(0, 0, .104, p.paper);
     },
   },
   // ---------- somebody's eye ----------
@@ -171,48 +148,6 @@ const WORLDS = [
       }
     },
   },
-  // ---------- a flower: the angle nature counts with ----------
-  {
-    door: () => [0, 0, .088, -.75],
-    draw(p, t) {
-      const { c } = p, turn = t * .035, leaf = (n, r0, r1, w, off, paint, edge) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + turn + off; c.save(); c.rotate(a); const l = r1 + .012 * sin(t * .7 + i * 2.4), make = c => { c.moveTo(r0, 0); c.bezierCurveTo(r0 + .08, -w * 1.15, l - .16, -w, l, 0); c.bezierCurveTo(l - .16, w, r0 + .08, w * 1.15, r0, 0); }; p.shape(make, paint); p.line(edge, make, p.paper); p.line(.0045, c => { c.moveTo(r0 + .12, 0); c.lineTo(l - .09, 0); }, p.paper); c.restore(); } };
-      leaf(21, .42, .985, .092, .15, p.ink, .012); leaf(21, .40, .86, .086, 0, p.ink, .014); p.dot(0, 0, .565, p.paper);
-      p.shape(c => { for (let i = 14; i < 620; i++) { const r = .0221 * sqrt(i), a = i * 2.399963 + turn * (1 + .0), s = (.0052 + .0102 * smooth(r, .08, .5)) * (1 + .22 * sin(r * 17 - t * 1.1)); if (!p.sees(cos(a) * r, sin(a) * r, .02)) continue; c.moveTo(cos(a) * r + s, sin(a) * r); c.arc(cos(a) * r, sin(a) * r, s, 0, TAU); } }); p.dot(0, 0, .104, p.paper);
-    },
-  },
-  // ---------- life ----------
-  {
-    door: t => [-.10 + .012 * sin(t * .5), .05 + .012 * cos(t * .43), .105, .65],
-    blob(c, x, y, r, t, seed, wob = .035) { for (let i = 0; i <= 72; i++) { const a = i / 72 * TAU, d = r * (1 + wob * sin(a * 3 + t * .6 + seed) + wob * .7 * sin(a * 5 - t * .45 + seed * 2)); c.lineTo(x + cos(a) * d, y + sin(a) * d); } c.closePath(); },
-    draw(p, t) {
-      const { c } = p, [x, y] = this.door(t), r = chance(12); c.lineJoin = c.lineCap = 'round';
-      for (const [a, b, s, q] of [[.80, -.62, .30, 1], [-.86, .60, .27, 2], [.74, .74, .33, 3], [-.72, -.80, .31, 4], [1.03, .10, .20, 5], [-1.04, -.12, .19, 6]]) { p.line(.016, c => this.blob(c, a, b, s, t, q)); p.dot(a + .02 * sin(t * .4 + q), b, s * .3); for (let i = 0; i < 9; i++) { const g = i * 2.4 + q + t * .05, d = s * (.48 + .035 * (i % 5)); p.dot(a + cos(g) * d, b + sin(g) * d, .008 + .006 * (i % 3)); } }
-      p.shape(c => this.blob(c, 0, 0, .70, t, 0, .024), p.paper); p.line(.026, c => this.blob(c, 0, 0, .70, t, 0, .024)); p.line(.005, c => this.blob(c, 0, 0, .665, t, 0, .024));
-      for (const [k, d] of [.225, .262, .299, .336].entries()) p.line(.0105, c => { for (let i = 0; i <= 60; i++) { const a = mix(-2.6 + k * .16, .55 + k * .25, i / 60), e = d + .011 * sin(a * 13 + t * .8 + k * 2); c.lineTo(x + cos(a) * e, y + sin(a) * e); } });
-      p.ring(x, y, .165, .012); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + t * .06; p.dot(x + cos(a) * .165, y + sin(a) * .165, .0125, p.paper); }
-      for (const [a, b, g, l] of [[.36, .30, .5, .2], [-.38, .42, -.5, .19], [.40, -.22, -1.0, .18], [-.42, -.27, .7, .17], [.03, .50, .05, .17]]) { c.save(); c.translate(a + .012 * sin(t * .5 + a * 9), b + .012 * cos(t * .4 + b * 9)); c.rotate(g + .08 * sin(t * .3 + a * 5)); p.box(-l / 2, -.05, l, .1, .05); p.line(.0115, c => { for (let i = 0; i <= 8; i++) c.lineTo(-l / 2 + .03 + i * (l - .06) / 8, i % 2 ? .027 : -.027); }, p.paper); c.restore(); }
-      for (let i = 0; i < 95; i++) { const a = r() * TAU, d = .20 + .44 * sqrt(r()), v = .15 * (r() - .5), s = .0035 + .009 * r() ** 3; p.dot(cos(a + t * v) * d, sin(a + t * v) * d, s); }
-    },
-  },
-  // ---------- matter ----------
-  {
-    door: () => [0, 0, .078, -.85], names: 'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe'.split(' '),
-    draw(p, t) {
-      const { c } = p; for (const [i, n] of this.names.entries()) { const a = i / 54 * TAU + t * .03; p.write(n, sin(a) * .945, -cos(a) * .945, .056, a); } p.ring(0, 0, .885, .004);
-      for (let i = 0; i < 9; i++) { const a = i / 9 * PI + t * .02; p.line(.0055, c => c.ellipse(0, 0, .80, .235, a, 0, TAU)); }
-      for (let i = 0; i < 9; i++) { const a = i / 9 * PI + t * .02; for (let k = 0; k < 14; k++) { const b = t * (1.5 + .13 * i) * (i % 2 ? 1 : -1) + i * 2.1 - k * .035 * (i % 2 ? 1 : -1), x = cos(b) * .80, y = sin(b) * .235, q = .027 * (1 - k / 14); p.dot(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a), k ? q * .8 : .027); } }
-      p.dot(0, 0, .185, p.paper); for (let i = 0; i < 14; i++) { const a = i * 2.399963 + t * .12, d = .118 + .012 * sin(t * .9 + i * 2), x = cos(a) * d, y = sin(a) * d; p.dot(x, y, .043, p.paper); p.dot(x, y, .037); if (i % 2) p.dot(x, y, .026, p.paper); } p.dot(0, 0, .092, p.paper);
-    },
-  },
-  // ---------- strategy: a game with more positions than there are atoms ----------
-  {
-    gap: .105, door() { return [0, 0, .048, .8]; },
-    play: '0,0,1 1,1,0 1,0,1 2,0,0 0,1,0 -1,1,1 2,1,1 3,1,0 2,2,1 1,2,0 1,3,1 0,2,1 0,3,0 -1,0,0 -1,-1,1 -2,0,1 -2,1,0 -2,-1,0 -1,-2,1 -3,0,1 0,-1,0 1,-1,1 0,-2,0 1,-2,0 2,-1,1 2,-2,0 3,-1,0 3,0,1 4,0,0 3,-2,1 4,-1,1 -3,2,0 -3,1,1 -4,2,1 -2,3,1 -3,3,0 -4,3,0 -1,4,1 0,4,1 -2,4,0 1,4,0 2,4,0 3,3,1 4,2,0 4,3,1 5,2,1 5,1,0 6,3,1 -4,-2,1 -3,-3,0 -4,-3,0 -5,-2,0 -2,-4,0 -1,-4,1 0,-4,1 -5,-1,1 -6,-3,1 1,-5,0 3,-5,1 4,-4,0 5,-4,1 5,-3,0 6,-2,1 2,-4,1 -1,6,0 1,6,1 3,6,0 4,5,1 -4,5,0 -5,4,1 -6,1,0 -6,0,1 7,0,0 6,-1,0 -3,-6,1 -1,-7,0 1,-7,1 -5,-5,0 5,5,0 -3,7,1 -7,-2,0'.split(' ').map(s => s.split(',').map(Number)),
-    draw(p, t, age) {
-      const g = this.gap, { c } = p, n = 34 + 48 * smooth(age, 0, 4.4); c.lineCap = 'butt'; p.line(.0052, c => { for (let i = -10; i <= 10; i++) { c.moveTo(i * g, -1.1); c.lineTo(i * g, 1.1); c.moveTo(-1.1, i * g); c.lineTo(1.1, i * g); } }); for (const i of [-6, 0, 6]) for (const j of [-6, 0, 6]) p.dot(i * g, j * g, .013);
-      for (const [i, [x, y, white]] of this.play.entries()) { const k = smooth(n - i, 0, 2.6); if (!k) break; const r = .048 * (1 + .7 * (1 - k)) * min(1, k * 3), a = x * g, b = y * g; p.dot(a, b, r + .006, p.paper); if (white) p.dot(a, b, r); else { p.dot(a, b, r, p.ink); p.dot(a, b, r - .0085, p.paper); } if (i && n - i > 1 && n - i < 3.2) p.ring(a, b, .024, .007, white ? p.paper : p.ink); }
-    },
-  },
   // ---------- and what we make with all of it ----------
   {
     door: () => [.02, .505, .072, -.6],
@@ -230,59 +165,158 @@ const WORLDS = [
       const m = smooth(age, 1.4, 3.4), hx = mix(.46, .115, m), hy = mix(-.05, .56, m) - .06 * sin(m * PI); c.save(); c.translate(hx, hy); c.scale(.15, .15); const arrow = c => { c.moveTo(0, 0); c.lineTo(.92, .36); c.lineTo(.5, .52); c.lineTo(.34, .94); c.closePath(); }; p.line(.3, arrow, p.paper); p.line(.12, arrow); p.shape(arrow, p.paper); c.restore();
     },
   },
+  // ---------- strategy: a game with more positions than there are atoms ----------
+  {
+    gap: .105, door() { return [0, 0, .048, .8]; },
+    play: '0,0,1 1,1,0 1,0,1 2,0,0 0,1,0 -1,1,1 2,1,1 3,1,0 2,2,1 1,2,0 1,3,1 0,2,1 0,3,0 -1,0,0 -1,-1,1 -2,0,1 -2,1,0 -2,-1,0 -1,-2,1 -3,0,1 0,-1,0 1,-1,1 0,-2,0 1,-2,0 2,-1,1 2,-2,0 3,-1,0 3,0,1 4,0,0 3,-2,1 4,-1,1 -3,2,0 -3,1,1 -4,2,1 -2,3,1 -3,3,0 -4,3,0 -1,4,1 0,4,1 -2,4,0 1,4,0 2,4,0 3,3,1 4,2,0 4,3,1 5,2,1 5,1,0 6,3,1 -4,-2,1 -3,-3,0 -4,-3,0 -5,-2,0 -2,-4,0 -1,-4,1 0,-4,1 -5,-1,1 -6,-3,1 1,-5,0 3,-5,1 4,-4,0 5,-4,1 5,-3,0 6,-2,1 2,-4,1 -1,6,0 1,6,1 3,6,0 4,5,1 -4,5,0 -5,4,1 -6,1,0 -6,0,1 7,0,0 6,-1,0 -3,-6,1 -1,-7,0 1,-7,1 -5,-5,0 5,5,0 -3,7,1 -7,-2,0'.split(' ').map(s => s.split(',').map(Number)),
+    draw(p, t, age) {
+      const g = this.gap, { c } = p, n = 34 + 48 * smooth(age, 0, 4.4); c.lineCap = 'butt'; p.line(.0052, c => { for (let i = -10; i <= 10; i++) { c.moveTo(i * g, -1.1); c.lineTo(i * g, 1.1); c.moveTo(-1.1, i * g); c.lineTo(1.1, i * g); } }); for (const i of [-6, 0, 6]) for (const j of [-6, 0, 6]) p.dot(i * g, j * g, .013);
+      for (const [i, [x, y, white]] of this.play.entries()) { const k = smooth(n - i, 0, 2.6); if (!k) break; const r = .048 * (1 + .7 * (1 - k)) * min(1, k * 3), a = x * g, b = y * g; p.dot(a, b, r + .006, p.paper); if (white) p.dot(a, b, r); else { p.dot(a, b, r, p.ink); p.dot(a, b, r - .0085, p.paper); } if (i && n - i > 1 && n - i < 3.2) p.ring(a, b, .024, .007, white ? p.paper : p.ink); }
+    },
+  },
+  // ---------- a city, from above ----------
+  {
+    heart: [-.16, .10], door() { return [...this.heart, .088, -.9]; },
+    plan() {
+      const r = chance(21), R = [.165, .285, .42, .575, .75, .945, 1.16, 1.4], many = [12, 12, 24, 24, 48, 48, 48], all = []; for (let i = 0; i < 7; i++) for (let j = 0; j < many[i]; j++) { const kind = r(), cut = R[i + 1] - R[i] > .13 && kind < .55; const [a, b, s] = [R[i], R[i + 1], TAU / many[i]]; if (cut) { const m = mix(a, b, .35 + r() * .3); all.push([a, m, j * s, s, 1], [m, b, j * s, s, r() < .1 ? 0 : 1]); } else all.push([a, b, j * s, s, kind > .93 ? 0 : 1]); }
+      this.streets = R; this.cars = [...Array(190)].map(() => { const ring = r() < .5, i = 1 + floor(r() * 5); return { ring, r: R[i], a: ring ? r() * TAU : floor(r() * 12) / 12 * TAU, from: r() * 1.5, way: r() < .5 ? 1 : -1, v: .035 + .05 * r() }; }); return all;
+    },
+    draw(p, t) {
+      this.blocks ??= this.plan(); const [hx, hy] = this.heart, { c } = p; c.save(); c.translate(hx, hy); p.view[0] -= hx; p.view[1] -= hy;
+      const g = .0135; c.lineJoin = 'round';
+      for (const [r0, r1, a, s, full] of this.blocks) { const m = (r0 + r1) / 2; if (!p.sees(cos(a + s / 2) * m, sin(a + s / 2) * m, .14)) continue; const w = floor(a / (TAU / 12) + .01) * TAU / 12 - a > -.01 ? g * 1.25 : g * .62, e = floor((a + s) / (TAU / 12) + .01) * TAU / 12 - a - s > -.01 ? g * 1.25 : g * .62, A = r0 + g, B = r1 - g;
+        const make = c => { c.arc(0, 0, B, a + w / B, a + s - e / B); c.arc(0, 0, A, a + s - e / A, a + w / A, true); c.closePath(); }; if (full) p.shape(make); else { p.line(.004, make); for (let i = 1; i < 4; i++) for (let j = 1; j < 3; j++) { const q = a + s * i / 4, d = mix(A, B, j / 3); p.dot(cos(q) * d, sin(q) * d, .0095); } } }
+      const river = c => { c.moveTo(-1.5, .95); c.bezierCurveTo(-.7, .75, -.35, .30, .15, .42); c.bezierCurveTo(.6, .52, .62, .0, 1.4, -.25); }; p.line(.115, river); p.line(.103, river, p.paper); c.save(); c.setLineDash([.05, .035, .02, .06]); for (const [o, v] of [[-.024, 1], [.008, .7], [.03, 1.2]]) { c.save(); c.translate(o * .3, o); c.lineDashOffset = -t * .035 * v; p.line(.0032, river); c.restore(); } c.restore();
+      p.ring(0, 0, .105, .003); p.ring(0, 0, .152, .003);
+      for (const q of this.cars) { const k = q.from + t * q.v * q.way, d = q.ring ? q.r + q.way * .0055 : .15 + ((k % 1.2) + 1.2) % 1.2, a = q.ring ? q.a + k / q.r * .8 : q.a + q.way * .0065 / d; p.dot(cos(a) * d, sin(a) * d, .0044); }
+      c.restore(); p.view[0] += hx; p.view[1] += hy;
+    },
+  },
+  // ---------- the planets ----------
+  {
+    door(t) { const a = 2.45 - t * .10; return [cos(a) * .47, sin(a) * .47, .068, -.7]; },
+    stars: (r => [...Array(150)].map(() => { const a = r() * TAU, d = .2 + .8 * sqrt(r()); return [cos(a) * d, sin(a) * d, .0014 + .003 * r() ** 3]; }))(chance(4)),
+    draw(p, t) {
+      for (const [x, y, r] of this.stars) p.dot(x, y, r); for (const [r, w] of [[.20, .004], [.31, .004], [.47, .006], [.62, .004], [.76, .004], [.87, .004]]) p.ring(0, 0, r, w);
+      p.line(.0035, c => { for (let i = 0; i < 180; i++) { const a = i / 180 * TAU + t * .01, r = i % 15 ? i % 5 ? .955 : .94 : .915; c.moveTo(cos(a) * r, sin(a) * r); c.lineTo(cos(a) * .975, sin(a) * .975); } });
+      p.shape(c => { for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + t * .05, l = i % 2 ? .146 : .168; c.moveTo(cos(a - .07) * .115, sin(a - .07) * .115); c.lineTo(cos(a) * l, sin(a) * l); c.lineTo(cos(a + .07) * .115, sin(a + .07) * .115); } }); p.dot(0, 0, .108);
+      for (const [r, a0, v, s] of [[.20, 1, .5, .017], [.31, 4.2, .3, .029], [.62, 5.6, .072, .024], [.76, .35, .05, .078], [.87, 3.75, .034, .052]]) {
+        const a = a0 - t * v, x = cos(a) * r, y = sin(a) * r; p.dot(x, y, s + .014, p.paper); p.dot(x, y, s);
+        if (s === .078) { p.c.save(); p.c.beginPath(); p.c.arc(x, y, s, 0, TAU); p.c.clip(); for (const [d, w] of [[-.042, .008], [-.014, .013], [.022, .007], [.047, .01]]) p.line(w, c => { c.moveTo(x - .1, y + d); c.lineTo(x + .1, y + d); }, p.paper); p.c.restore(); }
+        if (s === .052) { p.line(.021, c => c.ellipse(x, y, .103, .028, -.4, 0, TAU), p.paper); p.line(.010, c => c.ellipse(x, y, .100, .026, -.4, 0, TAU)); p.shape(c => c.arc(x, y, s, PI - .4, TAU - .4)); }
+      }
+      const [x, y, r] = this.door(t), m = t * .8; p.dot(x, y, r + .016, p.paper); p.ring(x, y, .115, .0035); p.dot(x + cos(m) * .115, y + sin(m) * .115, .015);
+    },
+  },
+  // ---------- the Earth, and everything that crosses it ----------
+  {
+    land: 'AwAADBIG_cR_n_rRv_8_yQP__4D8wEf_-QB_cBP__9AB_4AP___gAB_8AP-__4AAP_AAxm__wAAD_gAET3_9AAAB_gADwf__kAAAD8AAP____AAAABwAAP_u__wAAAAGEAA__-ffAAAAADkAA__uHGAAAAAAMAAP__AQ4AAAAAADgAf_-BAgAAAAAAHwAd_8ABAAAAAAAP4AA_4AAIAAAAAAP-AA_wABIYAAAAAP_gAfwAAgHAAAAAP_gAfgAAACAAAAAf8AD-QAAEAAAAAB_gAfkAAH4CAAAA_gAPsAAf4AAAAB8AA8AAD_gAAAAeAAOAAB_gAAAA4AAgAAIcAAAAcAAAAAAYIAABAAAAAAAIAADAAAAAAAAAAgAAAAAAAAEAAAAAA',
+    towns: [[40.7, -74], [51.5, 0], [35.7, 139.7], [-23.5, -46.6], [6.5, 3.4], [28.6, 77.2], [-33.9, 18.4], [55.7, 37.6], [30, 31.2], [1.3, 103.8], [-1.3, 36.8], [48.8, 2.3], [64.1, -21.9], [19.4, -99.1], [41, 29], [24.4, 54.4], [14.7, -17.4], [-34.6, -58.4]],
+    trips: [[0, 1], [3, 4], [1, 5], [4, 10], [6, 8], [7, 9], [11, 16], [12, 7], [0, 16], [3, 6], [8, 15], [14, 1], [10, 5], [13, 11], [17, 4], [6, 9], [15, 2], [3, 11]],
+    gone: 0, spin: t => (14 + 34 * sin(t * .11)) * PI / 180,
+    at(lat, lon, t) { const a = lat * PI / 180, b = lon * PI / 180 - this.spin(t), y = sin(a), z = cos(a) * cos(b), k = .21; return [cos(a) * sin(b), -(y * cos(k) - z * sin(k)), y * sin(k) + z * cos(k)]; },
+    door(t) { const [x, y] = this.at(4, 21, t); return [x * .8, y * .8, .062, .75]; },
+    dots() { let i = 0; const all = [], abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; for (let lat = 78; lat >= -54; lat -= 4) { const m = Math.round(90 * cos(lat * PI / 180)); for (let j = 0; j < m; j++, i++) if (abc.indexOf(this.land[floor(i / 6)]) >> 5 - i % 6 & 1) all.push([lat, -180 + 360 * (j + .5) / m]); } return all; },
+    draw(p, t) {
+      this.all ??= this.dots(); const R = .8, [dx, dy] = this.door(t), thin = 1 - smooth(this.gone, 0, .3); if (thin > 0) { p.ring(0, 0, R + .012, .007 * thin); p.ring(0, 0, R + .05, .0025 * thin); }
+      if (!this.gone) p.shape(c => { for (const [lat, lon] of this.all) { const [x, y, z] = this.at(lat, lon, t); if (z < .03 || !p.sees(x * R, y * R, .03) || hypot(x * R - dx, y * R - dy) < .088) continue; const r = .0215 * sqrt(z); c.moveTo(x * R + r, y * R); c.arc(x * R, y * R, r, 0, TAU); } });
+      if (thin <= 0) return; for (const [i, [a, b]] of this.trips.entries()) {
+        const s = (t * .17 + i * .377) % 1.5, A = this.at(...this.towns[a], t), B = this.at(...this.towns[b], t), w = Math.acos(clamp(A[0] * B[0] + A[1] * B[1] + A[2] * B[2], -1, 1)), from = smooth(s, .55, 1.3), to = smooth(s, 0, .8); if (to - from < .004) continue;
+        const spot = k => { const u = sin((1 - k) * w) / sin(w), v = sin(k * w) / sin(w), h = R * (1 + .30 * w / 2 * sin(k * PI)); return [0, 1, 2].map(q => (A[q] * u + B[q] * v) * h); };
+        for (const [paint, thick] of [[p.paper, .021], [p.ink, .0095]]) p.line(thick * thin, c => { let on = false; for (let k = 0; k <= 30; k++) { const [x, y, z] = spot(mix(from, to, k / 30)); if (z < 0 && hypot(x, y) < R) { on = false; continue; } on ? c.lineTo(x, y) : c.moveTo(x, y); on = true; } }, paint);
+        const [x, y, z] = spot(to); if (z > 0) { p.dot(x, y, .022 * thin, p.paper); p.dot(x, y, .016 * thin); }
+      }
+      p.ring(dx, dy, .079, .005 * thin);
+      p.line(.004 * thin, c => c.ellipse(0, 0, .945, .25, -.42, 0, TAU)); for (let i = 0; i < 3; i++) { const a = t * .3 + i * TAU / 3, x = cos(a) * .945, y = sin(a) * .25, q = cos(-.42), s = sin(-.42); p.dot(x * q - y * s, x * s + y * q, .014 * thin); }
+    },
+  },
 ];
+
+/** DotMoon's logo: a crescent and 31 dots, in a circle of radius 100. */
+const LOGO = {
+  dots: [[85.3, 17.04, 9.6], [62.65, 24.05, 9.6], [38.94, 23.98, 9.6], [16.34, 16.83, 9.6], [-3.1, 3.26, 9.6], [-17.61, -15.5, 9.6], [-25.85, -37.73, 9.6], [-27.08, -61.4, 9.6], [-21.18, -84.37, 9.6], [81.56, -6.05, 8], [61.72, 1.89, 8], [40.35, 1.89, 8], [20.51, -6.04, 8], [5.03, -20.78, 8], [-3.86, -40.21, 8], [-4.9, -61.56, 8], [2.06, -81.76, 8], [78.05, -29.05, 6.5], [61.89, -18.74, 6.5], [42.73, -18.05, 6.5], [25.86, -27.16, 6.5], [15.94, -43.56, 6.5], [15.7, -62.73, 6.5], [25.2, -79.38, 6.5], [69.52, -54.2, 5.1], [62.34, -38.95, 5.1], [45.78, -35.85, 5.1], [33.57, -47.47, 5.1], [35.86, -64.17, 5.1], [50.74, -72.09, 5.1], [49.31, -51.78, 3.9]],
+  door: 4, moon: new Path2D('M90.55 33.35A96.5 96.5 0 1 1 -37.73 -88.82A95.5 95.5 0 0 0 90.55 33.35Z'),
+  /** Is this spot in the crescent, at least `edge` from its rim? Its inner side is a circle too. */
+  has(x, y, edge) { this.bite ??= (() => { const [a, b, c, d] = [90.55, 33.35, -37.73, -88.82], [mx, my] = [(a + c) / 2, (b + d) / 2], l = hypot(a - c, b - d), h = sqrt(95.5 ** 2 - l * l / 4), n = [(d - b) / l, (a - c) / l], one = [mx + n[0] * h, my + n[1] * h], two = [mx - n[0] * h, my - n[1] * h]; return one[0] > two[0] ? one : two; })(); return hypot(x, y) < 100 - edge && hypot(x - this.bite[0], y - this.bite[1]) > 92 + edge; },
+  /** Which dot of the Earth goes where. The nearest ones become the logo's dots, and all the others fill its crescent. */
+  plan(land, t) {
+    const earth = WORLDS.at(-1), free = land.filter(([lat, lon]) => earth.at(lat, lon, t)[2] > .03).map(([lat, lon]) => { const [x, y] = earth.at(lat, lon, t); return { lat, lon, x: x * 100, y: y * 100 }; }), all = [];
+    const take = (x, y, r, moon) => { let best = 0, far = 1e9; for (const [i, q] of free.entries()) { const d = hypot(q.x - x, q.y - y); if (d < far) { far = d; best = i; } } const [q] = free.splice(best, 1); all.push({ ...q, to: [x, y, r], moon, wait: clamp((x - y) / 280 + .5) }); };
+    for (const [i, [x, y, r]] of this.dots.entries()) if (i !== this.door) take(x, y, r, false);
+    let spots = [], gap = 4; do { gap += .1; spots = []; for (let j = -30; j <= 30; j++) for (let i = -30; i <= 30; i++) { const x = (i + (j & 1) / 2) * gap, y = j * gap * .866; if (this.has(x, y, gap * .5)) spots.push([x, y]); } } while (spots.length > free.length);
+    // The farthest first, so nobody is left with a long way at the end
+    spots.sort((a, b) => hypot(...b) - hypot(...a)); for (const [x, y] of spots) take(x, y, gap * .62, true); for (const q of free) { const [x, y] = spots[floor(abs(q.x * 7 + q.y * 13)) % spots.length]; all.push({ ...q, to: [x, y, gap * .62], moon: true, wait: clamp((x - y) / 280 + .5) }); }
+    return all;
+  },
+};
 
 class Worlds {
   constructor(canvas) {
-    this.canvas = canvas; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.c = canvas.getContext('2d'); this.pen = new Pen(this.c); this.z = 0; this.time = 0; this.scale = 1; this.slow = 16; this.night = 0; this.lean = [0, 0]; this.goal = [0, 0]; this.hurry = 0; this.level = 0; this.came = []; this.at = [0, 0, 0]; this.to = [0, 0, 0]; this.seen = true;
+    this.canvas = canvas; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.c = canvas.getContext('2d'); this.pen = new Pen(this.c); this.z = 0; this.time = 0; this.scale = 1; this.slow = 16; this.night = 0; this.lean = [0, 0]; this.goal = [0, 0]; this.level = 0; this.came = []; this.at = [0, 0, 0]; this.to = [0, 0, 0]; this.logo = 0; this.seen = true;
     new IntersectionObserver(e => { this.seen = e[0].isIntersecting; this.wake(); }).observe(canvas); addEventListener('visibilitychange', () => this.wake());
   }
-  /** Where the dot rests, and how big it is. It glides there. */
-  place(x, y, r) { this.to = [x, y, r]; if (!this.started || this.still || this.tired) this.at = [x, y, r]; if (this.started && !this.on) this.draw(); }
-  /** The dot at `from` opens, takes the whole page, and we fall through everything until we land on Earth. */
+  /** Where the logo rests, and how big it is. It glides there. */
+  place(x, y, r) { this.to = [x, y, r]; if (!this.started || this.still) this.at = [x, y, r]; if (this.started && !this.on) this.draw(); }
+  /** The dot at `from` opens, takes the whole page, and we fall through everything until the Earth becomes the logo. */
   enter(from) {
-    this.started = true; if (this.still) return this.appear(); this.from = from || [this.to[0], this.to[1], 0]; this.film = 0; this.at = [...this.from]; WORLDS[5].dig(); this.wake(); return new Promise(done => this.landed = done);
+    this.started = true; if (this.still) return this.appear(); this.again = !from && this.logo === 1; if (this.again) { const [x, y, r] = LOGO.dots[LOGO.door], k = this.at[2] / 100; from = [this.at[0] + x * k, this.at[1] + y * k, r * k]; }
+    this.from = from || [this.to[0], this.to[1], 0]; this.film = 0; this.z = 0; this.logo = 0; this.lost = null; this.at = [...this.from]; if (!WORLDS[5].way) WORLDS[5].dig(); this.wake(); return new Promise(done => this.landed = done);
   }
-  /** Without the film: it opens where it rests, at the Earth. */
-  appear() { this.started = true; this.z = 2; this.time = 5; if (this.still) return this.draw(); this.at = [this.to[0], this.to[1], 0]; this.wake(); }
-  static LONG = 7.4; static FAR = 16;
-  /** Into the next world, now. */
-  dive() { if (this.film === undefined) this.hurry = max(this.hurry, 1); if (this.tired) { this.z = floor(this.z) + 1; this.draw(); } }
-  point(x, y) { this.mouse = [x, y]; this.goal = [clamp((x - this.to[0]) / 500, -1, 1), clamp((y - this.to[1]) / 400, -1, 1)]; }
+  /** Without the film: just the logo. */
+  appear() { this.started = true; this.logo = 1; this.at = [...this.to]; if (this.still) return this.draw(); this.at[2] *= .9; this.wake(); }
+  static LONG = 7.9; static LAST = 13;
+  point(x, y) { this.goal = [clamp((x - this.to[0]) / 500, -1, 1), clamp((y - this.to[1]) / 400, -1, 1)]; }
   near(x, y) { return this.film === undefined && hypot(x - this.at[0], y - this.at[1]) < this.at[2]; }
-  wake() { if (!this.on && this.started && !this.still && !this.tired && this.seen && !document.hidden) { this.on = true; this.last = 0; requestAnimationFrame(t => this.step(t)); } }
+  wake() { if (!this.on && this.started && !this.still && this.seen && !document.hidden) { this.on = true; this.last = 0; requestAnimationFrame(t => this.step(t)); } }
   step(now) {
-    if (this.tired || !this.seen || document.hidden) { this.on = false; return; } requestAnimationFrame(t => this.step(t)); const real = this.last ? now - this.last : 16, dt = min(.05, real / 1000), soft = r => 1 - exp(-dt * r); this.last = now; this.time += dt;
-    this.slow = this.slow * .94 + min(200, real) * .06; if (this.slow > 24 && this.scale > .5) { this.scale *= .8; this.slow = 17; } if (this.film === undefined && this.scale <= .5 && this.slow > 70) { this.tired = true; this.z = floor(this.z); this.at = [...this.to]; this.draw(); return; }
+    if (!this.seen || document.hidden) { this.on = false; return; } requestAnimationFrame(t => this.step(t)); const real = this.last ? now - this.last : 16, dt = min(.05, real / 1000), soft = r => 1 - exp(-dt * r); this.last = now; this.time += dt;
+    this.slow = this.slow * .94 + min(200, real) * .06; if (this.film !== undefined && !this.logo && this.slow > 28 && this.scale > .6) { this.scale *= .85; this.slow = 18; }
     this.lean = this.lean.map((v, i) => v + (this.goal[i] - v) * soft(4)); this.level += ((this.voice?.() || 0) - this.level) * soft(8); WORLDS[4].see = this.lean; const was = floor(this.z + .4);
-    if (this.film !== undefined) this.fall(dt); else {
-      // Slow while there's something to look at, quick on the way to the next
-      const u = this.z - floor(this.z), pace = .085 + .72 * sin(u * PI) ** 2; this.z += dt * mix(pace, 1.5, this.hold ? min(1, this.hurry) : smooth(this.hurry)); this.hurry = this.hold ? min(1.4, this.hurry + dt * 2.5) : max(0, this.hurry - dt * 1.25); this.at = this.at.map((v, i) => v + (this.to[i] - v) * soft(7));
-    }
-    const is = floor(this.z + .4); if (is !== was) this.came[is % WORLDS.length] = this.time - (this.film === undefined ? 0 : 1.7); this.draw();
+    if (this.film !== undefined) this.fall(dt); else this.at = this.at.map((v, i) => v + (this.to[i] - v) * soft(7)); const is = floor(this.z + .4); if (is !== was) this.came[is] = this.time - 1.7; this.draw();
   }
-  /** The opening, one shot: hang on the dot, open, look at the question, fall faster and faster, and slow down over the Earth. */
+  /** The opening, one shot: the dot opens on a question, we fall faster and faster, slow down over the Earth, and its land becomes the logo. */
   fall(dt) {
-    this.film += dt * (this.hold ? 2.5 : 1); const f = this.film, W = this.canvas.clientWidth, H = this.canvas.clientHeight, [x0, y0, r0] = this.from, [x1, y1, r1] = this.to, whole = hypot(W, H) / 2 * 1.01;
-    const open = smooth(f, .35, 1.55) ** 2.2, shut = smooth(f, 5.8, 7.3), end = shut * shut * (3 - 2 * shut), wide = hypot(max(x0, W - x0), max(y0, H - y0)) * 1.02; let r = r0 < 1 ? whole * open : r0 * (wide / r0) ** open, x = x0, y = y0;
+    this.film += dt; const f = this.film, W = this.canvas.clientWidth, H = this.canvas.clientHeight, [x0, y0, r0] = this.from, whole = hypot(W, H) / 2 * 1.01, big = min(W * .52, H * .47);
+    const open = smooth(f, .15, 1.3) ** 2, wide = hypot(max(x0, W - x0), max(y0, H - y0)) * 1.02, slide = smooth(f, .85, 2.1), x = mix(x0, W / 2, slide), y = mix(y0, H / 2, slide); let r = r0 < 1 ? whole * open : r0 * (wide / r0) ** open;
     // Once it covers everything it can slide to the middle without anybody seeing its edge
-    const slide = smooth(f, 1.0, 2.3); x = mix(x0, W / 2, slide); y = mix(y0, H / 2, slide); if (f > 1.0) r = max(r, hypot(max(x, W - x), max(y, H - y)) * 1.01 * smooth(f, 1.0, 1.55)); if (f > 2.3) r = whole;
-    this.at = [mix(x, x1, end), mix(y, y1, end), exp(mix(log(max(1, r)), log(r1), end))];
-    const go = clamp((f - 1.25) / (Worlds.LONG - 1.25)), curve = k => { const a = .30, b = .72, area = a / 3 + (b - a) + (1 - b) / 3; return (k < a ? k ** 3 / a ** 2 / 3 : k < b ? a / 3 + k - a : a / 3 + b - a + (1 - b) / 3 * (1 - ((1 - k) / (1 - b)) ** 3)) / area; }; this.z = Worlds.FAR * curve(go);
-    if (f >= 5.7) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.z = Worlds.FAR; }
+    if (f > .85) r = max(r, hypot(max(x, W - x), max(y, H - y)) * 1.01 * smooth(f, .85, 1.3)); if (f > 2.1) r = whole; const near = smooth(f, 4.5, 5.8), home = smooth(f, 6.75, Worlds.LONG); r = exp(mix(log(max(1, r)), log(big), near));
+    this.at = [mix(x, this.to[0], home), mix(y, this.to[1], home), mix(r, this.to[2], home)]; this.grown = mix(.8, 1, home);
+    const go = clamp((f - .95) / 4.6), a = .30, b = .70, area = a / 3 + (b - a) + (1 - b) / 3; this.z = Worlds.LAST * (go < a ? go ** 3 / a ** 2 / 3 : go < b ? a / 3 + go - a : a / 3 + b - a + (1 - b) / 3 * (1 - ((1 - go) / (1 - b)) ** 3)) / area;
+    // From here on every detail counts, and there's little to draw
+    this.logo = clamp((f - 5.6) / 1.5); if (this.logo) this.scale = 1; if (f >= 6.9) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.again = false; this.logo = 1; }
   }
   /** One world, and through its dot the next. */
   world(k, px, view, depth) {
-    const { c, pen } = this, n = WORLDS.length, w = WORLDS[(k % n + n) % n], ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff', dark = k % 2 === 0; pen.ink = dark ? paper : ink; pen.paper = dark ? ink : paper; pen.px = px; pen.view = view; const age = this.still || this.tired ? 9 : this.time - (this.came[(k % n + n) % n] ?? -9);
-    if (px > 5) { c.save(); w.draw(pen, this.time, age); c.restore(); }
-    const [x, y, r, roll] = w.door(this.time), at = px * r; if (at < .4) return; c.save(); c.translate(x, y); c.rotate(-roll); c.scale(r, r); c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fillStyle = dark ? paper : ink; c.fill();
-    if (at > 5 && depth < 4 && hypot(view[0] - x, view[1] - y) < view[2] + r) { c.clip(); const q = [(view[0] - x) / r, (view[1] - y) / r]; this.world(k + 1, at, [q[0] * cos(roll) - q[1] * sin(roll), q[0] * sin(roll) + q[1] * cos(roll), view[2] / r], depth + 1); } c.restore();
+    const { c, pen } = this, n = WORLDS.length, w = WORLDS[k % n], ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff', dark = k % 2 === 0; pen.ink = dark ? paper : ink; pen.paper = dark ? ink : paper; pen.px = px; pen.view = view; const age = this.time - (this.came[k] ?? -9);
+    if (px > 5) { c.save(); w.gone = this.logo; w.draw(pen, this.time, age); c.restore(); }
+    const [x, y, r, roll] = w.door(this.time), at = px * r; if (at < .4 || this.logo) return; c.save(); c.translate(x, y); c.rotate(-roll); c.scale(r, r); c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fillStyle = dark ? paper : ink; c.fill();
+    // Over the Earth the picture in the dot fades, because this one is going to be part of the logo
+    const seen = k === Worlds.LAST ? 1 - smooth(this.film, 5.0, 5.55) : 1; if (at > 5 && depth < 4 && seen && hypot(view[0] - x, view[1] - y) < view[2] + r) { c.clip(); c.globalAlpha = seen; const q = [(view[0] - x) / r, (view[1] - y) / r]; this.world(k + 1, at, [q[0] * cos(roll) - q[1] * sin(roll), q[0] * sin(roll) + q[1] * cos(roll), view[2] / r], depth + 1); } c.restore();
+  }
+  /** The logo, in a circle of radius 100. Light moves over its dots, slowly. */
+  mark(alive = 1) {
+    const { c } = this; c.lineJoin = 'round'; c.lineWidth = 7; c.fill(LOGO.moon); c.stroke(LOGO.moon); c.beginPath(); for (const [x, y, r] of LOGO.dots) { const s = r * (1 + alive * .055 * sin((x - y) * .03 - this.time * 1.1)); c.moveTo(x + s, y); c.arc(x, y, s, 0, TAU); } c.fill();
+  }
+  /** The Earth's land, on its way to the logo. */
+  become(m) {
+    const { c } = this, earth = WORLDS[Worlds.LAST], ease = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; this.lost ??= LOGO.plan(earth.all, this.time);
+    c.beginPath(); for (const q of this.lost) {
+      const [x, y, z] = earth.at(q.lat, q.lon, this.time), k = ease(clamp((m - q.wait * .30) / .62)), turn = .55 * sin(k * PI), [a, b] = [mix(x * 100, q.to[0], k), mix(y * 100, q.to[1], k)], out = 1 + .10 * sin(k * PI), r = mix(2.69 * sqrt(max(0, z)), q.to[2], k * k * (3 - 2 * k));
+      const px = (a * cos(turn) - b * sin(turn)) * out, py = (a * sin(turn) + b * cos(turn)) * out; c.moveTo(px + r, py); c.arc(px, py, r, 0, TAU);
+    }
+    const [dx, dy, dr] = earth.door(this.time), [lx, ly, lr] = LOGO.dots[LOGO.door], k = ease(clamp(m / .8)), r = mix(dr / .8 * 100, lr, k); c.moveTo(mix(dx / .8 * 100, lx, k) + r, 0); c.arc(mix(dx / .8 * 100, lx, k), mix(dy / .8 * 100, ly, k), r, 0, TAU); c.fill();
+    // The crescent grows solid from the inside, and smooths the edge the dots leave
+    const full = smooth(m, .72, .97); if (full) { c.save(); c.beginPath(); c.arc(-100, 100, 283 * full + 1, 0, TAU); c.clip(); c.lineJoin = 'round'; c.fill(LOGO.moon); const edge = smooth(m, .8, 1); if (edge) { c.lineWidth = 7 * edge; c.stroke(LOGO.moon); } c.restore(); }
   }
   draw() {
-    const { canvas, c } = this, W = canvas.clientWidth, H = canvas.clientHeight, d = min(devicePixelRatio || 1, 2) * this.scale, w = Math.round(W * d), h = Math.round(H * d); if (!w) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    let [x, y, r] = this.at; if (this.film === undefined) { r *= 1 + .035 * this.level; x += this.lean[0] * 7; y += this.lean[1] * 7; } c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(d, 0, 0, d, 0, 0); if (r < .3) return;
-    const ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff', k = floor(this.z), u = this.z - k, n = WORLDS.length, [dx, dy, dr, roll] = WORLDS[k % n].door(this.time), g = u * u * (3 - 2 * u), go = (1 - dr ** g) / (1 - dr), big = dr ** -u;
-    c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = k % 2 ? paper : ink; c.fill(); c.save(); c.clip(); c.translate(x, y); c.scale(r * big, r * big); c.rotate(roll * g); c.translate(-dx * go, -dy * go); this.world(k, r * big * d, [dx * go, dy * go, min(1, hypot(max(x, W - x), max(y, H - y)) / r) / big], 0); c.restore();
-    c.beginPath(); c.arc(x, y, r - .75, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = ink; c.stroke(); c.restore();
+    const { canvas, c } = this, W = canvas.clientWidth, H = canvas.clientHeight, d = min(devicePixelRatio || 1, this.logo ? 3 : 2) * this.scale, w = Math.round(W * d), h = Math.round(H * d); if (!w) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    let [x, y, r] = this.at; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(d, 0, 0, d, 0, 0); if (r < .3) return; const ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff'; c.fillStyle = c.strokeStyle = ink;
+    if (this.film === undefined) { r *= (1 + .03 * this.level) / 100; c.translate(x + this.lean[0] * 6, y + this.lean[1] * 6); c.scale(r, r); this.mark(this.still ? 0 : 1); return; }
+    // Falling in again, through one of the logo's own dots
+    if (this.again && this.film < 1.4) { const [a, b, s] = LOGO.dots[LOGO.door], q = r / s; c.save(); c.translate(x - a * q, y - b * q); c.scale(q, q); this.mark(0); c.restore(); }
+    const k = floor(this.z), u = this.z - k, [dx, dy, dr, roll] = WORLDS[k].door(this.time), g = u * u * (3 - 2 * u), go = (1 - dr ** g) / (1 - dr), big = dr ** -u;
+    c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); if (!this.logo) { c.fillStyle = k % 2 ? paper : ink; c.fill(); } c.clip(); c.translate(x, y); c.scale(r * big, r * big); c.rotate(roll * g); c.translate(-dx * go, -dy * go); this.world(k, r * big * d, [dx * go, dy * go, min(1, hypot(max(x, W - x), max(y, H - y)) / r) / big], 0); c.restore();
+    if (this.logo) { const q = r * this.grown / 100; c.fillStyle = c.strokeStyle = ink; c.save(); c.translate(x, y); c.scale(q, q); this.become(this.logo); c.restore(); }
+    const rim = 1 - smooth(this.film, 5.3, 6); if (rim) { c.globalAlpha = rim; c.beginPath(); c.arc(x, y, r - .75, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = ink; c.stroke(); c.globalAlpha = 1; }
   }
 }

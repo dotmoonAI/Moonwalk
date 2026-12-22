@@ -1,0 +1,75 @@
+name: Mac app
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: app
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: mac-${{ hashFiles('app/Cargo.lock') }}
+      - name: Fetch the wake word engine, and check it is the one we tested
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine"
+          for one in arm64:9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e x64:70a47de34c8a1708d80720940b3f197fefef690fd6837e1cbb1772527041a9a2; do
+            name="sherpa-onnx-v2.0.4-osx-${one%%:*}-static-lib.tar.bz2"
+            curl -sSfL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$name" -o "$RUNNER_TEMP/engine/$name"
+            echo "${one##*:}  $RUNNER_TEMP/engine/$name" | shasum -a 256 -c
+          done
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$RUNNER_TEMP/engine" >> "$GITHUB_ENV"
+      - name: Check that everything it says is also in Portuguese
+        run: node tests/words.mjs
+      - name: Build the parts the tests use
+        run: swiftc tests/form.swift -o tests/form && cargo build --locked --features driven && cargo test --locked --no-run
+      - name: Test its parts, in a real window
+        run: cargo test --locked -- --nocapture --test-threads=1
+      - name: Use the whole app
+        if: always()
+        run: PICTURES=tests/pictures/plain node tests/desk.mjs target/debug/moonwalk
+      - name: Build the one we ship, for every Mac
+        if: always()
+        run: |
+          npx -y @tauri-apps/cli@2 build --target universal-apple-darwin -- --locked
+          cd target/universal-apple-darwin/release/bundle/macos
+          codesign --verify --deep --strict Moonwalk.app && codesign -d --entitlements - Moonwalk.app && lipo -archs Moonwalk.app/Contents/MacOS/* && plutil -p Moonwalk.app/Contents/Info.plist
+          ditto -c -k --keepParent Moonwalk.app "$RUNNER_TEMP/Moonwalk-Mac.zip"
+      - name: Open it, the way it ships
+        if: always()
+        run: |
+          open target/universal-apple-darwin/release/bundle/macos/Moonwalk.app; sleep 8
+          mkdir -p tests/pictures; screencapture -x tests/pictures/shipped.png
+          pgrep -fl Moonwalk.app; ps -axo rss,comm | grep -i moonwalk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Moonwalk-Mac, path: '${{ runner.temp }}/Moonwalk-Mac.zip', compression-level: 0, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-mac, path: app/tests/pictures/, if-no-files-found: ignore }
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: mac-${{ hashFiles('app/Cargo.lock') }}

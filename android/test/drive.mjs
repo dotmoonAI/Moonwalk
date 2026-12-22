@@ -1,5 +1,5 @@
 // Uses the app on an emulator the way a person would: real touches, a real keyboard, real apps underneath.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { seen } from './server.mjs';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26 });
@@ -51,6 +51,8 @@ const words = () => ask(false, `document.querySelector('#words').textContent`);
 const listen = () => ask(false, `if (!window.heard) { window.heard = []; const was = phoneEvent, reply = phoneReply;
   phoneEvent = e => { heard.push(JSON.stringify(e)); was(e); };
   phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string') heard.push(worked + ' ' + value); reply(id, worked, value); };
+  addEventListener('focusin', e => heard.push('focus ' + (e.target.id || e.target.tagName)));
+  addEventListener('blur', () => heard.push('the window lost focus'));
   addEventListener('unhandledrejection', e => heard.push('lost ' + e.reason)); }`);
 async function type(text) {
   await listen();
@@ -66,6 +68,8 @@ const failed = [];
 /** One thing at a time, each from rest, so one failure doesn't hide the others. */
 async function scene(name, act) {
   console.log(`-- ${name}`);
+  const film = `/sdcard/${name.replaceAll(' ', '-')}.mp4`;
+  const camera = spawn('adb', ['shell', `screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 120 ${film}`], { stdio: 'ignore' });
   try {
     await until('it is at rest', async () => (await mode()) === 'idle');
     await wait(1500);
@@ -78,6 +82,12 @@ async function scene(name, act) {
     console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1200) })).join('\n'));
     sh('input tap 500 1900'); await wait(500); sh('input keyevent 3');
   }
+  try {
+    sh('pkill -INT screenrecord || true');
+    await Promise.race([new Promise(r => camera.on('exit', r)), wait(6000)]);
+    await wait(500);
+    adb('pull', film, `pictures/${film.split('/').pop()}`);
+  } catch { console.log('     (no film of this one)'); }
 }
 
 try {

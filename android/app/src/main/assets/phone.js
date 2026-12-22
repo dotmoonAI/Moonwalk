@@ -146,6 +146,8 @@
   document.body.append(make('<svg id="finger" aria-hidden="true"><path/><circle/></svg>'));
   $('#p-options [data-set=wake]').before(make('<button role="switch" data-set="weather"><span>Know the weather here</span><i></i></button>'));
   $('#p-memory .by').textContent = 'Saved on this phone. My AI reads it when I work.';
+  // A keyboard plugged into the phone types into the box, instead of landing on the moon first.
+  for (const b of document.querySelectorAll('#moon,#open')) b.tabIndex = -1;
   $('#text').enterKeyHint = 'send';
   $('#text').autocapitalize = 'sentences';
 

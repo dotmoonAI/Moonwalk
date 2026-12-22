@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 export const seen = { think: [], authorize: null, token: 0 };
 const json = (r, data, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(data)); };
-const id = (screen, name) => { const line = screen.split('\n').find(l => name.test(l)); return line ? Number(line.split(' ')[0]) : null; };
+const id = (screen, name) => { const line = screen.split('\n').slice(1).find(l => name.test(l) && !/^\d+ text /.test(l)); return line ? Number(line.split(' ')[0]) : null; };
 const step = (action, more = {}) => ({ do: action, id: null, text: null, x: null, y: null, ask: null, ...more });
 const end = say => ({ say, steps: [], finished: true });
 const plans = {

@@ -829,7 +829,7 @@ addEventListener('keydown', e => {
 // ---------- the drop: options and usage ----------
 
 let dropped = null;
-const PANEL = { options: 520, usage: 300, mic: 0, memory: 0 };
+const PANEL = { options: 566, usage: 300, mic: 0, memory: 0 };
 /** The middle of the moon on the bar. */
 function moonAt() {
   const [l, t, r, b] = A.e.map(e => e.to), row = size.row / 2;

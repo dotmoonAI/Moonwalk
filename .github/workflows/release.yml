@@ -1,0 +1,20 @@
+# Press "Run workflow" to give everyone the newest Moonwalk. The update button in the app finds it.
+name: Release
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/release.sh ready
+      - name: Put it out
+        run: |
+          version=$(jq -r '.windows.version // .linux.version' ready/versions.json)
+          tag="v$version"; gh release view "$tag" > /dev/null 2>&1 && tag="$tag-$(date +%Y%m%d%H%M)"
+          gh release create "$tag" ready/* --latest --title "Moonwalk $version" --notes "Already have Moonwalk? Press Update in its options. New here? Download it below, and say hi."

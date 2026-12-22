@@ -26,7 +26,7 @@ use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewUrl, Webvi
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Once it lives on an edge of the screen, the window is only this big.
-const HOME: (f64, f64) = (760.0, 600.0);
+const HOME: (f64, f64) = (760.0, 650.0);
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]

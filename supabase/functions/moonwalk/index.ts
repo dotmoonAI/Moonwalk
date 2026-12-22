@@ -289,7 +289,7 @@ function nextDay() {
   return Date.now() + (24 * 60 - h * 60 - m) * 60_000;
 }
 function rest(model: string, status: number, reason: string, why: Problem) {
-  if (status === 429) resting.set(model, { why, until: /PerDay|per-day/i.test(reason) ? (isGoogle(model) ? nextDay() : Date.now() + 30 * 60_000) : Date.now() + 20_000 });
+  if (status === 429) resting.set(model, { why, until: /PerDay|per-day/i.test(reason) ? (isGoogle(model) ? nextDay() : Date.now() + 30 * 60_000) : Date.now() + 1000 * (Number(/retry in ([\d.]+)s/i.exec(reason)?.[1]) || 20) });
   if (status === 402) resting.set(model, { why, until: Date.now() + 60_000 });
 }
 
@@ -337,6 +337,8 @@ function brain<T>(q: Question, stream: boolean, use: (response: Response) => Pro
   const until = (model: string) => resting.get(model)?.until ?? 0;
   const isLate = (model: string) => Number((late.get(model) ?? 0) > Date.now());
   const line = brains.filter(model => until(model) < Date.now()).sort((a, b) => isLate(a) - isLate(b));
+  // The best one only takes a few questions a minute. Notes can wait, so they leave those for the user.
+  if (q.name === 'notes') line.sort((a, b) => Number(a === brains[0]) - Number(b === brains[0]));
   // If they all rest, the one that is back first knows how long it takes.
   let problem = resting.get(brains.reduce((a, b) => until(b) < until(a) ? b : a))?.why;
   const running = new Map<string, AbortController>();

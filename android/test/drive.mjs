@@ -40,7 +40,13 @@ async function press(setup, what) {
 }
 const mode = () => ask(false, `document.querySelector('#bar').dataset.mode`);
 const words = () => ask(false, `document.querySelector('#words').textContent`);
+/** Keeps what the page is told and what it says, to explain a failure. */
+const listen = () => ask(false, `if (!window.heard) { window.heard = []; const was = phoneEvent, reply = phoneReply;
+  phoneEvent = e => { heard.push(JSON.stringify(e)); was(e); };
+  phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string') heard.push(worked + ' ' + value); reply(id, worked, value); };
+  addEventListener('unhandledrejection', e => heard.push('lost ' + e.reason)); }`);
 async function type(text) {
+  await listen();
   if (await mode() !== 'island') { sh(`am start -n ${APP}/.OpenActivity`); await until('the island opens', async () => ['island', 'listening'].includes(await mode())); }
   await press(false, '#text');
   await until('the keyboard is there', () => /mInputShown=true/.test(sh('dumpsys input_method')));
@@ -134,6 +140,11 @@ try {
   console.log('FAIL', e.message);
   try { picture('failed'); } catch {}
   console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1500) })).join('\n'));
-  try { console.log(String(adb('logcat', '-d', '-b', 'crash')).slice(-4000)); console.log(sh(`logcat -d -t 400 | grep -iE "moonwalk|chromium" | tail -60`)); } catch {}
+  try { console.log((await ask(false, `[...(window.heard || ['a new page'])].join('\\n')`)).slice(-5000)); } catch (e) { console.log(e.message); }
+  try {
+    const log = String(adb('logcat', '-d'));
+    writeFileSync('pictures/log.txt', log);
+    console.log(log.split('\n').filter(l => /moonwalk|AndroidRuntime|chromium|\bDEBUG\b|libc/i.test(l)).slice(-90).join('\n'));
+  } catch (e) { console.log(e.message); }
   process.exit(1);
 }

@@ -46,7 +46,7 @@ The wake word isn't on Android yet.
 
 Most computer-use agents take a screenshot, guess where a button is, and click there. Moonwalk asks Windows for the real interface: every button, box and link in the window, by name and position, in a single call. It plans several steps at once, presses the control itself, and only takes a picture when an app doesn't describe itself.
 
-On a plain Windows machine, reading a window takes about 30 milliseconds and a click about a quarter of a second, before the AI's own thinking time.
+On a plain Windows machine, reading a test window takes about 30 milliseconds and a click about a quarter of a second, before the AI's own thinking time.
 
 The app is written in Rust and draws with the web engine already in Windows, so it ships as one small file.
 

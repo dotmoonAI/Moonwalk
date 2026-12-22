@@ -103,7 +103,7 @@ const until = async (what, code, ms = 20_000) => {
   let last;
   for (const end = Date.now() + ms; Date.now() < end; await wait(120)) { last = await answer(`return ${code}`).catch(e => e.message); if (last && typeof last !== 'string') return console.log('ok  ', what), last; }
   picture('failed');
-  console.log('what it showed:', JSON.stringify(await run('return window.story').catch(() => '')).slice(-1500));
+  console.log('what it showed:', JSON.stringify(await run('return window.story').catch(() => '') ?? '').slice(-1500));
   console.log('the line:', JSON.stringify(live.slice(-3)).slice(0, 1500), 'it saw:', JSON.stringify(seen.at(-1)?.screen ?? '').slice(0, 900), 'mode:', await run(`return ${mode}`).catch(() => ''), 'looks:', looks.length, JSON.stringify(looks.slice(-1)).slice(0, 500));
   throw new Error(`${what} never happened (${last}). It shows: ${await run('return document.querySelector("main").innerText.slice(0, 300)').catch(() => '')}`);
 };

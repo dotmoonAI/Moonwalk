@@ -17,8 +17,19 @@ function audio() {
   if (context.state === 'suspended') context.resume();
   return context;
 }
-// An idle audio engine still costs power, so put it to sleep.
-const rest = () => setTimeout(() => { if (!voice && !users.size) context?.suspend(); }, 400);
+// An idle audio engine still costs power, so put it to sleep. On older Linux, waking it freezes everything and it stays deaf, so there it gets a new one.
+const linux = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
+let decoding = 0;
+const rest = () => setTimeout(() => {
+  if (voice || users.size || decoding || !context) return;
+  if (!linux) return context.suspend();
+  context.close();
+  context = out = ears = null;
+}, 400);
+async function decode(bytes) {
+  decoding++;
+  try { return await audio().decodeAudioData(bytes); } finally { decoding--; rest(); }
+}
 
 const recorded = name => fetch(`voice/${name}.mp3`).then(r => r.arrayBuffer());
 let source = recorded;
@@ -27,7 +38,7 @@ export function recordings(from) { source = from || recorded; clips.clear(); }
 
 export async function load(name) {
   if (!clips.has(name)) {
-    const clip = source(name).then(b => audio().decodeAudioData(b));
+    const clip = source(name).then(decode);
     clips.set(name, clip);
     clip.catch(() => { if (clips.get(name) === clip) clips.delete(name); }); // worth another try later
   }
@@ -37,7 +48,7 @@ export async function load(name) {
 /** Plays a clip and resolves when it ends or is interrupted. */
 export async function play(clip) {
   hush();
-  const buffer = typeof clip === 'string' ? await load(clip) : await audio().decodeAudioData(clip);
+  const buffer = typeof clip === 'string' ? await load(clip) : await decode(clip);
   const source = audio().createBufferSource();
   source.buffer = buffer;
   source.connect(out);
@@ -108,7 +119,7 @@ async function connect() {
   const id = wanted && (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'audioinput' && d.label === wanted)?.deviceId;
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id && { deviceId: { exact: id } }) } });
   const ctx = audio();
-  await ctx.audioWorklet.addModule('mic.js');
+  try { await ctx.audioWorklet.addModule('mic.js'); } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
   const source = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, 'mic');
   source.connect(node);
   const me = {
@@ -130,17 +141,18 @@ async function join(user) {
   const mine = feed;
   try { return await mine; } catch (e) { if (feed === mine) feed = null; users.delete(user); throw e; }
 }
+/** Closes the microphone, also one that is still opening. */
+function drop() {
+  feed?.then(f => f.close(), () => {}).then(rest);
+  feed = null;
+}
 function leave(user) {
   users.delete(user);
   if (users.size) return;
-  feed?.then(f => f.close(), () => {});
-  feed = null;
-  rest();
+  drop();
 }
 function reconnect() {
-  const old = feed;
-  old?.then(f => f.close(), () => {});
-  feed = null;
+  drop();
   if (!users.size) return;
   const mine = feed = connect();
   mine.catch(() => { if (feed === mine) feed = null; });

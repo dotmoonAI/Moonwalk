@@ -1,6 +1,7 @@
 /* The opening of DotMoon's page: everything there is to know, inside one dot. The dot that ends the headline opens, and the camera falls in.
    Every world hides a dot, and in that dot is the next, bigger world: a question, an atom, a cell, a flower, an eye, a maze, mathematics,
-   machines, music, software, a game, a city, the planets, the Earth. And the dots that draw the Earth's land become DotMoon's logo.
+   machines, music, software, a game, a city, the planets, the Earth. First all of it at once, as a film. Then again beside the headline,
+   slowly, and at the end of that the dots that draw the Earth's land become DotMoon's logo.
    Each world is drawn in a circle of radius 1. `door` says where its dot is, how big, and how much the camera rolls on the way in. */
 const { sin, cos, PI, min, max, abs, hypot, floor, sqrt, atan2, exp, log } = Math, TAU = PI * 2;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), smooth = (t, a = 0, b = 1) => { t = clamp((t - a) / (b - a)); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -12,11 +13,13 @@ class Pen {
   /** Is any of this on the picture? Deep in a world, most of it isn't. */
   sees(x, y, r) { const [a, b, far] = this.view; return hypot(x - a, y - b) < far + r; }
   dot(x, y, r, paint = this.ink) { if (!this.sees(x, y, r)) return; const { c } = this; c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); c.fillStyle = paint; c.fill(); }
-  ring(x, y, r, w, paint = this.ink) { const { c } = this; c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); c.lineWidth = w; c.strokeStyle = paint; c.stroke(); }
-  line(w, make, paint = this.ink) { const { c } = this; c.beginPath(); make(c); c.lineWidth = w; c.strokeStyle = paint; c.stroke(); }
+  ring(x, y, r, w, paint = this.ink) { const { c } = this; c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); c.lineWidth = this.thick(w); c.strokeStyle = paint; c.stroke(); }
+  /** Never thinner than the screen can show, or it goes grey and blurry. */
+  thick(w) { return w && max(w, this.hair / this.px); }
+  line(w, make, paint = this.ink) { const { c } = this; c.beginPath(); make(c); c.lineWidth = this.thick(w); c.strokeStyle = paint; c.stroke(); }
   shape(make, paint = this.ink) { const { c } = this; c.beginPath(); make(c); c.fillStyle = paint; c.fill(); }
   box(x, y, w, h, r, paint = this.ink) { const { c } = this; c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = paint; c.fill(); }
-  frame(x, y, w, h, r, thick, paint = this.ink) { const { c } = this; c.beginPath(); c.roundRect(x, y, w, h, r); c.lineWidth = thick; c.strokeStyle = paint; c.stroke(); }
+  frame(x, y, w, h, r, thick, paint = this.ink) { const { c } = this; c.beginPath(); c.roundRect(x, y, w, h, r); c.lineWidth = this.thick(thick); c.strokeStyle = paint; c.stroke(); }
   write(text, x, y, size, turn = 0, paint = this.ink, weight = 600) {
     if (size * this.px < 1.6 || !this.sees(x, y, size * text.length * .4)) return; const { c } = this;
     c.save(); c.translate(x, y); if (turn) c.rotate(turn); c.scale(size / 100, size / 100); c.font = `${weight} 100px "Hanken Grotesk",system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = paint; c.fillText(text, 0, 0); c.restore();
@@ -252,46 +255,52 @@ const LOGO = {
 
 class Worlds {
   constructor(canvas) {
-    this.canvas = canvas; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.c = canvas.getContext('2d'); this.pen = new Pen(this.c); this.z = 0; this.time = 0; this.scale = 1; this.slow = 16; this.night = 0; this.lean = [0, 0]; this.goal = [0, 0]; this.level = 0; this.came = []; this.at = [0, 0, 0]; this.to = [0, 0, 0]; this.logo = 0; this.seen = true;
+    this.canvas = canvas; this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; this.c = canvas.getContext('2d'); this.pen = new Pen(this.c); this.z = 0; this.time = 0; this.scale = 1; this.slow = 16; this.night = 0; this.lean = [0, 0]; this.goal = [0, 0]; this.level = 0; this.came = []; this.at = [0, 0, 0]; this.to = [0, 0, 0]; this.logo = 0; this.end = 0; this.hurry = 0; this.sharp = true; this.seen = true;
     new IntersectionObserver(e => { this.seen = e[0].isIntersecting; this.wake(); }).observe(canvas); addEventListener('visibilitychange', () => this.wake());
   }
   /** Where the logo rests, and how big it is. It glides there. */
   place(x, y, r) { this.to = [x, y, r]; if (!this.started || this.still) this.at = [x, y, r]; if (this.started && !this.on) this.draw(); }
-  /** The dot at `from` opens, takes the whole page, and we fall through everything until the Earth becomes the logo. */
+  /** The dot at `from` opens, takes the whole page, and we fall through everything until we land on the Earth. */
   enter(from) {
     this.started = true; if (this.still) return this.appear(); this.again = !from && this.logo === 1; if (this.again) { const [x, y, r] = LOGO.dots[LOGO.door], k = this.at[2] / 100; from = [this.at[0] + x * k, this.at[1] + y * k, r * k]; }
-    this.from = from || [this.to[0], this.to[1], 0]; this.film = 0; this.z = 0; this.logo = 0; this.lost = null; this.at = [...this.from]; if (!WORLDS[5].way) WORLDS[5].dig(); this.wake(); return new Promise(done => this.landed = done);
+    this.from = from || [this.to[0], this.to[1], 0]; this.film = 0; this.z = 0; this.logo = this.end = this.hurry = 0; this.lost = null; this.at = [...this.from]; if (!WORLDS[5].way) WORLDS[5].dig(); this.wake(); return new Promise(done => this.landed = done);
   }
   /** Without the film: just the logo. */
   appear() { this.started = true; this.logo = 1; this.at = [...this.to]; if (this.still) return this.draw(); this.at[2] *= .9; this.wake(); }
-  static LONG = 7.9; static LAST = 13;
+  static LONG = 6.1; static LAST = 13; static END = 27;
+  /** Into the next world, now. */
+  dive() { this.hurry = 1; }
   point(x, y) { this.goal = [clamp((x - this.to[0]) / 500, -1, 1), clamp((y - this.to[1]) / 400, -1, 1)]; }
   near(x, y) { return this.film === undefined && hypot(x - this.at[0], y - this.at[1]) < this.at[2]; }
   wake() { if (!this.on && this.started && !this.still && this.seen && !document.hidden) { this.on = true; this.last = 0; requestAnimationFrame(t => this.step(t)); } }
   step(now) {
     if (!this.seen || document.hidden) { this.on = false; return; } requestAnimationFrame(t => this.step(t)); const real = this.last ? now - this.last : 16, dt = min(.05, real / 1000), soft = r => 1 - exp(-dt * r); this.last = now; this.time += dt;
-    this.slow = this.slow * .94 + min(200, real) * .06; if (this.film !== undefined && !this.logo && this.slow > 28 && this.scale > .6) { this.scale *= .85; this.slow = 18; }
+    this.slow = this.slow * .94 + min(200, real) * .06; if (this.slow > 28) { if (this.film === undefined) { if (this.sharp) { this.sharp = false; this.slow = 16; } } else if (this.scale > .6) { this.scale *= .85; this.slow = 18; } }
     this.lean = this.lean.map((v, i) => v + (this.goal[i] - v) * soft(4)); this.level += ((this.voice?.() || 0) - this.level) * soft(8); WORLDS[4].see = this.lean; const was = floor(this.z + .4);
-    if (this.film !== undefined) this.fall(dt); else this.at = this.at.map((v, i) => v + (this.to[i] - v) * soft(7)); const is = floor(this.z + .4); if (is !== was) this.came[is] = this.time - 1.7; this.draw();
+    if (this.film !== undefined) this.fall(dt); else { this.at = this.at.map((v, i) => v + (this.to[i] - v) * soft(7)); if (this.logo < 1) this.stroll(dt); }
+    const is = floor(this.z + .4); if (is !== was) this.came[is] = this.time - (this.film === undefined ? .3 : 1.7); this.draw();
   }
-  /** The opening, one shot: the dot opens on a question, we fall faster and faster, slow down over the Earth, and its land becomes the logo. */
+  /** The opening, one shot: the dot opens on a question, we fall faster and faster, and slow down over the Earth. */
   fall(dt) {
-    this.film += dt; const f = this.film, W = this.canvas.clientWidth, H = this.canvas.clientHeight, [x0, y0, r0] = this.from, whole = hypot(W, H) / 2 * 1.01, big = min(W * .52, H * .47);
+    this.film += dt; const f = this.film, W = this.canvas.clientWidth, H = this.canvas.clientHeight, [x0, y0, r0] = this.from, whole = hypot(W, H) / 2 * 1.01;
     const open = smooth(f, .15, 1.3) ** 2, wide = hypot(max(x0, W - x0), max(y0, H - y0)) * 1.02, slide = smooth(f, .85, 2.1), x = mix(x0, W / 2, slide), y = mix(y0, H / 2, slide); let r = r0 < 1 ? whole * open : r0 * (wide / r0) ** open;
     // Once it covers everything it can slide to the middle without anybody seeing its edge
-    if (f > .85) r = max(r, hypot(max(x, W - x), max(y, H - y)) * 1.01 * smooth(f, .85, 1.3)); if (f > 2.1) r = whole; const near = smooth(f, 4.5, 5.8), home = smooth(f, 6.75, Worlds.LONG); r = exp(mix(log(max(1, r)), log(big), near));
-    this.at = [mix(x, this.to[0], home), mix(y, this.to[1], home), mix(r, this.to[2], home)]; this.grown = mix(.8, 1, home);
-    const go = clamp((f - .95) / 4.6), a = .30, b = .70, area = a / 3 + (b - a) + (1 - b) / 3; this.z = Worlds.LAST * (go < a ? go ** 3 / a ** 2 / 3 : go < b ? a / 3 + go - a : a / 3 + b - a + (1 - b) / 3 * (1 - ((1 - go) / (1 - b)) ** 3)) / area;
-    // From here on every detail counts, and there's little to draw
-    this.logo = clamp((f - 5.6) / 1.5); if (this.logo) this.scale = 1; if (f >= 6.9) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.again = false; this.logo = 1; this.done?.(); this.done = null; }
+    if (f > .85) r = max(r, hypot(max(x, W - x), max(y, H - y)) * 1.01 * smooth(f, .85, 1.3)); if (f > 2.1) r = whole; const home = smooth(smooth(f, 4.4, Worlds.LONG));
+    this.at = [mix(x, this.to[0], home), mix(y, this.to[1], home), exp(mix(log(max(1, r)), log(this.to[2]), home))];
+    const go = clamp((f - .95) / 4.75), a = .30, b = .70, area = a / 3 + (b - a) + (1 - b) / 3; this.z = Worlds.LAST * (go < a ? go ** 3 / a ** 2 / 3 : go < b ? a / 3 + go - a : a / 3 + b - a + (1 - b) / 3 * (1 - ((1 - go) / (1 - b)) ** 3)) / area;
+    if (f >= 5.5) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.again = false; this.z = Worlds.LAST; this.slow = 16; this.done?.(); this.done = null; }
+  }
+  /** And once more, slowly: lingering on every world, quick on the way to the next. At the second Earth it ends, as the logo. */
+  stroll(dt) {
+    if (this.z < Worlds.END) { const u = this.z - floor(this.z), pace = .15 + sin(u * PI) ** 2; this.z = min(Worlds.END, this.z + dt * mix(pace, 2, smooth(this.hurry))); this.hurry = max(0, this.hurry - dt * 1.7); } else { this.end += dt; this.logo = clamp((this.end - .7) / 1.9); }
   }
   /** One world, and through its dot the next. */
   world(k, px, view, depth) {
-    const { c, pen } = this, n = WORLDS.length, w = WORLDS[k % n], ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff', dark = k % 2 === 0; pen.ink = dark ? paper : ink; pen.paper = dark ? ink : paper; pen.px = px; pen.view = view; const age = this.time - (this.came[k] ?? -9);
+    const { c, pen } = this, n = WORLDS.length, w = WORLDS[k % n], ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff', dark = k % 2 === 0; pen.ink = dark ? paper : ink; pen.paper = dark ? ink : paper; pen.px = px; pen.view = view; const age = (this.time - (this.came[k] ?? -9)) * (this.film === undefined ? 1.5 : 1);
     if (px > 5) { c.save(); w.gone = this.logo; w.draw(pen, this.time, age); c.restore(); }
     const [x, y, r, roll] = w.door(this.time), at = px * r; if (at < .4 || this.logo) return; c.save(); c.translate(x, y); c.rotate(-roll); c.scale(r, r); c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fillStyle = dark ? paper : ink; c.fill();
     // Over the Earth the picture in the dot fades, because this one is going to be part of the logo
-    const seen = k === Worlds.LAST ? 1 - smooth(this.film, 5.0, 5.55) : 1; if (at > 5 && depth < 4 && seen && hypot(view[0] - x, view[1] - y) < view[2] + r) { c.clip(); c.globalAlpha = seen; const q = [(view[0] - x) / r, (view[1] - y) / r]; this.world(k + 1, at, [q[0] * cos(roll) - q[1] * sin(roll), q[0] * sin(roll) + q[1] * cos(roll), view[2] / r], depth + 1); } c.restore();
+    const seen = k === Worlds.END ? 1 - smooth(this.end, 0, .65) : 1; if (at > 5 && depth < 4 && seen && hypot(view[0] - x, view[1] - y) < view[2] + r) { c.clip(); c.globalAlpha = seen; const q = [(view[0] - x) / r, (view[1] - y) / r]; this.world(k + 1, at, [q[0] * cos(roll) - q[1] * sin(roll), q[0] * sin(roll) + q[1] * cos(roll), view[2] / r], depth + 1); } c.restore();
   }
   /** The logo, in a circle of radius 100. Light moves over its dots, slowly. */
   mark(alive = 1) {
@@ -309,14 +318,15 @@ class Worlds {
     const full = smooth(m, .72, .97); if (full) { c.save(); c.beginPath(); c.arc(-100, 100, 283 * full + 1, 0, TAU); c.clip(); c.lineJoin = 'round'; c.fill(LOGO.moon); const edge = smooth(m, .8, 1); if (edge) { c.lineWidth = 7 * edge; c.stroke(LOGO.moon); } c.restore(); }
   }
   draw() {
-    const { canvas, c } = this, W = canvas.clientWidth, H = canvas.clientHeight, d = min(devicePixelRatio || 1, this.logo ? 3 : 2) * this.scale, w = Math.round(W * d), h = Math.round(H * d); if (!w) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const { canvas, c } = this, W = canvas.clientWidth, H = canvas.clientHeight, dots = devicePixelRatio || 1, d = this.film !== undefined ? min(dots, 2) * this.scale : this.sharp ? clamp(dots, 2, 3) : dots, w = Math.round(W * d), h = Math.round(H * d); if (!w) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     let [x, y, r] = this.at; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(d, 0, 0, d, 0, 0); if (r < .3) return; const ink = this.night ? '#fff' : '#000', paper = this.night ? '#000' : '#fff'; c.fillStyle = c.strokeStyle = ink;
-    if (this.film === undefined) { r *= (1 + .03 * this.level) / 100; c.translate(x + this.lean[0] * 6, y + this.lean[1] * 6); c.scale(r, r); this.mark(this.still ? 0 : 1); return; }
+    this.pen.hair = d * .75; if (this.film === undefined) { r *= 1 + .03 * this.level; x += this.lean[0] * 6; y += this.lean[1] * 6; }
+    if (this.logo === 1) { r /= 100; c.translate(x, y); c.scale(r, r); this.mark(this.still ? 0 : 1); return; }
     // Falling in again, through one of the logo's own dots
     if (this.again && this.film < 1.4) { const [a, b, s] = LOGO.dots[LOGO.door], q = r / s; c.save(); c.translate(x - a * q, y - b * q); c.scale(q, q); this.mark(0); c.restore(); }
-    const k = floor(this.z), u = this.z - k, [dx, dy, dr, roll] = WORLDS[k].door(this.time), g = u * u * (3 - 2 * u), go = (1 - dr ** g) / (1 - dr), big = dr ** -u;
+    const k = floor(this.z), u = this.z - k, [dx, dy, dr, roll] = WORLDS[k % WORLDS.length].door(this.time), g = u * u * (3 - 2 * u), go = (1 - dr ** g) / (1 - dr), big = dr ** -u;
     c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); if (!this.logo) { c.fillStyle = k % 2 ? paper : ink; c.fill(); } c.clip(); c.translate(x, y); c.scale(r * big, r * big); c.rotate(roll * g); c.translate(-dx * go, -dy * go); this.world(k, r * big * d, [dx * go, dy * go, min(1, hypot(max(x, W - x), max(y, H - y)) / r) / big], 0); c.restore();
-    if (this.logo) { const q = r * this.grown / 100; c.fillStyle = c.strokeStyle = ink; c.save(); c.translate(x, y); c.scale(q, q); this.become(this.logo); c.restore(); }
-    const rim = 1 - smooth(this.film, 5.3, 6); if (rim) { c.globalAlpha = rim; c.beginPath(); c.arc(x, y, r - .75, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = ink; c.stroke(); c.globalAlpha = 1; }
+    if (this.logo) { const q = r * mix(.8, 1, smooth(this.logo, .1, 1)) / 100; c.fillStyle = c.strokeStyle = ink; c.save(); c.translate(x, y); c.scale(q, q); this.become(this.logo); c.restore(); }
+    const rim = 1 - smooth(this.logo, 0, .35); if (rim) { c.globalAlpha = rim; c.beginPath(); c.arc(x, y, r - .75, 0, TAU); c.lineWidth = 1.5; c.strokeStyle = ink; c.stroke(); c.globalAlpha = 1; }
   }
 }

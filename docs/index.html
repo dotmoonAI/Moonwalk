@@ -193,11 +193,11 @@ $('#light').onclick = () => { if (!busy) light(dark()); };
 dot.voice = () => bar.level.you;
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const b = $('#hero').getBoundingClientRect(); dot.point(e.clientX - b.left, e.clientY - b.top); } }, { passive: true });
 const onDot = e => { const b = $('#hero').getBoundingClientRect(); return !e.target.closest('button,a,.pill') && dot.near(e.clientX - b.left, e.clientY - b.top); };
-// The page stays where it is until the logo has landed
+// The page stays where it is until the film has landed
 function lock() { scrollTo({ top: 0, behavior: 'instant' }); root.classList.add('locked'); const open = () => { clearTimeout(late); root.classList.remove('locked'); }, late = setTimeout(open, 20000); dot.done = open; }
 addEventListener('touchmove', e => { if (root.classList.contains('locked') && e.cancelable) e.preventDefault(); }, { passive: false });
-// Press the logo, and you fall in again
-$('#hero').addEventListener('click', async e => { if (busy || still || !onDot(e)) return; busy = true; lock(); root.classList.add('film'); await dot.enter(); root.classList.remove('film'); busy = false; });
+// Press the dot to go to its next world. Press the logo, and you fall in again
+$('#hero').addEventListener('click', async e => { if (still || !onDot(e)) return; if (dot.logo < 1) return dot.dive(); if (busy) return; busy = true; lock(); root.classList.add('film'); await dot.enter(); root.classList.remove('film'); busy = false; });
 async function opening() {
   dot.night = +dark();
   if (still || scrollY > 40) { pill.querySelector('b span').textContent = L.ask; dot.appear(); return; }

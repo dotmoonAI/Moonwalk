@@ -369,7 +369,7 @@ mod tests {
 
     #[cfg(windows)]
     fn form() -> std::process::Child {
-        std::process::Command::new("powershell").args(["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", "tests/form.ps1"]).spawn().unwrap()
+        std::process::Command::new("tests\\form.exe").spawn().expect("first: csc /target:winexe /out:tests\\form.exe tests\\form.cs")
     }
     /// The same window, for each system.
     #[cfg(target_os = "linux")]

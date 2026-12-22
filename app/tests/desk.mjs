@@ -113,7 +113,7 @@ if (!byPage) { // a browser that only follows the way back
   chmodSync(join(home, 'xdg-open'), 0o755);
   env.PATH = `${home}:${env.PATH}`;
 }
-const show = () => win ? spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'tests/form.ps1']) : byPage ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+const show = () => byPage ? spawn(win ? 'tests\\form.exe' : 'tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
 let form = show();
 await wait(2500);
 const started = Date.now(), moon = spawn(app, { env, stdio: 'inherit' });

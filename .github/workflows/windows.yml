@@ -51,6 +51,10 @@ jobs:
             ~/.cargo/registry
             app/target
           key: windows-${{ hashFiles('app/Cargo.lock') }}
+      - name: Build the window the tests work in
+        if: matrix.edition == 'normal'
+        shell: pwsh
+        run: '& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:tests\form.exe tests\form.cs; if ($LASTEXITCODE) { exit 1 }'
       - run: cargo test --release --locked -- --nocapture --test-threads=1
         if: matrix.edition == 'normal'
       - name: Open it, and measure it

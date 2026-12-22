@@ -88,6 +88,7 @@ const until = async (what, code, ms = 20_000) => {
   let last;
   for (const end = Date.now() + ms; Date.now() < end; await wait(120)) { last = await run(`return ${code}`).catch(e => e.message); if (last && typeof last !== 'string') return console.log('ok  ', what), last; }
   picture('failed');
+  console.log('the line:', JSON.stringify(live.slice(-3)).slice(0, 1500), 'asked:', JSON.stringify(seen.slice(-1)).slice(0, 300), 'mode:', await run(`return ${mode}`).catch(() => ''), 'looks:', looks.length, JSON.stringify(looks.slice(-1)).slice(0, 500));
   throw new Error(`${what} never happened (${last}). It shows: ${await run('return document.querySelector("main").innerText.slice(0, 300)').catch(() => '')}`);
 };
 const check = (what, good, extra = '') => { if (!good) { picture('failed'); throw new Error(`${what} ${extra}`); } console.log('ok  ', what); };
@@ -214,13 +215,18 @@ try {
   await run(`document.querySelector('#open').click()`);
   await until('it listens', `${mode} === 'listening'`);
   await wait(600);
-  await talk(900, 330); // a little pause
+  const before = live.length;
+  await talk(900);
+  // A little pause, for as long as it takes to be noticed. How long that is depends on how busy this computer is.
+  for (const end = Date.now() + 2000; !live.slice(before).some(l => l.sound) && Date.now() < end;) await wait(10);
   writeFileSync(talking, ''); // and on you go
-  for (const end = Date.now() + 8000; !live.some(l => l.did === 'scroll') && Date.now() < end;) await wait(20);
-  check('it scrolls while you are still talking', live.some(l => l.did === 'scroll'), JSON.stringify(live.slice(-3)).slice(0, 900));
+  await wait(900);
   picture('talking');
   await wait(700); rmSync(talking);
   await until('it answers in its own voice', `/Scrolled/.test(${words})`);
+  // Either it had already heard back about that, or it learned with your next words that it was done.
+  const [first, second] = live.slice(before).flatMap((l, i) => l.sound ? [i] : []), after = live.slice(before);
+  check('it scrolled while you were still talking', after.slice(first, second).some(l => l.did === 'scroll') || /already done: scroll/.test(after[second]?.text), JSON.stringify(after).slice(0, 900));
   const voice = live.filter(l => l.sound);
   check('it only got what was new, and saw the screen', voice.length === 2 && voice.every(v => v.sound > 16_000 && v.sound < 100_000) && voice.at(-1).pictures > 0, JSON.stringify(voice));
   console.log('     ', voice.map(v => `${v.sound / 32000}s`).join(', '));
@@ -298,16 +304,17 @@ try {
   await until('and rests after the news', `${mode} === 'idle'`, 30_000);
 
   // The Full Moon card: in, tapped, and out again both ways.
+  // A computer that wants no motion gets a single picture, and the browser forgets that once it is shown. For the test it keeps it.
+  await run(`const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, how) { return get.call(this, kind, kind === 'webgl2' ? { ...how, preserveDrawingBuffer: true } : how); }`);
   await run(`document.querySelector('#moon').click()`); await wait(500);
   await run(`document.querySelector('#options').click()`); await wait(1000);
   await run(`document.querySelector('#full-row').click()`);
   await until('Full Moon rises', `!!document.querySelector('#full.on.lit')`, 8000);
   await wait(1700); picture('full moon');
-  // Copied in the frame it was drawn in, because a moment later the browser may have cleared it.
-  const drawn = await run(`const c = document.querySelector('#full canvas'), o = new OffscreenCanvas(80, 80).getContext('2d', { willReadFrequently: true }); let most = 0, n = 0;
-    for (const end = performance.now() + 8000; most <= 90 && performance.now() < end; n++) await new Promise(done => requestAnimationFrame(() => { o.clearRect(0, 0, 80, 80); o.drawImage(c, c.width / 2 - 40, c.height * .34 - 40, 80, 80, 0, 0, 80, 80); most = Math.max(...o.getImageData(0, 0, 80, 80).data.filter((_, i) => i % 4 < 3)); done(); }));
-    return { most, n, size: [c.width, c.height], lost: c.getContext('webgl2')?.isContextLost() }`);
+  const drawn = await run(`const c = document.querySelector('#full canvas'), o = new OffscreenCanvas(80, 80).getContext('2d'); o.drawImage(c, c.width / 2 - 40, c.height * .34 - 40, 80, 80, 0, 0, 80, 80);
+    return { most: Math.max(...o.getImageData(0, 0, 80, 80).data.filter((_, i) => i % 4 < 3)), still: matchMedia('(prefers-reduced-motion: reduce)').matches }`);
   check('and really shines', drawn.most > 90, JSON.stringify(drawn));
+  console.log('     ', drawn.still ? 'as a still picture' : 'moving');
   await run(`document.querySelector('#full-moon').click()`); await wait(300);
   await run(`document.querySelector('#full-back').click()`);
   await until('and sets, back to the options', `!!document.querySelector('#panel.on') && !document.querySelector('#drop.away')`, 6000);

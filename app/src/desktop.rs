@@ -4,7 +4,7 @@
 use crate::{cursor::Cursor, os, safety};
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
+    sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
@@ -69,39 +69,49 @@ pub fn target() -> isize {
 
 // ---------- letting go when the user grabs the mouse ----------
 
-static OURS: AtomicBool = AtomicBool::new(false);
+/// Goes up when Moonwalk takes the real mouse and again when it gives it back, so it is odd while it has it.
+static TURNS: AtomicUsize = AtomicUsize::new(0);
 /// Whether clicks go through Moonwalk's own two windows right now: the bar, and the box with its words.
 static THROUGH: [AtomicBool; 2] = [const { AtomicBool::new(true) }; 2];
 static BAR: AtomicIsize = AtomicIsize::new(0);
 
 /// Whether it is using the real mouse this moment.
-pub fn busy() -> bool { OURS.load(Ordering::Relaxed) }
+pub fn busy() -> bool { TURNS.load(Ordering::SeqCst) % 2 == 1 }
 pub fn see_through(window: usize, yes: bool) { THROUGH[window].store(yes, Ordering::Relaxed) }
 pub fn set_bar(window: isize) { BAR.store(window, Ordering::Relaxed) }
 /// Takes the real mouse, once Moonwalk's own window is out of its way.
 fn take_mouse() {
-    OURS.store(true, Ordering::Relaxed);
+    TURNS.fetch_or(1, Ordering::SeqCst);
     let started = Instant::now();
     while !THROUGH.iter().all(|t| t.load(Ordering::Relaxed)) && started.elapsed() < Duration::from_millis(120) { thread::sleep(Duration::from_millis(4)) }
+}
+
+fn give_mouse_back() { if busy() { TURNS.fetch_add(1, Ordering::SeqCst); } }
+
+/// Tells your moves from Moonwalk's own, however late it gets to look.
+struct Grip { last: (i32, i32), travel: i32, since: Instant, turns: usize }
+impl Grip {
+    /// The mouse is at `now`. `turns` is from just before and just after that was read. Says whether you took it.
+    fn taken(&mut self, now: (i32, i32), turns: (usize, usize), when: Instant) -> bool {
+        // Moonwalk had it at some point since the last look, so how far it came says nothing about you.
+        let ours = turns.0 % 2 == 1 || turns.0 != turns.1 || turns.0 != self.turns;
+        if ours || when - self.since > Duration::from_millis(400) { (self.travel, self.since) = (0, when) }
+        if !ours { self.travel += (now.0 - self.last.0).abs() + (now.1 - self.last.1).abs() }
+        (self.last, self.turns) = (now, turns.1);
+        self.travel > 45
+    }
 }
 
 /// Watches the real mouse while Moonwalk works. Calls `grabbed` once if the user moves it.
 pub fn watch_mouse(working: std::sync::Arc<AtomicBool>, grabbed: impl FnOnce() + Send + 'static) {
     thread::spawn(move || {
-        let (mut last, mut travel, mut since) = (os::mouse(), 0, Instant::now());
+        let turns = || TURNS.load(Ordering::SeqCst);
+        let mut grip = Grip { turns: turns(), last: os::mouse(), travel: 0, since: Instant::now() };
         while working.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_millis(15));
+            let before = turns();
             let now = os::mouse();
-            if OURS.load(Ordering::Relaxed) || since.elapsed() > Duration::from_millis(400) {
-                (travel, since) = (0, Instant::now());
-            }
-            if !OURS.load(Ordering::Relaxed) {
-                travel += (now.0 - last.0).abs() + (now.1 - last.1).abs();
-            }
-            last = now;
-            if travel > 45 {
-                return grabbed();
-            }
+            if grip.taken(now, (before, turns()), Instant::now()) { return grabbed() }
         }
     });
 }
@@ -438,7 +448,7 @@ impl Worker {
             os::move_mouse(home.0, home.1);
             thread::sleep(Duration::from_millis(20));
         }
-        OURS.store(false, Ordering::Relaxed);
+        give_mouse_back();
         if whole { Ok(()) } else { Err("they took the mouse back halfway".into()) }
     }
 
@@ -490,7 +500,7 @@ fn borrow_mouse(p: (i32, i32), act: impl FnOnce()) {
     thread::sleep(Duration::from_millis(25));
     os::move_mouse(home.0, home.1);
     thread::sleep(Duration::from_millis(20));
-    OURS.store(false, Ordering::Relaxed);
+    give_mouse_back();
 }
 
 fn click(p: (i32, i32), right: bool, times: usize) {
@@ -504,6 +514,22 @@ fn scroll(p: (i32, i32), notches: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_your_hand_from_its_own() {
+        let t = Instant::now();
+        let new = || Grip { last: (100, 100), travel: 0, since: t, turns: 4 };
+        assert!(new().taken((160, 100), (4, 4), t), "you moved it");
+        // It saw the mouse away from home, and looks again only after it was given back.
+        let mut late = new();
+        assert!(!late.taken((900, 500), (5, 5), t));
+        assert!(!late.taken((100, 100), (6, 6), t));
+        assert!(late.taken((100, 160), (6, 6), t), "and now it is you");
+        // Taken or given back in the middle of a look, or both between two looks.
+        assert!(!new().taken((900, 500), (4, 5), t));
+        assert!(!new().taken((900, 500), (5, 6), t));
+        assert!(!new().taken((900, 500), (6, 6), t));
+    }
 
     #[cfg(windows)]
     fn form() -> std::process::Child {

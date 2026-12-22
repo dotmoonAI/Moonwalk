@@ -118,7 +118,7 @@ try {
   await press(true, '#onwards');
   await until('the introduction plays', () => ask(true, `!!document.querySelector('#intro.s3')`), 40_000);
   await wait(1600); picture('introduction');
-  await press(true, '#skip');
+  await press(true, '#skip').catch(() => console.log('     (it was over before Skip could be touched)'));
   await until('it moves in around the camera', async () => (await mode()) === 'island', 30_000);
   await wait(1200); picture('hello');
   sh('input tap 500 1900');

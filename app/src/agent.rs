@@ -142,7 +142,7 @@ pub struct Request {
 
 /// What a new live conversation should know.
 pub fn about(notes: &Notes, chat: &[Value], time: &str) -> Value {
-    json!({ "device": "computer", "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
+    json!({ "device": "computer", "sees": true, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
 }
 
 /// The real eyes and hands, for the live line.

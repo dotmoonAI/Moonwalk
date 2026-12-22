@@ -21,7 +21,7 @@ class LiveTest {
         override suspend fun settle() = screen
         override suspend fun photograph() = Picture(byteArrayOf(1), 9, 16)
         override suspend fun act(step: Step): String {
-            done += "${step.action} ${step.text ?: step.id}"
+            done += "${step.action} ${step.text ?: step.x?.let { "at $it ${step.y}" } ?: step.id}"
             if (step.action == "open") screen = Screen("YouTube", "youtube", listOf(Element("button", "Search"), Element("edit", "Search YouTube"), Element("button", "Send")))
             return "done"
         }
@@ -46,7 +46,7 @@ class LiveTest {
                     "activityEnd" -> { got += ")"; next() }
                 }
             }
-            message.optJSONObject("toolResponse")?.let { got += "answer " + it.getJSONArray("functionResponses").let { a -> (0 until a.length()).joinToString(" + ") { i -> a.getJSONObject(i).getJSONObject("response").getString("result") } }; next() }
+            message.optJSONObject("toolResponse")?.let { got += "answer " + it.getJSONArray("functionResponses").let { a -> (0 until a.length()).joinToString(" + ") { i -> a.getJSONObject(i).let { it.getJSONObject("response").getString("result") + if (it.has("parts")) " (picture)" else "" } } }; next() }
         }
         fun next() { left.removeFirstOrNull()?.forEach { messages.trySend(it) } }
         override fun close() { open = false; messages.close() }
@@ -149,9 +149,13 @@ class LiveTest {
     }
 
     @Test fun `shows it a picture when it wants to look`() = runTest {
-        val model = Model(listOf(does("look" to JSONObject())), says("A cat.") + over)
-        assertEquals("A cat.", Live(Pretend(), model, control, told::add).run(null, "what is this").second)
-        assertTrue(model.got.indexOf("picture") < model.got.indexOf("answer here is the picture, 9 by 16 pixels"))
+        val hands = Pretend()
+        fun at(x: Int, y: Int) = "click" to JSONObject().put("x", x).put("y", y)
+        val model = Model(listOf(does(at(500, 500))), listOf(does("look" to JSONObject())), listOf(does(at(500, 1000), at(1000, 0))), listOf(does(click(0))), says("A cat.") + over)
+        assertEquals("A cat.", Live(hands, model, control, told::add).run(null, "what is this").second)
+        // It points in thousandths, and after pressing in a picture it sees what that did. Without a picture there is no place to press.
+        assertEquals(listOf("click null", "click at 4.5 16.0", "click at 9.0 0.0", "click 0"), hands.done)
+        assertEquals(listOf("answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done"), model.got.filter { it.startsWith("answer") })
     }
 
     @Test fun `when the line breaks, somebody else can carry on`() = runTest {

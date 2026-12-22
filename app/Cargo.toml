@@ -1,6 +1,6 @@
 [package]
 name = "moonwalk"
-version = "0.5.0"
+version = "0.5.1"
 description = "Say what you want done, and Moonwalk does it on your computer."
 authors = ["DotMoon"]
 license-file = "../LICENSE"

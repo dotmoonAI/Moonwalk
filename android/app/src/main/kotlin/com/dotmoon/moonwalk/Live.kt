@@ -93,6 +93,12 @@ class Live(private val hands: Hands, private val line: Line, private val control
         private var stale = false
         private var told = false
         private var steps = 0
+        /** A picture it should get with the next answer. */
+        private var shot: Picture? = null
+        /** The last picture it got. */
+        private var seen: Picture? = null
+        /** It pressed somewhere in a picture, so it wants to see what that did. */
+        private var poked = false
         private var quiet: Job? = null
         private var watch = {}
 
@@ -223,15 +229,27 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 val result = JSONObject().put("result", carryOut(call, before))
                 val now = Agent.describe(screen).take(MOST)
                 if (i == calls.length() - 1 && now != shown) { result.put("screen", now); shown = now }
-                answers.put(JSONObject().put("id", call.opt("id")).put("name", call.optString("name")).put("response", result))
+                if (i == calls.length() - 1 && poked) { poked = false; if (shot == null) photograph() }
+                val answer = JSONObject().put("id", call.opt("id")).put("name", call.optString("name")).put("response", result)
+                // Only as part of an answer does it really see a picture. Sent by itself between turns, it is ignored without a word.
+                shot?.let { answer.put("parts", JSONArray().put(JSONObject().put("inlineData", blob("image/jpeg", it.jpeg)))) }
+                shot = null
+                answers.put(answer)
             }
             line.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", answers)))
             tell(Agent.event("thinking"))
         }
 
+        private suspend fun photograph(): Boolean {
+            shot = hands.photograph()?.also { seen = it }
+            return shot != null
+        }
+
         private suspend fun carryOut(call: JSONObject, before: Screen): String {
             if (++steps > MOST_STEPS) throw Problem("That took too many steps, so I stopped. Try a smaller piece of it.")
             var step = Agent.step((call.optJSONObject("args") ?: JSONObject()).put("do", call.optString("name")))
+            // It points in thousandths of the picture.
+            step = step.copy(x = step.x?.let { x -> seen?.let { x * it.width / 1000 } }, y = step.y?.let { y -> seen?.let { y * it.height / 1000 } })
             // Several steps at once were all planned for the first screen, so each finds its control again.
             if (step.id != null && screen !== before) step = step.copy(id = find(before.elements.getOrNull(step.id), step.id) ?: return "not done: the screen changed")
             val element = step.id?.let { screen.elements.getOrNull(it) ?: return "failed: there is no $it on this screen" }
@@ -239,14 +257,13 @@ class Live(private val hands: Hands, private val line: Line, private val control
             if (!sure && !Safety.early(step, element, screen.app)) return "not done: they are still talking"
             tell(Agent.event("doing", Agent.label(step, screen)))
             if (step.action == "look") {
-                val picture = hands.photograph() ?: return "could not take a picture"
-                line.send(input("video", blob("image/jpeg", picture.jpeg)))
-                return "here is the picture, ${picture.width} by ${picture.height} pixels"
+                return if (photograph()) "here is the picture" else "could not take a picture"
             }
             control.allow(step, element, screen, hands, tell)
             if (sure) hands.working(true)
             val result = try { hands.act(step) } catch (e: Problem) { "failed: ${e.text}" }
             screen = hands.settle()
+            if (step.id == null && step.x != null) poked = true
             history.put(JSONObject().put("say", "").put("steps", JSONArray().put(step.json())).put("results", JSONArray().put(result)))
             return result
         }
@@ -258,7 +275,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
     }
 
     companion object {
-        const val MOST_STEPS = 40
+        const val MOST_STEPS = 150
         /** How long it may say nothing at all when it is its turn. Normally the first sign comes within a second. */
         const val QUIET = 6_000L
         /** The most of a screen it reads, in letters. */

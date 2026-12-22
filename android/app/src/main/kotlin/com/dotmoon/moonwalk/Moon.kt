@@ -197,7 +197,7 @@ object Moon {
         val service = MoonService.now ?: return
         if (System.currentTimeMillis() > skipUntil) skip = 0
         val notes = if (on("memory")) net.saved()?.email?.let { memory.read(it).first } ?: Notes() else Notes()
-        val body = JSONObject().put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory)).put("chat", JSONArray(chat))
+        val body = JSONObject().put("sees", true).put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory)).put("chat", JSONArray(chat))
         a.optJSONObject("around")?.let { around -> around.keys().forEach { body.put(it, around.get(it)) } }
         opening = scope.async {
             var new: Live? = null

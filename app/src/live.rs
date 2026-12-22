@@ -17,7 +17,7 @@ use std::{
 };
 use tokio::{sync::{mpsc, watch}, time::{sleep, sleep_until, timeout, Instant}};
 
-const MOST_STEPS: usize = 40;
+const MOST_STEPS: usize = 150;
 /// How long it may say nothing at all when it is its turn. Normally the first sign comes within a second.
 const QUIET: Duration = Duration::from_secs(6);
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -143,7 +143,7 @@ impl Live {
         let mut turn = Turn {
             screen: hands.look().await?, line: self, hands, control, tell, talk, typed,
             history: vec![], words: typed.into(), said: String::new(), held: vec![], spoke: false,
-            open: false, sent: 0, busy: false, stale: false, told: false, steps: 0, quiet: None,
+            open: false, sent: 0, busy: false, stale: false, told: false, steps: 0, shot: None, size: (0, 0), poked: false, quiet: None,
         };
         tell(json!({ "kind": "thinking" }));
         while !turn.next() {
@@ -192,6 +192,12 @@ struct Turn<'a, H> {
     stale: bool,
     told: bool,
     steps: usize,
+    /// A picture it should get with the next answer.
+    shot: Option<Shot>,
+    /// How big the last picture was.
+    size: (i32, i32),
+    /// It pressed somewhere in a picture, so it wants to see what that did.
+    poked: bool,
     /// Once it is its turn, silence until then means something broke.
     quiet: Option<Instant>,
 }
@@ -332,11 +338,21 @@ impl<H: Hands> Turn<'_, H> {
                 let now = page(&self.screen);
                 if now != self.line.shown { result["screen"] = now.clone().into(); self.line.shown = now }
             }
-            answers.push(json!({ "id": call["id"], "name": call["name"], "response": result }));
+            if i + 1 == calls.len() && std::mem::take(&mut self.poked) && self.shot.is_none() { self.photograph().await?; }
+            let mut answer = json!({ "id": call["id"], "name": call["name"], "response": result });
+            // Only as part of an answer does it really see a picture. Sent by itself between turns, it is ignored without a word.
+            if let Some(shot) = self.shot.take() { answer["parts"] = json!([{ "inlineData": blob("image/jpeg", &shot.jpeg) }]) }
+            answers.push(answer);
         }
         self.send(json!({ "toolResponse": { "functionResponses": answers } }));
         (self.tell)(json!({ "kind": "thinking" }));
         Ok(())
+    }
+
+    async fn photograph(&mut self) -> Result<bool, End> {
+        self.shot = self.hands.photograph().await?;
+        if let Some(shot) = &self.shot { self.size = (shot.width, shot.height) }
+        Ok(self.shot.is_some())
     }
 
     async fn carry_out(&mut self, call: &Value, before: &[Element], moved: &mut bool) -> Result<String, End> {
@@ -348,8 +364,9 @@ impl<H: Hands> Turn<'_, H> {
             // A number can arrive as 5.0, or as "5".
             id: args["id"].as_f64().or_else(|| args["id"].as_str()?.parse().ok()).filter(|n| *n >= 0.0).map(|n| n as usize),
             text: args["text"].as_str().map(Into::into).or_else(|| args["text"].as_i64().map(|n| n.to_string())),
-            x: args["x"].as_f64(),
-            y: args["y"].as_f64(),
+            // It points in thousandths of the picture.
+            x: args["x"].as_f64().filter(|_| self.size.0 > 0).map(|x| x * self.size.0 as f64 / 1000.0),
+            y: args["y"].as_f64().filter(|_| self.size.1 > 0).map(|y| y * self.size.1 as f64 / 1000.0),
             ask: args["ask"].as_str().map(Into::into),
         };
         // Several steps at once were all planned for the first screen, so each finds its control again.
@@ -367,9 +384,7 @@ impl<H: Hands> Turn<'_, H> {
         if !self.sure() && !safety::early(&step, element, &self.screen.process) { return Ok("not done: they are still talking".into()) }
         (self.tell)(json!({ "kind": "doing", "text": agent::label(&step, &self.screen) }));
         if step.action == "look" {
-            let Some(picture) = self.hands.photograph().await? else { return Ok("could not take a picture".into()) };
-            self.send(input("video", blob("image/jpeg", &picture.jpeg)));
-            return Ok(format!("here is the picture, {} by {} pixels", picture.width, picture.height));
+            return Ok(if self.photograph().await? { "here is the picture" } else { "could not take a picture" }.into());
         }
         if let Some(question) = safety::question(&step, element, &self.screen.process) {
             self.hands.working(false); // they need the mouse to answer
@@ -378,6 +393,7 @@ impl<H: Hands> Turn<'_, H> {
         if self.sure() { self.hands.working(true) }
         let result = self.hands.act(step.clone()).await?.unwrap_or_else(|e| format!("failed: {e}"));
         self.screen = self.hands.settle().await?;
+        self.poked |= step.id.is_none() && step.x.is_some();
         *moved = true;
         self.history.push(json!({ "say": "", "steps": [step], "results": [result] }));
         Ok(result)
@@ -489,7 +505,7 @@ mod tests {
         async fn settle(&self) -> Result<Snapshot, String> { self.look().await }
         async fn photograph(&self) -> Result<Option<Shot>, String> { Ok(Some(Shot { jpeg: vec![1], width: 16, height: 9 })) }
         async fn act(&self, step: Step) -> Result<Result<String, String>, String> {
-            self.done.lock().unwrap().push(format!("{} {}", step.action, step.text.clone().unwrap_or_else(|| format!("{:?}", step.id))));
+            self.done.lock().unwrap().push(format!("{} {}", step.action, step.text.clone().or(step.x.zip(step.y).map(|(x, y)| format!("at {x} {y}"))).unwrap_or_else(|| format!("{:?}", step.id))));
             if step.action == "open" { *self.screen.lock().unwrap() = page_of("YouTube", vec![element("button", "Search"), element("edit", "Search YouTube"), element("button", "Send")]) }
             Ok(Ok("done".into()))
         }
@@ -516,7 +532,7 @@ mod tests {
                     };
                 }
                 if let Some(answers) = m["toolResponse"]["functionResponses"].as_array() {
-                    say = format!("answer {}", answers.iter().map(|a| a["response"]["result"].as_str().unwrap()).collect::<Vec<_>>().join(" + "));
+                    say = format!("answer {}", answers.iter().map(|a| a["response"]["result"].as_str().unwrap().to_string() + if a["parts"][0]["inlineData"]["data"] == "AQ==" { " (picture)" } else { "" }).collect::<Vec<_>>().join(" + "));
                     its_turn = true;
                 }
                 kept.lock().unwrap().push(say);
@@ -657,10 +673,18 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn shows_it_a_picture_when_it_wants_to_look() {
-        let (hands, (mut live, got), (tell, _)) = (Pretend::new(), model(vec![vec![does(&[("look", json!({}))])], says("A cat.")], false), ears());
+        let (hands, (mut live, got), (tell, _)) = (Pretend::new(), model(vec![
+            vec![does(&[("click", json!({ "x": 500, "y": 500 }))])],
+            vec![does(&[("look", json!({}))])],
+            vec![does(&[("click", json!({ "x": 500, "y": 1000 })), ("click", json!({ "x": 250, "y": 0 }))])],
+            vec![does(&[("click", json!({ "id": 0 }))])],
+            says("A cat."),
+        ], false), ears());
         assert_eq!(live.run(&hands, &Control::default(), &tell, None, "what is this").await.unwrap().1, "A cat.");
+        // It points in thousandths, and after pressing in a picture it sees what that did. Without a picture there is no place to press.
+        assert_eq!(hands.done(), ["click None", "click at 8 9", "click at 4 0", "click Some(0)"]);
         let got = got.lock().unwrap();
-        assert!(got.iter().position(|g| g == "picture") < got.iter().position(|g| g == "answer here is the picture, 16 by 9 pixels"));
+        assert_eq!(got.iter().filter(|g| g.starts_with("answer")).collect::<Vec<_>>(), ["answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done"]);
     }
 
     #[test]

@@ -181,6 +181,12 @@ impl Worker {
         before
     }
 
+    /// The first look at a request. A slow app can take a moment to answer, so an empty one gets another chance.
+    pub fn first_look(&mut self) -> Snapshot {
+        let now = self.look();
+        if now.elements.is_empty() { self.settle() } else { now }
+    }
+
     /// A picture, for apps that don't describe themselves.
     pub fn photograph(&mut self) -> Option<Shot> {
         let r = os::window_rect(target());

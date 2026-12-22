@@ -149,7 +149,7 @@ pub fn about(notes: &Notes, chat: &[Value], time: &str) -> Value {
 struct Body<'a> { desktop: &'a Desktop, control: &'a Arc<Control>, halted: &'a Arc<AtomicBool>, working: &'a Arc<AtomicBool> }
 
 impl Hands for Body<'_> {
-    async fn look(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.look()).await }
+    async fn look(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.first_look()).await }
     async fn settle(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.settle()).await }
     async fn photograph(&self) -> Result<Option<Shot>, String> { self.desktop.run(|w| w.photograph()).await }
     async fn act(&self, step: Step) -> Result<Result<String, String>, String> {
@@ -212,7 +212,7 @@ async fn work(
     // While they talk, the first words can take a moment.
     while matches!(&*words.borrow_and_update(), w if w.id == request.id && w.text.is_empty() && !w.done) { more(&mut words).await? }
     let mut picture: Option<Value> = None;
-    let mut snap = desktop.run(|w| w.look()).await?;
+    let mut snap = desktop.run(|w| w.first_look()).await?;
     let mut said = String::new();
 
     let mut turns = [0; 2];

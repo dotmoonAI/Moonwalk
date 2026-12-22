@@ -900,6 +900,18 @@ pub fn ready(window: &WebviewWindow) {
     });
 }
 
+/// Only the glass catches the mouse. Everywhere else a click reaches the app underneath.
+fn touch(window: &WebviewWindow, solid: &[[f64; 4]]) {
+    let (of, solid) = (window.clone(), solid.to_vec());
+    let _ = window.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        let Some(surface) = of.gtk_window().ok().and_then(|w| w.window()) else { return };
+        let region = gtk::cairo::Region::create();
+        for r in solid { let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32)); }
+        surface.input_shape_combine_region(&region, 0, 0);
+    });
+}
+
 /// Without something that blends windows, the see-through parts would be black. So there the window is cut
 /// out along the glass. `full` is for the opening, which covers the screen anyway.
 pub fn cut(window: &WebviewWindow, solid: &[[f64; 4]], full: bool) {
@@ -911,8 +923,10 @@ pub fn cut(window: &WebviewWindow, solid: &[[f64; 4]], full: bool) {
     if now.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
         now.blends = x().is_none_or(|x| x.blends());
         now.looked = Some(Instant::now());
+        touch(window, solid);
     }
     if now.glass != solid {
+        touch(window, solid);
         now.before = std::mem::replace(&mut now.glass, solid.to_vec());
         now.moved = Instant::now();
     }

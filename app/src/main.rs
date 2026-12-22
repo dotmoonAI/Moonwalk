@@ -325,7 +325,8 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
             let touching = near && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
             os::cut(&window, &app.state::<App>().solid.lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
-            if through != Some(!touching) {
+            // Linux knows the shape of the glass, so there is nothing to switch.
+            if !cfg!(target_os = "linux") && through != Some(!touching) {
                 through = Some(!touching);
                 let _ = window.set_ignore_cursor_events(!touching);
             }

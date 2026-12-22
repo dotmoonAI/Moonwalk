@@ -86,7 +86,7 @@ async function press(what) {
   const [left, top] = await run(`const b = document.querySelector('${what}').getBoundingClientRect(); return [(b.x + b.width / 2) * devicePixelRatio, (b.y + b.height / 2) * devicePixelRatio]`);
   const [, wx, wy] = x('search', '--onlyvisible', '--name', '^Moonwalk$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)/);
   x('mousemove', String(Math.round(+wx + left)), String(Math.round(+wy + top)));
-  await wait(350); // the window notices the mouse and stops letting clicks through
+  await wait(60);
   x('click', '1');
 }
 /** Asks for something the way a person does: the shortcut, the words, Enter. */
@@ -181,6 +181,9 @@ try {
 
   // Your voice, while you are still talking. The pretend microphone beeps.
   await run(`document.querySelector('#open').click()`);
+  await until('it hears a voice, and starts right away', `/Scroll/.test(document.querySelector('#text').placeholder)`);
+  await wait(1500);
+  await run(`document.querySelector('#row').requestSubmit()`); // done talking
   await until('it hears a voice, and answers in its own', `/Scrolled/.test(${words})`, 50_000);
   const voice = live.filter(l => l.sound);
   check('the sound reached it', voice.length && voice.at(-1).tag === 'finished' && voice.at(-1).sound > 8000, JSON.stringify(voice));

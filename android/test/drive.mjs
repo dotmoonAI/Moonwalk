@@ -56,6 +56,7 @@ const words = () => ask(false, `document.querySelector('#words').textContent`);
 const listen = () => ask(false, `if (!window.heard) { window.heard = []; const was = phoneEvent, reply = phoneReply;
   phoneEvent = e => { heard.push(JSON.stringify(e)); was(e); };
   phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string' || value?.said) heard.push(worked + ' ' + (value?.said ?? value)); reply(id, worked, value); };
+  new MutationObserver(() => heard.push('shows ' + document.querySelector('#words').textContent)).observe(document.querySelector('#words'), { childList: true, characterData: true, subtree: true });
   addEventListener('focusin', e => heard.push('focus ' + (e.target.id || e.target.tagName)));
   addEventListener('blur', () => heard.push('the window lost focus'));
   for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu']) document.addEventListener(what, e => heard.push(what + ' ' + (e.target.id || e.target.tagName)), true);
@@ -216,7 +217,8 @@ try {
     await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));
     await wait(900);
     beside(0.62);
-    await until('a touch stops it', async () => (await words()).includes('I’ve stopped'), 5000);
+    // It says so for two seconds, which a slow phone can take to answer once.
+    await until('a touch stops it', () => ask(false, `heard.some(h => h.startsWith('shows ') && h.includes('I’ve stopped'))`), 8000);
     picture('stopped');
   });
   await scene('a slow press', async () => {

@@ -48,13 +48,16 @@ function answer(line) {
 function hear(line, m) {
   if (m.setup) return [{ setupComplete: {} }];
   const input = m.realtimeInput;
+  // Like the real one, it says so when you talk over it.
+  const cut = input?.activityStart && line.middle ? [{ serverContent: { interrupted: true, turnComplete: true } }] : undefined;
+  if (cut) line.middle = false;
   if (input?.activityStart) { if (line.over) { line.done = []; line.turns = 0; line.over = false; } line.turns++; line.sound = 0; line.text = ''; }
   if (input?.audio) line.sound += Buffer.from(input.audio.data, 'base64').length;
   if (input?.video) seen.pictures++;
   if (input?.text) { line.text = input.text; if (input.text.includes('Window: ')) line.screen = input.text.slice(input.text.indexOf('Window: ')); }
   if (input?.activityEnd) { seen.live.push({ text: line.text, sound: line.sound }); return answer(line); }
   for (const f of m.toolResponse?.functionResponses ?? []) { line.done.push(f.name); seen.live.push({ did: f.name, result: f.response.result }); if (f.response.screen) line.screen = f.response.screen; }
-  if (m.toolResponse) return answer(line);
+  return m.toolResponse ? answer(line) : cut;
 }
 /** Just enough of a WebSocket. */
 function connect(q, socket) {
@@ -73,7 +76,7 @@ function connect(q, socket) {
       all = all.subarray(at + 4 + size);
       if (kind === 8) return socket.end();
       if (kind === 9) { send(body, 10); continue; }
-      if (kind === 1) for (const message of hear(line, JSON.parse(body)) ?? []) send(JSON.stringify(message));
+      if (kind === 1) for (const message of hear(line, JSON.parse(body)) ?? []) { line.middle = !message.setupComplete && !message.serverContent?.turnComplete; send(JSON.stringify(message)); }
     }
   });
 }

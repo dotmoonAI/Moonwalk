@@ -78,4 +78,4 @@ Keys belong in Supabase's secrets, never in this repository.
 
 © 2026 DotMoon. All rights reserved. The code is public to read, but it is not open source. See [LICENSE](LICENSE).
 
-Wallpaper in the pictures: the Cosmic Cliffs, photographed by the James Webb Space Telescope. NASA, ESA, CSA and STScI.
+Wallpaper in the pictures: a sunset over the Indian Ocean, photographed from the International Space Station. NASA, ISS023-E-057948.

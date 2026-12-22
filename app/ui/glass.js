@@ -33,18 +33,11 @@ void main() {
 
   vec3 back = vec3(.03);
   if (light > .5) {
-    back = vec3(0.); float turn = 0.;
-    for (int i = 0; i < 22; i++) {                           // soft blur, golden-angle spiral
-      float far = sqrt((float(i) + .5) / 22.) * 17. * (1. - rim * .6);
-      back += texture2D(behind, (bent + vec2(cos(turn), sin(turn)) * far) / size).bgr;
-      turn += 2.39996;
-    }
-    back /= 22.;
-    float grey = dot(back, vec3(.3, .59, .11));
-    back = mix(vec3(grey), back, 1.35);
+    back = texture2D(behind, bent / size).rgb;               // already frosted, see frost()
+    back = mix(vec3(dot(back, vec3(.3, .59, .11))), back, .82); // a touch calmer than what is behind it
   }
   float bright = dot(back, vec3(.3, .59, .11));               // go darker over white, so text always reads
-  vec3 color = mix(back, vec3(.018, .018, .024), light > .5 ? min(.96, dark + bright * .28) : max(dark, .93));
+  vec3 color = mix(back, vec3(.045, .045, .055), light > .5 ? min(.96, dark + bright * .28) : max(dark, .93));
   float shine = pow(clamp(1. + d / 2.2, 0., 1.), 2.);
   float facing = dot(n, normalize(vec2(-.5, -.85)));
   color += shine * (.10 + .50 * pow(abs(facing), 3.)) * (1. - edge * .75);
@@ -53,28 +46,69 @@ void main() {
   gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside + shadow);
 }`;
 
-const at = {};
-if (gl) {
+// Frosts the picture once when it arrives, one direction at a time, so every frame after that is cheap.
+const FROST = `
+precision highp float;
+uniform vec2 size, along; uniform sampler2D picture; uniform float swap;
+void main() {
+  vec4 sum = vec4(0.); float total = 0.;
+  for (int i = -12; i <= 12; i++) {
+    float weight = exp(-float(i * i) / 50.);
+    sum += texture2D(picture, (gl_FragCoord.xy + along * float(i)) / size) * weight;
+    total += weight;
+  }
+  sum /= total;
+  gl_FragColor = vec4(swap > .5 ? sum.bgr : sum.rgb, 1.);
+}`;
+
+function build(fragment, names) {
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 v; void main() { gl_Position = vec4(v, 0., 1.); }'], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 v; void main() { gl_Position = vec4(v, 0., 1.); }'], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
     gl.attachShader(program, shader);
   }
+  gl.bindAttribLocation(program, 0, 'v');
   gl.linkProgram(program);
-  gl.useProgram(program);
+  return { program, ...Object.fromEntries(names.map(n => [n, gl.getUniformLocation(program, n)])) };
+}
+function texture() {
+  const made = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, made);
+  for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+  for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+  return made;
+}
+
+let at, frosting, picture, halfway, surface;
+if (gl) {
+  at = build(FRAGMENT, ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b']);
+  frosting = build(FROST, ['size', 'along', 'swap']);
+  [picture, halfway, surface] = [texture(), texture(), gl.createFramebuffer()];
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.bindAttribLocation(program, 0, 'v');
-  gl.vertexAttribPointer(gl.getAttribLocation(program, 'v'), 2, gl.FLOAT, false, 0, 0);
-  for (const name of ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b']) at[name] = gl.getUniformLocation(program, name);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
-  for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
-  gl.enable(gl.SCISSOR_TEST);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+}
+
+function frost(w, h) {
+  gl.bindTexture(gl.TEXTURE_2D, halfway);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.useProgram(frosting.program);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, surface);
+  gl.viewport(0, 0, w, h);
+  gl.uniform2f(frosting.size, w, h);
+  for (const [from, to, x, y, swap] of [[picture, halfway, 1, 0, 1], [halfway, picture, 0, 1, 0]]) {
+    gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, to, 0);
+    gl.uniform2f(frosting.along, x, y);
+    gl.uniform1f(frosting.swap, swap);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
 let hasLight = 0;
@@ -86,7 +120,9 @@ export function setBehind(buffer) {
   hasLight = buffer ? 1 : 0;
   if (!buffer) return;
   const [w, h] = new Uint32Array(buffer, 0, 2);
+  gl.bindTexture(gl.TEXTURE_2D, picture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(buffer, 8));
+  frost(w, h);
 }
 
 export function resize() {
@@ -104,6 +140,9 @@ export function draw({ a, b, ra, rb, melt, edge, dark }) {
   const all = drawn ? [Math.min(area[0], drawn[0]), Math.min(area[1], drawn[1]), Math.max(area[2], drawn[2]), Math.max(area[3], drawn[3])] : [0, 0, innerWidth, innerHeight];
   const cut = ([l, t, r, bottom]) => gl.scissor(Math.floor(l * dpr), Math.floor(canvas.height - bottom * dpr), Math.ceil((r - l) * dpr), Math.ceil((bottom - t) * dpr));
   drawn = area;
+  gl.useProgram(at.program);
+  gl.bindTexture(gl.TEXTURE_2D, picture);
+  gl.enable(gl.SCISSOR_TEST);
   gl.viewport(0, 0, canvas.width, canvas.height);
   cut(all);
   gl.clearColor(0, 0, 0, 0);

@@ -283,7 +283,7 @@ class Worlds {
     this.at = [mix(x, this.to[0], home), mix(y, this.to[1], home), mix(r, this.to[2], home)]; this.grown = mix(.8, 1, home);
     const go = clamp((f - .95) / 4.6), a = .30, b = .70, area = a / 3 + (b - a) + (1 - b) / 3; this.z = Worlds.LAST * (go < a ? go ** 3 / a ** 2 / 3 : go < b ? a / 3 + go - a : a / 3 + b - a + (1 - b) / 3 * (1 - ((1 - go) / (1 - b)) ** 3)) / area;
     // From here on every detail counts, and there's little to draw
-    this.logo = clamp((f - 5.6) / 1.5); if (this.logo) this.scale = 1; if (f >= 6.9) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.again = false; this.logo = 1; }
+    this.logo = clamp((f - 5.6) / 1.5); if (this.logo) this.scale = 1; if (f >= 6.9) { this.landed?.(); this.landed = null; } if (f >= Worlds.LONG) { this.film = undefined; this.again = false; this.logo = 1; this.done?.(); this.done = null; }
   }
   /** One world, and through its dot the next. */
   world(k, px, view, depth) {

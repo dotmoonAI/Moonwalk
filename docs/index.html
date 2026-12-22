@@ -19,6 +19,8 @@
 :root.dark{--paper:#000;--ink:#fff;--soft:#a3a3a3;--key:#1d1d1d;--mark:#4a4a4a;--stage:#101010;color-scheme:dark}
 html{overflow-x:clip;background:var(--paper);color:var(--ink);font:500 clamp(17px,1.25vw,20px)/1.5 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;scroll-behavior:smooth}
 body{overflow-x:clip;position:relative}
+/* No scrolling during the film. The scrollbar keeps its room, so nothing jumps when it comes back. */
+html{scrollbar-gutter:stable} html.locked{overflow:hidden;touch-action:none;overscroll-behavior:none}
 a,button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:none}
 :focus{outline:none} :focus-visible{outline:2px solid currentColor;outline-offset:4px}
 h1,h2{font-weight:600;letter-spacing:-.045em;line-height:.98;text-wrap:balance} p{text-wrap:pretty}
@@ -191,8 +193,11 @@ $('#light').onclick = () => { if (!busy) light(dark()); };
 dot.voice = () => bar.level.you;
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const b = $('#hero').getBoundingClientRect(); dot.point(e.clientX - b.left, e.clientY - b.top); } }, { passive: true });
 const onDot = e => { const b = $('#hero').getBoundingClientRect(); return !e.target.closest('button,a,.pill') && dot.near(e.clientX - b.left, e.clientY - b.top); };
+// The page stays where it is until the logo has landed
+function lock() { scrollTo({ top: 0, behavior: 'instant' }); root.classList.add('locked'); const open = () => { clearTimeout(late); root.classList.remove('locked'); }, late = setTimeout(open, 20000); dot.done = open; }
+addEventListener('touchmove', e => { if (root.classList.contains('locked') && e.cancelable) e.preventDefault(); }, { passive: false });
 // Press the logo, and you fall in again
-$('#hero').addEventListener('click', async e => { if (busy || still || !onDot(e)) return; busy = true; root.classList.add('film'); await dot.enter(); root.classList.remove('film'); busy = false; });
+$('#hero').addEventListener('click', async e => { if (busy || still || !onDot(e)) return; busy = true; lock(); root.classList.add('film'); await dot.enter(); root.classList.remove('film'); busy = false; });
 async function opening() {
   dot.night = +dark();
   if (still || scrollY > 40) { pill.querySelector('b span').textContent = L.ask; dot.appear(); return; }
@@ -203,6 +208,7 @@ async function opening() {
   fix();
 }
 async function film() {
+  lock();
   root.classList.add('film');
   // The dot that ends the headline is the one that opens. Languages that end differently get one of their own.
   const end = thing.firstChild, at = document.createRange(), full = /[.。]$/.test(L.was); let from; if (full) { at.setStart(end, L.was.length - 1); at.setEnd(end, L.was.length); const b = at.getBoundingClientRect(), hero = $('#hero').getBoundingClientRect(), size = parseFloat(getComputedStyle(h1).fontSize), x = fit.x; x.font = `600 100px ${getComputedStyle(h1).fontFamily}`; const m = x.measureText(L.was.at(-1)), k = size / 100, high = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * k; from = [b.left - hero.left + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2 * k, (b.top + b.bottom) / 2 - hero.top + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - m.actualBoundingBoxAscent) * k + high / 2, high / 2]; at.surroundContents(document.createElement('i')); }

@@ -1,5 +1,5 @@
 import { draw, loadMoon, resize, setBehind } from './glass.js';
-import { hearing, hush, level, listen, listening, load, microphones, play, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
+import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen: on } = window.__TAURI__.event;
@@ -552,6 +552,7 @@ async function hearYou(question = '') {
   text.placeholder = 'Listening';
   be('listening', question);
   if (!phone) text.focus(); // typing always works, even now
+  if (phone) return streamYou(mine, id, type);
   const part = sound => latest = invoke('listen', sound).then(withoutName).then(words => {
     if (mine !== turn || over || !words || words === newest) return words;
     newest = words;
@@ -585,6 +586,33 @@ async function hearYou(question = '') {
   } catch (e) { if (mine === turn) { letGo(); type('Type to me instead.'); be('island', plain(e)); } }
 }
 
+/** On a phone what you say goes out while you say it, so it can hear you, and act, before you are done. */
+async function streamYou(mine, id, type) {
+  let warm = false;
+  const hear = more => invoke('hear', { id, ...more });
+  const act = () => { if (mine !== turn || working) return; byHand = false; text.blur(); invoke('unfocus'); begin(id, '', false, mine); };
+  const flow = (bytes, speech) => {
+    if (mine !== turn) return;
+    if (!warm) { warm = true; invoke('warm'); }
+    hear({ bytes, speech });
+  };
+  let recording;
+  try {
+    const promise = listen(async () => { if (mine === turn) { hear({ breath: true }); act(); } }, flow);
+    goButton();
+    recording = await promise;
+  } catch {
+    if (mine === turn) { letGo(); type('No microphone. Type to me instead.'); phone.typing(); }
+    return;
+  }
+  if (mine !== turn) return;
+  if (!recording) return type('What do you want done?');
+  hear({ end: true });
+  act();
+  aim(orb.awake, 0, 40, 13);
+  if (mode === 'listening') thinking();
+}
+
 function thinking() {
   $('#status').textContent = 'Thinking';
   bar.classList.add('thinking');
@@ -610,15 +638,18 @@ async function begin(id, words, done, mine) {
   working = false;
   bar.classList.remove('thinking');
   if (listening()) { turn++; stopListening(); }
-  if (failed === 'stopped' || failed === 'declined') return be('idle', '');
+  if (failed === 'stopped' || failed === 'declined') { hush(); return be('idle', ''); }
+  if (failed === 'unheard') { be('island', ''); text.placeholder = 'Sorry, say that again?'; return goButton(); }
   if (failed === 'grabbed' && phone) return caption('You’ve got it. I’ve stopped.', 1800);
   if (failed === 'grabbed') { clip('stopped'); return caption('You’ve got the mouse. I’ve stopped.', 2600); }
   if (failed === 'offline') clip('offline');
   if (failed) return caption(plain(failed), 6000, true);
+  const aloud = live === mine; // you heard it already
+  if (aloud) saying = poured();
   if (!said) { clip('done'); said = 'Done.'; }
   // A question waits for your answer instead of closing on you.
   const asks = /\?[^\p{L}\p{N}]*$/u.test(said);
-  await caption(said, asks ? 900 : 1400 + said.length * 45, false, asks);
+  await caption(said, asks ? 900 : aloud ? 1200 : 1400 + said.length * 45, false, asks);
 }
 
 /** Your turn, the way you talked to it last: by voice or by hand. */
@@ -648,10 +679,28 @@ function speak(words) {
   saying = invoke('speak', { text: words }).then(b => { if (mine === turn) { wake(); return play(b); } }).catch(() => {});
 }
 
+let live = 0; // the turn it is answering in its own voice
+/** Its words, growing while it says them. */
+async function sayingNow(words) {
+  const mine = turn;
+  bar.classList.remove('thinking');
+  if (mode !== 'words') {
+    if (sayingNow.busy) { sayingNow.next = words; return; }
+    sayingNow.busy = true;
+    sayingNow.next = words;
+    await lookBehind();
+    sayingNow.busy = false;
+    words = sayingNow.next;
+    if (mine !== turn || !working) return;
+    $('#status').textContent = '';
+  }
+  be('words', words);
+}
+
 /** Shows words under the bar, then tidies itself away. */
 async function caption(words, least, needs = false, asks = false) {
   const mine = turn;
-  await lookBehind();
+  if (mode !== 'words') await lookBehind();
   $('#status').textContent = '';
   be('words', words);
   needsYou(needs);
@@ -676,6 +725,9 @@ on('moon', ({ payload: p }) => {
   if (p.kind === 'summon') return summon();
   if (p.kind === 'named') { if (living && !listening()) working ? invoke('stop') : openIsland(); return; }
   if (!working) return;
+  if (p.kind === 'heard') { if (mode === 'listening') murmur(p.text, true); return; }
+  if (p.kind === 'sound') { if (state.settings.voice) { live = turn; pour(Uint8Array.from(atob(p.bytes64), c => c.charCodeAt(0))); wake(); } return; }
+  if (p.kind === 'saying') return sayingNow(p.text);
   // Still listening: it only says what it is up to.
   if (mode === 'listening') { if (p.kind === 'doing') murmur(p.text); return; }
   if (p.kind === 'thinking') bar.classList.add('thinking');
@@ -697,6 +749,7 @@ $('#row').onsubmit = e => {
 };
 // Start typing and it makes room.
 text.oninput = () => {
+  if (phone && text.value.length === 1) invoke('warm');
   if (mode === 'listening') { letGo(); text.placeholder = 'What do you want done?'; be('island'); }
   hush();
   goButton();

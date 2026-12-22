@@ -68,38 +68,23 @@ class Control {
     /** The first words of a request, unless newer ones got here before them. */
     fun begin(id: Long, text: String, done: Boolean) { if (words.value.id < id) hear(id, text, done) }
 
-    @Synchronized fun started(): CompletableDeferred<Why> {
+    @Synchronized private fun started(): CompletableDeferred<Why> {
         stop?.complete(Why.Asked)
         return CompletableDeferred<Why>().also { stop = it }
     }
     @Synchronized fun stop(why: Why) { stop?.complete(why) }
     @Synchronized fun answer(yes: Boolean) { answer?.complete(yes) }
-    @Synchronized fun asking() = CompletableDeferred<Boolean>().also { answer = it }
-}
+    @Synchronized private fun asking() = CompletableDeferred<Boolean>().also { answer = it }
 
-class Request(
-    val id: Long, val text: String, val done: Boolean, val chat: JSONArray, val notes: Notes,
-    /** The time, the battery, and roughly where they are. */
-    val around: JSONObject,
-)
-
-/**
- * Looks, thinks and acts at the same time. Each step runs as soon as it is written, while the rest of
- * the plan is still on its way, and whatever you say in the meantime goes straight in.
- * `think` gives the plan in pieces: {"say"}, then {"step"} for each step, then {"finished"}.
- */
-class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JSONObject>, private val control: Control, private val tell: (JSONObject) -> Unit) {
-
-    /** Runs one request to the end. Returns everything they asked, and the answer. */
-    suspend fun run(request: Request): Pair<String, String> {
-        control.begin(request.id, request.text, request.done)
-        val stopped = control.started()
+    /** Does something until it is done, they stop it, or they touch the screen. */
+    suspend fun <T> during(hands: Hands, work: suspend () -> T): T {
+        val stopped = started()
         try {
             return supervisorScope {
-                val work = async { work(request) }
-                val watch = launch { stopped.await(); work.cancel() }
+                val job = async { work() }
+                val watch = launch { stopped.await(); job.cancel() }
                 try {
-                    work.await()
+                    job.await()
                 } catch (e: CancellationException) {
                     ensureActive()
                     throw Problem(if (stopped.isCompleted && stopped.await() == Why.Grabbed) "grabbed" else "stopped")
@@ -113,11 +98,42 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
         }
     }
 
+    /** Some steps need a yes first. A no ends it. */
+    suspend fun allow(step: Step, element: Element?, screen: Screen, hands: Hands, tell: (JSONObject) -> Unit) {
+        val question = Safety.question(step, element, screen.app, if (Safety.isEnter(step)) hands.enter() else "") ?: return
+        hands.working(false) // the user needs to touch the answer
+        val answer = asking()
+        tell(Agent.event("ask", question))
+        if (withTimeoutOrNull(120_000) { answer.await() } != true) throw Problem("declined")
+    }
+}
+
+class Request(
+    val id: Long, val text: String, val done: Boolean, val chat: JSONArray, val notes: Notes,
+    /** The time, the battery, and roughly where they are. */
+    val around: JSONObject,
+    /** What was already done for it, by a live conversation that broke off. */
+    val history: JSONArray = JSONArray(),
+)
+
+/**
+ * Looks, thinks and acts at the same time. Each step runs as soon as it is written, while the rest of
+ * the plan is still on its way, and whatever you say in the meantime goes straight in.
+ * `think` gives the plan in pieces: {"say"}, then {"step"} for each step, then {"finished"}.
+ */
+class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JSONObject>, private val control: Control, private val tell: (JSONObject) -> Unit) {
+
+    /** Runs one request to the end. Returns everything they asked, and the answer. */
+    suspend fun run(request: Request): Pair<String, String> {
+        control.begin(request.id, request.text, request.done)
+        return control.during(hands) { work(request) }
+    }
+
     /** Whether they still want what a plan was made for. */
     private fun stands(plan: Words) = control.words.value.let { it.id == plan.id && it.asides == plan.asides && continues(plan.text, it.text) }
 
     private suspend fun work(request: Request): Pair<String, String> {
-        val history = JSONArray()
+        val history = request.history
         var picture: Picture? = null
         var screen = hands.look()
         var said = ""
@@ -219,10 +235,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             turn.results.put(if (turn.picture != null) "picture attached" else "could not take a picture")
             return false
         }
-        Safety.question(step, element, screen.app, if (Safety.isEnter(step)) hands.enter() else "")?.let { question ->
-            hands.working(false) // the user needs to touch the answer
-            if (!ask(question)) throw Problem("declined")
-        }
+        control.allow(step, element, screen, hands, tell)
         if (turn.dropped) { turn.results.put("not done: they changed their mind"); return false }
         hands.working(true)
         try {
@@ -239,12 +252,6 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
     /** Waits until they say more, or finish. */
     private suspend fun more(before: Words) {
         withTimeoutOrNull(60_000) { control.words.first { it != before } } ?: throw Problem("stopped")
-    }
-
-    private suspend fun ask(question: String): Boolean {
-        val answer = control.asking()
-        tell(event("ask", question))
-        return withTimeoutOrNull(120_000) { answer.await() } ?: false
     }
 
     companion object {

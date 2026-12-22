@@ -36,6 +36,37 @@ export async function play(clip) {
   if (voice === source) voice = null;
   rest();
 }
+/** Plays a voice while it is still being spoken, piece by piece: 16-bit sound, 24,000 samples a second. */
+let pouring = null;
+export function pour(bytes) {
+  const ctx = audio(), pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
+  if (!pcm.length) return;
+  if (!pouring) {
+    hush();
+    const me = pouring = voice = { at: 0, left: new Set(), stop() { pouring = null; me.left.forEach(s => s.stop()); me.finish(); } };
+    me.over = new Promise(done => { me.finish = done; });
+  }
+  const me = pouring, buffer = ctx.createBuffer(1, pcm.length, 24000), data = buffer.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) data[i] = pcm[i] / 32768;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(out);
+  // A little behind, so a late piece doesn't leave a hole.
+  me.at = Math.max(me.at, ctx.currentTime + (me.at ? .02 : .12));
+  source.start(me.at);
+  me.at += buffer.duration;
+  me.left.add(source);
+  source.onended = () => { me.left.delete(source); if (me.last && !me.left.size) dry(me); };
+}
+function dry(me) { if (pouring === me) pouring = null; if (voice === me) voice = null; me.finish(); rest(); }
+/** That was the last piece. Resolves when all of it has been heard. */
+export async function poured() {
+  const me = pouring;
+  if (!me) return;
+  me.last = true;
+  if (!me.left.size) dry(me);
+  await me.over;
+}
 export const hush = () => { const old = voice; voice = null; try { old?.stop(); } catch {} };
 export const talking = () => !!voice;
 export const listening = () => !!mic;
@@ -113,14 +144,16 @@ const loudness = data => { let sum = 0; for (const x of data) sum += x * x; retu
 
 /**
  * Listens until you pause. Resolves with the sound, or null if you said nothing.
+ * With `flow` the sound goes out while you speak, a tenth of a second at a time, and nothing is kept here.
  * While you talk, `part` gets everything so far: at each small pause, or every couple of seconds.
  * `known` means the last part already had all of your words.
  */
-export function listen(part) {
+export function listen(part, flow) {
   stopListening();
   return new Promise((done, fail) => {
     const parts = [];
-    let sent = 0, busy = false;
+    let sent = 0, busy = false, loud = false;
+    const pass = () => { if (parts.length) flow(new Uint8Array(samples(parts.splice(0), rate).buffer), loud); loud = false; };
     let noise = .004, heard = 0, quiet = 0, total = 0, rate = RATE;
     const me = mic = {
       rms: 0,
@@ -128,6 +161,7 @@ export function listen(part) {
         if (mic !== me) return;
         mic = null;
         leave(me);
+        if (flow) { if (keep && heard > .25) pass(); return done(keep && heard > .25 ? {} : null); }
         done(keep && heard > .25 ? { sound: wav(parts, rate), known: sent > 0 && heard - sent < .04 } : null);
       },
       hear(data, hz) {
@@ -140,12 +174,14 @@ export function listen(part) {
         if (speech) { heard += time; quiet = 0; } else quiet += time;
         parts.push(data);
         // keep half a second from before you started
-        if (!heard && parts.length * time > .5) parts.shift();
+        if (heard < .1 && parts.length * time > .6) parts.shift();
+        loud ||= speech;
+        if (flow && heard >= .1 && parts.length * time >= .1) pass();
         const fresh = heard - sent;
         if (part && !busy && heard > .4 && (fresh > 1.8 || (fresh > .2 && quiet > .28))) {
           sent = heard;
           busy = true;
-          part(wav(parts, rate)).finally(() => { busy = false; });
+          part(flow ? null : wav(parts, rate)).finally(() => { busy = false; });
         }
         if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) me.end(true);
       },

@@ -26,9 +26,11 @@ object Safety {
 
     /** Returns the question to ask, or nothing if the step is fine to just do. */
     fun question(step: Step, element: Element?, app: String, enter: String = ""): String? {
+        // Looking something up changes nothing, even when the model would rather ask.
+        if (isEnter(step) && enter == "search") return null
         step.ask?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(140) }
         // In a chat the enter key can be a send button, too.
-        if (isEnter(step)) return when (enter) { "search" -> null; "send" -> "Send it?"; else -> "Press Enter?" }
+        if (isEnter(step)) return when (enter) { "send" -> "Send it?"; else -> "Press Enter?" }
         val presses = step.action in setOf("click", "double_click", "long_press")
         if (!presses) return null
         if (gates.any { it in app }) return if (element == null) "Answer this permission question?" else "Press “${element.name}”?"

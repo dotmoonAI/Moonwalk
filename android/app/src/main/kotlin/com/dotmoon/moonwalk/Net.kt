@@ -3,12 +3,18 @@ package com.dotmoon.moonwalk
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -19,6 +25,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -210,6 +217,28 @@ class Net(
             catch (_: JSONException) { close(Problem("The answer got lost on the way.")) }
         }
         awaitClose { threads.execute { connection.disconnect() } }
+    }
+
+    private val sockets by lazy { OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build() }
+
+    /** Opens a live conversation. The server sets it up and says where it is. After that the phone talks to it directly. */
+    suspend fun live(body: JSONObject): Line {
+        val door = call("live", body.toString().toByteArray()).json()
+        val line = object : WebSocketListener(), Line {
+            override val messages = Channel<JSONObject>(Channel.UNLIMITED)
+            @Volatile override var open = true
+            private val socket = sockets.newWebSocket(okhttp3.Request.Builder().url(door.optString("url")).build(), this)
+            override fun send(message: JSONObject) { socket.send(message.toString()) }
+            override fun close() { open = false; socket.close(1000, null); messages.close() }
+            override fun onMessage(webSocket: WebSocket, text: String) { try { messages.trySend(JSONObject(text)) } catch (_: JSONException) {} }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = onMessage(webSocket, bytes.utf8())
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = close()
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { open = false; messages.close() }
+        }
+        line.send(door.optJSONObject("hello") ?: JSONObject())
+        val first = withTimeoutOrNull(6_000) { line.messages.receiveCatching().getOrNull() }
+        if (first?.has("setupComplete") != true) { line.close(); throw Problem(OFFLINE) }
+        return line
     }
 
     /** Sends only the user's own words and the notes, never what is on screen. A web page can't write to the memory. */

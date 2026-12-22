@@ -56,11 +56,12 @@
 
   async function invoke(name, args) {
     if (args instanceof Uint8Array) return ask(name, { bytes64: base64(args) });
+    if (args?.bytes) return ask(name, { ...args, bytes: undefined, bytes64: base64(args.bytes) });
     if (name === 'behind') {
       const [w, h] = [Math.round(W() / 4), Math.round(H() / 4)];
       return phone.setup ? photo(w, h) : ask('behind', { width: w, height: h });
     }
-    if (name === 'ask') return ask('ask', { ...args, around: await around() });
+    if (name === 'ask' || name === 'warm') return ask(name, { ...args, around: await around() });
     const answer = await ask(name, args);
     if (name === 'start') { phone.allowed = answer.allowed; phone.weather = answer.settings.weather; look(); }
     if (name === 'set' && args.name === 'weather') { phone.weather = args.value; placed = 0; look(); }

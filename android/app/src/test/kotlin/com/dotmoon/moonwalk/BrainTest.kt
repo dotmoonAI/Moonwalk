@@ -26,6 +26,7 @@ class SafetyTest {
         assertEquals("Send it?", Safety.question(enter, null, "chat", "send"))
         assertEquals("Press Enter?", Safety.question(enter, null, "chat"))
         assertNull(Safety.question(enter, null, "browser", "search"))
+        assertNull(Safety.question(enter.copy(ask = "Search for it?"), null, "browser", "search"))
         assertNull(Safety.question(Step("keys", text = "back"), null, "chat"))
         for (box in listOf("Search settings", "url_bar", "searchBox", "Pesquisar no YouTube")) assertTrue(box, Safety.looksUp(box))
         for (box in listOf("Message", "Research notes", "entry")) assertFalse(box, Safety.looksUp(box))

@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -51,6 +54,16 @@ object Moon {
     private var chat = emptyList<JSONObject>()
     /** What you said since it last updated its notes. */
     private val unread = mutableListOf<String>()
+    private var talk: Talk? = null
+    /** The live conversation while it is being opened, and once it is there. */
+    private var opening: Deferred<Live?>? = null
+    private var line: Live? = null
+    private var later: Job? = null
+    private val turn = Mutex()
+    /** How many live models failed a moment ago, and until when they are left alone. */
+    private var skip = 0
+    private var skipUntil = 0L
+    private const val LIVE_MODELS = 2
 
     fun wake(context: Context) {
         app = context
@@ -69,7 +82,7 @@ object Moon {
     private fun save() = file.writeText(settings.toString())
     fun set(name: String, value: Any) {
         if (!settings.has(name)) throw Problem("unknown setting")
-        if (name == "memory") unread.clear()
+        if (name == "memory") { unread.clear(); hangUp() }
         settings.put(name, value)
         save()
     }
@@ -100,17 +113,19 @@ object Moon {
     suspend fun invoke(host: Host, name: String, a: JSONObject): Any? = when (name) {
         "start" -> start(host)
         "sign_in" -> net.signIn(a.getString("provider")).json()
-        "sign_out" -> { control.stop(Why.Asked); chat = emptyList(); unread.clear(); net.signOut() }
+        "sign_out" -> { control.stop(Why.Asked); forget(); net.signOut() }
         "ask" -> ask(host, a)
         "more" -> if (a.optBoolean("aside")) control.aside(a.getLong("id"), a.getString("text")) else control.hear(a.getLong("id"), a.getString("text"), a.getBoolean("done"))
         "answer" -> control.answer(a.getBoolean("yes"))
         "stop" -> control.stop(Why.Asked)
+        "warm" -> warm(host, a)
+        "hear" -> hear(a)
         "speak" -> net.speak(a.getString("text"))
         "listen" -> net.listen(Base64.getDecoder().decode(a.getString("bytes64")))
         "usage" -> net.usage()
         "set" -> set(a.getString("name"), a.get("value"))
         "notes" -> memory.read(who()).first.json()
-        "erase" -> { chat = emptyList(); unread.clear(); memory.erase(who()) }
+        "erase" -> { forget(); memory.erase(who()) }
         "place" -> place()
         "solid" -> host.solid(a.getJSONArray("rects"), a.optBoolean("modal"))
         "focus" -> host.focus()
@@ -150,14 +165,98 @@ object Moon {
         }
     }
 
+    private fun forget() { chat = emptyList(); unread.clear(); hangUp() }
+
+    // ---------- live: one open line that hears you while you talk ----------
+
+    private fun hangUp() {
+        val old = opening
+        opening = null
+        line = null
+        old?.let { scope.launch { it.await()?.close() } }
+    }
+
+    /** Opens the line early, so it is there by the time you are done. Nothing you say or do goes over it yet. */
+    private fun warm(host: Host, a: JSONObject) {
+        later?.cancel()
+        if (opening?.isActive == true || line?.good == true) return settle()
+        hangUp()
+        val service = MoonService.now ?: return
+        if (System.currentTimeMillis() > skipUntil) skip = 0
+        val notes = if (on("memory")) net.saved()?.email?.let { memory.read(it).first } ?: Notes() else Notes()
+        val body = JSONObject().put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory)).put("chat", JSONArray(chat))
+        a.optJSONObject("around")?.let { around -> around.keys().forEach { body.put(it, around.get(it)) } }
+        opening = scope.async {
+            var new: Live? = null
+            while (new == null && skip < LIVE_MODELS) {
+                try { new = Live(service.phone, net.live(body.put("skip", skip)), control, host::tell) } catch (_: Problem) { failed() }
+            }
+            new.also { line = it }
+        }
+        settle()
+    }
+    /** After a while of nothing, it hangs up. */
+    private fun settle() {
+        later?.cancel()
+        later = scope.launch { delay(90_000); hangUp() }
+    }
+    private fun failed() { skip++; skipUntil = System.currentTimeMillis() + 60_000 }
+
+    /** What the microphone hears, piece by piece. */
+    private fun hear(a: JSONObject) {
+        val id = a.getLong("id")
+        val now = talk?.takeIf { it.id == id } ?: Talk(id).also { talk = it }
+        a.optString("bytes64").takeIf { it.isNotEmpty() }?.let { now.hear(Base64.getDecoder().decode(it), a.optBoolean("speech")) }
+        if (a.optBoolean("breath")) now.breathe()
+        if (a.optBoolean("end")) now.end()
+    }
+
+    /** Does it over the live line. Null when there is none; `history` then holds what got done before it broke off. */
+    private suspend fun talkLive(host: Host, hands: Hands, a: JSONObject, talk: Talk?, typed: String?, history: JSONArray) = control.during(hands) {
+        // The one before this has to let go of the line first.
+        turn.withLock {
+            warm(host, a)
+            val line = withTimeoutOrNull(5_000) { opening?.await() } ?: return@withLock null
+            later?.cancel()
+            try { line.run(talk, typed) }
+            catch (e: Gone) { failed(); for (i in 0 until e.history.length()) history.put(e.history.get(i)); null }
+            finally { settle() }
+        }
+    }
+
+    /** Without a live line, what you say becomes text first. The words keep coming while the work goes on. */
+    private suspend fun write(talk: Talk) {
+        while (true) {
+            val news = talk.news.value
+            if (talk.ended) {
+                val words = net.listen(talk.wav())
+                if (words.isEmpty()) throw Problem("unheard")
+                return control.hear(talk.id, words, true)
+            }
+            if (talk.pause) {
+                talk.pause = false
+                try { net.listen(talk.wav()).takeIf { it.isNotEmpty() }?.let { control.hear(talk.id, it, false) } } catch (_: Problem) { /* all of it follows at the end */ }
+            }
+            talk.news.first { it != news }
+        }
+    }
+
     private suspend fun ask(host: Host, a: JSONObject): String {
         val service = MoonService.now ?: throw Problem("I can’t reach the screen. Open Moonwalk and let me in again.")
         val person = if (on("memory")) net.saved()?.email else null
         val (notes, since) = person?.let(memory::read) ?: (Notes() to 0)
         val before = chat
-        val request = Request(a.getLong("id"), a.getString("text"), a.getBoolean("done"), JSONArray(before), notes, a.optJSONObject("around") ?: JSONObject())
-        val (goal, said) = Agent(service.phone, net::think, control, host::tell).run(request)
-        chat = (chat + JSONObject().put("user", goal).put("moonwalk", said)).takeLast(8)
+        val id = a.getLong("id")
+        val typed = a.optString("text").takeIf { it.isNotBlank() }
+        val said = if (typed == null) talk?.takeIf { it.id == id } ?: throw Problem("unheard") else null
+        val history = JSONArray()
+        val (goal, answer) = talkLive(host, service.phone, a, said, typed, history) ?: coroutineScope {
+            val writer = said?.let { launch { write(it) } }
+            val words = if (typed != null) Words(id, typed, true) else control.during(service.phone) { control.words.first { it.id == id && it.text.isNotEmpty() } }
+            val request = Request(id, words.text, words.done, JSONArray(before), notes, a.optJSONObject("around") ?: JSONObject(), history)
+            Agent(service.phone, net::think, control, host::tell).run(request).also { writer?.cancel() }
+        }
+        chat = (chat + JSONObject().put("user", goal).put("moonwalk", answer)).takeLast(8)
         // It takes notes now and then, or right away when you tell it something about yourself.
         if (person != null) {
             unread += goal
@@ -167,7 +266,7 @@ object Moon {
                 scope.launch { try { note(person, net.remember(body), since) } catch (_: Problem) { /* it will notice again */ } }
             }
         }
-        return said
+        return answer
     }
 
     private fun note(person: String, answer: JSONObject, since: Int) {

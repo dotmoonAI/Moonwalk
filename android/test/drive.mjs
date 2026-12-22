@@ -1,7 +1,7 @@
 // Uses the app on an emulator the way a person would: real touches, a real keyboard, real apps underneath.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { seen } from './server.mjs';
+import { live, seen } from './server.mjs';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 60_000 });
 const sh = line => String(adb('shell', line)).trim();
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -130,6 +130,33 @@ try {
   await wait(1200); picture('hello');
   beside(0.79);
 
+  await scene('live, by hand', async () => {
+    await type('internet please');
+    sh('input keyevent 66');
+    await until('it opens Settings, taps a row and says so', async () => (await words()).includes('There’s your internet.'), 40_000);
+    picture('live');
+    check('it did the steps', String(seen.live.filter(x => x.did).map(x => x.did)) === 'open,click', JSON.stringify(seen.live).slice(0, 1500));
+    check('nobody else had to think', !seen.think.length);
+    check('it knows the time and the battery', /202\d/.test(seen.door.time) && /%/.test(seen.door.battery), JSON.stringify(seen.door));
+    check('the voice reached the page', await ask(false, `heard.some(h => h.includes('"kind":"sound"'))`));
+  });
+  await scene('live, while you talk', async () => {
+    sh('input keyevent 3'); await wait(1500);
+    seen.live.length = 0;
+    // There is no microphone here, so the page hands over a recording the way it does with a real one.
+    const say = more => ask(false, `__TAURI__.core.invoke('hear', { id: 9e12, ${more} }); 0`);
+    await say(`bytes: new Uint8Array(32000), speech: true`); await say(`breath: true`);
+    await ask(false, `window.result = null; __TAURI__.core.invoke('ask', { id: 9e12, text: '', done: false }).then(r => { result = r; }, e => { result = 'failed: ' + e; }); 0`);
+    await until('it opens Settings before the end', () => /topResumedActivity.*settings/i.test(sh('dumpsys activity activities')), 15_000);
+    check('it is waiting for the rest', !seen.live.some(x => x.tag === 'finished'), JSON.stringify(seen.live).slice(0, 800));
+    await say(`bytes: new Uint8Array(16000), speech: true`); await say(`end: true`);
+    await until('it finishes', () => ask(false, `result === 'There’s your internet.'`), 20_000);
+    check('it heard all of it, from the start', seen.live.find(x => x.tag === 'finished')?.sound === 48000, JSON.stringify(seen.live).slice(0, 800));
+    sh('input keyevent 3');
+  });
+  // From here on there is no live line, so the app has to manage without.
+  live.on = false;
+  for (const line of live.lines) line.destroy();
   await scene('a task in Settings', async () => {
     await type('internet please');
     picture('typed');

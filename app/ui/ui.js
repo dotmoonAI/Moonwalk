@@ -265,18 +265,18 @@ async function opening() {
 
 /** The gift: tied up until you open it. Goes on once the moon is out and everything has loaded; the moon then flies to its place by itself. */
 function unwrap(loaded) {
-  const view = $('#gift'), canvas = $('#gift canvas'), began = performance.now() + 450;
+  const view = $('#gift'), canvas = $('#gift canvas');
   const draw = gift(canvas, $('#dotmoon'), $('#m'));
   show(main, 'gift');
   grow('gift');
   aim(dark, .93, 60, 16);
   if (phone) { const [, top, , low] = phone.card('gift'); view.style.height = `${low - top}px`; }
-  setTimeout(() => view.classList.add('here'), 1000);
   return new Promise(go => {
-    let opened = null, ready = false, left = false, last = performance.now();
+    // Its own clock, which slows down with the glass on a slow device, so the two stay together.
+    let time = -.45, opened = null, ready = false, left = false, last = performance.now();
     loaded.then(() => { ready = true; });
     const open = () => {
-      if (opened !== null || performance.now() < began + TIED * 1000 && !calm) return;
+      if (opened !== null || time < TIED && !calm) return;
       opened = calm ? LEAVES : 0;
       localStorage.setItem('gift opened', 'yes');
       view.classList.add('open');
@@ -284,10 +284,12 @@ function unwrap(loaded) {
     const key = e => { if (e.key === 'Enter' || e.key === ' ') open(); };
     $('#unwrap').onclick = canvas.onclick = open;
     addEventListener('keydown', key);
-    setTimeout(() => view.classList.add('tied'), calm ? 0 : 450 + TIED * 1000);
     requestAnimationFrame(function step(now) {
       const by = Math.min(.05, (now - last) / 1000);
       last = now;
+      time += by;
+      if (time > .55) view.classList.add('here');
+      if (time > TIED || calm) view.classList.add('tied');
       if (opened !== null) opened = ready ? opened + by : Math.min(LEAVES, opened + by);
       if (opened >= LEAVES && ready && !left) {
         left = true;
@@ -298,7 +300,7 @@ function unwrap(loaded) {
       const landing = main.classList.contains('landing');
       if (opened >= LENGTH || left && !landing) { main.classList.remove('landing'); view.classList.remove('here', 'tied'); return; }
       const box = view.getBoundingClientRect(), to = $('#door .moon').getBoundingClientRect();
-      draw(calm ? 3 : Math.max(0, (now - began) / 1000), opened, landing ? [to.x + to.width / 2 - box.x, to.y + to.height / 2 - box.y, to.width] : [box.width / 2, box.height * .36, 200]);
+      draw(calm ? 3 : Math.max(0, time), opened, landing ? [to.x + to.width / 2 - box.x, to.y + to.height / 2 - box.y, to.width] : [box.width / 2, box.height * .36, 200]);
       requestAnimationFrame(step);
     });
   });

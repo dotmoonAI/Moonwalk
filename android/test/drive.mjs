@@ -24,7 +24,7 @@ async function ask(setup, code) {
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     try {
       await new Promise((r, no) => { setTimeout(no, 5000, new Error('the page doesn’t answer')); socket.onopen = r; socket.onerror = () => no(new Error('the page is gone')); });
-      const run = expression => new Promise((r, no) => { setTimeout(no, 5000, new Error('the page closed before it answered')); socket.onclose = () => no(new Error('the page closed')); socket.onmessage = m => r(JSON.parse(m.data).result); socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+      const run = expression => new Promise((r, no) => { setTimeout(no, 5000, new Error('the page closed before it answered')); socket.onclose = () => no(new Error('the page closed')); socket.onmessage = m => r(JSON.parse(m.data).result); socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
       if ((await run('window.PHONE?.setup')).result?.value !== setup) continue;
       const answer = await run(code);
       if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description);

@@ -36,6 +36,7 @@ section{min-height:100vh;min-height:100svh;padding:0 var(--pad);display:flex;fle
 #creed p{margin-top:20px} #creed h2{max-width:7em}
 #end{align-items:center;text-align:center;justify-content:flex-end;padding-bottom:24px} #end p{margin:22px 0 26px;text-wrap:balance} #end .go{margin-bottom:9vh}
 footer{width:100%;display:flex;justify-content:space-between;font-size:16px}
+footer nav{display:flex;gap:22px} @media (max-width:560px){footer{flex-wrap:wrap;row-gap:12px} footer nav{order:-1;width:100%;justify-content:center}}
 #page{opacity:0}
 .flat #page{opacity:1}
 html:lang(ja) :is(h1,h2),html:lang(ko) :is(h1,h2),html:lang(zh) :is(h1,h2),html:lang(hi) :is(h1,h2),html:lang(ru) :is(h1,h2){letter-spacing:-.02em;line-height:1.12;font-size:clamp(40px,6vw,104px)}
@@ -54,7 +55,7 @@ html:lang(ko) body{word-break:keep-all}
   <section id="one"><h1></h1><p></p></section>
   <section id="goat"><h2></h2><p></p><a class="go moonwalk" href="moonwalk.html"></a></section>
   <section id="creed"><div><h2></h2><p></p></div><div><h2></h2><p></p></div><div><h2></h2><p></p></div></section>
-  <section id="end"><h2></h2><p></p><a class="go" href="https://github.com/ThatMaxwell/Moonwalk" target="_blank" rel="noopener"></a><footer><span translate="no">DotMoon</span><span translate="no">© 2026 DotMoon</span></footer></section>
+  <section id="end"><h2></h2><p></p><a class="go" href="https://github.com/ThatMaxwell/Moonwalk" target="_blank" rel="noopener"></a><footer><span translate="no">DotMoon</span><nav><a href="/privacy" target="_top">Privacy</a><a href="/terms" target="_top">Terms</a></nav><span translate="no">© 2026 DotMoon</span></footer></section>
 </main>
 </div>
 <script>
@@ -363,6 +364,7 @@ const $ = s => document.querySelector(s), all = s => [...document.querySelectorA
 const asked = [new URLSearchParams(location.search).get('lang'), Intl.DateTimeFormat().resolvedOptions().locale, ...(navigator.languages || [navigator.language])].filter(Boolean).map(l => l.toLowerCase().split('-')[0]), lang = asked.find(l => I18N[l]) || 'en', L = I18N[lang];
 root.lang = lang === 'zh' ? 'zh-Hans' : lang; if (asked[0] === lang) { const m = document.createElement('meta'); m.name = 'google'; m.content = 'notranslate'; document.head.append(m); }
 all('#one h1, #one p, #goat h2, #goat p, #goat a, #creed h2, #creed p, #end h2, #end p, #end .go').forEach((e, i) => e.innerHTML = L[i].replace(/Moonwalk|DotMoon|GOAT/g, '<span translate="no">$&</span>'));
+document.querySelectorAll('footer nav a').forEach((a, i) => { a.textContent = ({"en":["Privacy","Terms"],"pt":["Privacidade","Termos"],"es":["Privacidad","Términos"],"fr":["Confidentialité","Conditions"],"de":["Datenschutz","Bedingungen"],"it":["Privacy","Termini"],"nl":["Privacy","Voorwaarden"],"pl":["Prywatność","Regulamin"],"tr":["Gizlilik","Şartlar"],"id":["Privasi","Ketentuan"],"ru":["Приватность","Условия"],"ja":["プライバシー","利用規約"],"ko":["개인정보","이용약관"],"zh":["隐私","条款"],"hi":["गोपनीयता","शर्तें"]}[lang] || ['Privacy', 'Terms'])[i]; });
 
 const canvas = $('#c'), page = $('#page'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700, framed = !!window.INSIDE_MOONWALK;   // only wait for a signal when Moonwalk itself opened us
 const N = phone ? 4200 : 8200, dots = new Dots(canvas, N), ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); }, lerp = (a, b, t) => a + (b - a) * t;

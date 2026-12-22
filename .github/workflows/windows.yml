@@ -1,0 +1,35 @@
+name: Windows app
+on:
+  push:
+    paths: ['app/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --publish never
+      - name: Check that the app opens
+        shell: pwsh
+        run: |
+          Start-Process dist/Moonwalk.exe
+          foreach ($i in 1..45) {
+            Start-Sleep 2
+            if (Get-Process Moonwalk -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Moonwalk') { "Window opened"; exit 0 }
+          }
+          throw 'The Moonwalk window never opened'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moonwalk
+          path: app/dist/Moonwalk.exe
+          if-no-files-found: error

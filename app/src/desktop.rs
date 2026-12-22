@@ -419,9 +419,12 @@ impl Worker {
             trail.clear();
             trail.push_back(line[0]);
             let mut end = line[0];
+            let parts = |from: &(i32, i32), to: &(i32, i32)| (((to.0 - from.0) as f64).hypot((to.1 - from.1) as f64) / 14.0).ceil().clamp(4.0, 90.0) as i32;
+            // Apps look at the mouse once per frame, so a short line takes its time. Otherwise most of it falls between two looks.
+            let all: i32 = line.iter().zip(&line[1..]).map(|(from, to)| parts(from, to)).sum();
+            let pause = Duration::from_millis((150 / all.max(1) as u64).max(4));
             for (from, to) in line.iter().zip(&line[1..]) {
-                let far = ((to.0 - from.0) as f64).hypot((to.1 - from.1) as f64);
-                let parts = (far / 14.0).ceil().clamp(4.0, 90.0) as i32;
+                let parts = parts(from, to);
                 for i in 1..=parts {
                     let now = os::mouse();
                     // Where it was sent a moment ago is fine too: the system can be a little behind.
@@ -433,7 +436,7 @@ impl Worker {
                     trail.push_back(end);
                     if trail.len() > 8 { trail.pop_front(); }
                     self.cursor.along(end);
-                    thread::sleep(Duration::from_millis(4));
+                    thread::sleep(pause);
                 }
                 if !whole { break }
             }

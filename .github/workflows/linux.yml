@@ -25,7 +25,7 @@ jobs:
       - name: Get what it is built with, and a desktop to try it on
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libfuse2 file patchelf xvfb dbus-x11 openbox picom at-spi2-core pulseaudio \
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libfuse2 file patchelf xvfb gdb dbus-x11 openbox picom at-spi2-core pulseaudio \
             gstreamer1.0-plugins-good xdotool imagemagick feh x11-xserver-utils python3-gi gir1.2-gtk-3.0
       - uses: actions/cache/restore@v4
         with:

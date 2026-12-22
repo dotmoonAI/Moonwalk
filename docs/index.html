@@ -29,11 +29,11 @@ header a{padding:8px 0} header .home{display:flex;align-items:center;gap:11px;ma
 #light{width:46px;height:28px;border-radius:14px;background:var(--key);position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 12%,transparent)} #light::before{content:"";position:absolute;inset:-8px} #light i{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--ink);transition:translate .35s cubic-bezier(.3,1.3,.5,1)} .dark #light i{translate:18px 0}
 
 #hero{min-height:max(560px,100svh);padding:104px var(--pad) clamp(22px,4.4vh,44px);display:flex;flex-direction:column}
-#hero{position:relative} #say{margin:auto 0;position:relative} #liquid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-/* The headline turns white wherever the black liquid is behind it. */
+#hero{position:relative} #say{margin:auto 0;position:relative} #dot{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* The headline turns over wherever the dot is behind it. */
 h1{color:#fff;--ink:#fff;--paper:#000;--mark:#2b2b2b;mix-blend-mode:difference} .dark h1{--mark:#4a4a4a}
  h1{font-size:var(--size,clamp(48px,11.6vw,190px));white-space:nowrap;width:max-content;position:relative;margin-left:-.045em}
-h1 span{display:block} h1 .words{width:min-content!important;white-space:normal;word-break:keep-all} h1 #pre{width:max-content} h1 #thing{width:max-content;min-height:1em;background:linear-gradient(var(--mark),var(--mark)) 0 58%/0% 84% no-repeat} #thing.typing::after{content:"";display:inline-block;width:.055em;height:.82em;margin-left:.04em;vertical-align:-.08em;background:currentColor;animation:blink 1s steps(2,jump-none) infinite}
+h1 span{display:block} #thing i{font-style:normal;transition:opacity .5s} .film #thing i{opacity:0;transition:none} header,#ask{transition:opacity .7s} .film :is(header,#ask){opacity:0;pointer-events:none} h1 .words{width:min-content!important;white-space:normal;word-break:keep-all} h1 #pre{width:max-content} h1 #thing{width:max-content;min-height:1em;background:linear-gradient(var(--mark),var(--mark)) 0 58%/0% 84% no-repeat} #thing.typing::after{content:"";display:inline-block;width:.055em;height:.82em;margin-left:.04em;vertical-align:-.08em;background:currentColor;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{50%{opacity:0}}
 #frame{position:absolute;inset:-.06em -.12em -.05em -.07em;border:2px solid var(--ink);opacity:0;transition:opacity .15s;font-size:inherit} #frame.on{opacity:1} #frame i{position:absolute;width:12px;height:12px;background:var(--paper);border:2px solid var(--ink)} #frame i:nth-child(1){left:-7px;top:-7px} #frame i:nth-child(2){right:-7px;top:-7px} #frame i:nth-child(3){left:-7px;bottom:-7px} #frame i:nth-child(4){right:-7px;bottom:-7px}
 #mostly{font-size:clamp(22px,2.5vw,42px);letter-spacing:-.025em;line-height:1.2;color:var(--soft);margin-top:.7em;min-height:1.2em}
@@ -77,7 +77,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
 </header>
 <main>
   <section id="hero">
-    <canvas id="liquid" aria-hidden="true"></canvas>
+    <canvas id="dot" aria-hidden="true"></canvas>
     <div id="say"><h1><span id="pre"></span><span id="thing"></span><span id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span></h1><p id="mostly"></p></div>
     <div id="ask"><div class="pill" aria-hidden="true"><svg class="spot"><use href="#m"/></svg><b><span></span></b><canvas class="wave"></canvas><i class="talk"><svg viewBox="0 0 24 24"><path class="mic" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/><path class="halt" d="M8 8h8v8H8z"/></svg></i><canvas class="orb"></canvas></div>
       <div id="keys"><button class="key" data-do="bigger"></button><button class="key" data-do="light"></button><button class="key" data-do="back" hidden></button></div></div>
@@ -107,7 +107,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
 </main>
 <footer><span translate="no">© 2026 DotMoon</span><nav><a href="/privacy"></a><a href="/terms"></a></nav></footer>
 <canvas class="hand" id="hand" aria-hidden="true"></canvas>
-<script src="/moonwalk-parts.js"></script><script src="/liquid.js"></script>
+<script src="/moonwalk-parts.js"></script><script src="/worlds.js"></script>
 <script>
 const I18N = {
   en: {"pre": "We make", "was": "AI.", "thing": "free software.", "mostly": "Mostly AI.", "ask": "We make more than AI now. Fix that.", "bigger": "Make it bigger", "off": "Turn off the lights", "on": "Turn on the lights", "back": "Put it back", "free": "Free on Windows and Android", "first": "This is only the first one.", "more": "A lot more is on the way.", "why": "We make things we want to use ourselves, and you can use them for free. All our code is out in the open, so you can see how it works. And when your data is involved, we tell you in plain words.", "about": "Say what you want done. Moonwalk does it on your computer, while you’re still talking.", "meet": "Meet Moonwalk", "code": "See the code", "move": "Move my dentist thing. I can’t do Thursday.", "done": "Done. Friday at 10.", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "events": ["Stand-up", "Band practice", "Lunch, Bea", "Groceries", "Dentist"], "legal": ["Privacy", "Terms"]},
@@ -144,16 +144,17 @@ function fit() {
   const tall = innerWidth < 620, pre = $('#pre'), most = tall ? longest(L.thing) : wide(L.thing), split = tall && wide(L.pre) > Math.max(most, 4.6); thing.classList.toggle('words', tall); pre.classList.toggle('words', split);
   const lines = (split ? L.pre.split(' ').length : 1) + (tall ? L.thing.split(' ').length : 1), each = lang === 'hi' ? 1.2 : /ja|zh/.test(lang) ? 1.12 : .98;
   const high = Math.max(560, innerHeight) - 104 - 44 - $('#ask').offsetHeight - 100;
-  large = Math.min(room * .97 / Math.max(most, split ? longest(L.pre) : wide(L.pre)), high / lines / each, tall ? 104 : 300); small = Math.min(large * (tall ? .84 : .8), 190);
-  h1.style.setProperty('--size', (big ? large : small) + 'px'); h1.style.minHeight = lines * each + 'em'; seat.long = wide(L.thing); seat.tall = tall; seat(+big);
+  large = Math.min(room * .97 / Math.max(most, split ? longest(L.pre) : wide(L.pre)), high / lines / each, tall ? 104 : 300); small = Math.min(large * (tall ? .84 : .68), 170);
+  h1.style.setProperty('--size', (big ? large : small) + 'px'); h1.style.minHeight = lines * each + 'em'; seat.long = wide(L.thing); seat.tall = tall; seat();
 }
-/* The liquid stands in the free space: right of the headline, above its last line once that's big, or over it all on a phone. */
-const liquid = new Liquid($('#liquid'));
-function seat(up) {
-  const hero = $('#hero').getBoundingClientRect(), a = $('#pre').getBoundingClientRect(), W = innerWidth, H = hero.height, size = parseFloat(h1.style.getPropertyValue('--size')), pad = parseFloat(getComputedStyle($('#hero')).paddingLeft), top = a.top - hero.top, right = Math.max(a.right, a.left + seat.long * size);
-  const beside = [Math.max(210, W - right - 12) / 2, H * .275], one = Math.min(...beside), small = seat.tall ? [W * .55, (62 + top) / 2, Math.min(W * .4, Math.max(88, (top - 50) / 2))] : [W - Math.max(one, beside[0]) - 6, H * .455, one];
-  const free = Math.max(230, W - a.right - 30), low = $('#thing').getBoundingClientRect().top - hero.top + size * .2, two = Math.min(free / 2, Math.max(90, (low - 34) / 2)), ask = $('#ask').getBoundingClientRect(), under = Math.min(Math.max(90, (H - (ask.top - hero.top) + size * .8) / 2), 130), large = seat.tall ? small : W - a.right > 270 ? [W - Math.max(free / 2, two) - 10, low - two, two] : [W - pad - under, H - under - 16, under];
-  liquid.place(...small.map((v, i) => v + (large[i] - v) * up)); seat.up = up;
+/* The dot rests where the most room is: the biggest circle that touches neither the words, the menu, the bar nor the edges. */
+const dot = new Worlds($('#dot'));
+function seat() {
+  const hero = $('#hero').getBoundingClientRect(), W = innerWidth, H = hero.height, size = parseFloat(h1.style.getPropertyValue('--size')), edge = Math.min(40, W * .05), box = el => { const b = el.getBoundingClientRect(); return [b.left - hero.left, b.top - hero.top, b.right - hero.left, b.bottom - hero.top]; };
+  const a = box($('#pre')), b = box(thing), last = box($('#mostly')), ask = box($('#ask')); ask[2] = Math.max(...[pill, ...keys.children].map(e => e.getBoundingClientRect().right)); a[1] += size * .16; a[3] -= size * .1; b[1] += size * .1; if (!seat.tall) b[2] = Math.max(b[2], b[0] + seat.long * size); b[3] -= size * .1; last[2] = last[0] + W * .3; ask[1] -= 8;
+  const away = Math.max(14, size * .12), room = (x, y) => Math.min(x - edge, W - edge - x, y - 74, H - edge * .7 - y, ...[a, b, last, ask].map(([l, t, r, u]) => Math.hypot(Math.max(l - x, 0, x - r), Math.max(t - y, 0, y - u)) - away));
+  let best = [W * .8, 200, 0]; for (let step = 24, [x0, x1, y0, y1] = [0, W, 60, H]; step >= 1.5; step /= 4) { for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) { const r = room(x, y); if (r > best[2]) best = [x, y, r]; } [x0, x1, y0, y1] = [best[0] - step, best[0] + step, best[1] - step, best[1] + step]; }
+  dot.place(best[0], best[1], Math.min(Math.max(best[2], 60), 340));
 }
 
 /* ---------- Moonwalk's hand ---------- */
@@ -172,12 +173,12 @@ class Hand {
 const pill = $('#ask .pill'), bar = new Moonwalk.Bar(pill), hand = new Hand($('#hand'), document.body), keys = $('#keys'), dark = () => root.classList.contains('dark');
 function label() { put('[data-do=bigger]', L.bigger); put('[data-do=light]', dark() ? L.on : L.off); put('[data-do=back]', L.back); $('[data-do=bigger]').hidden = big; $('[data-do=back]').hidden = !big && !dark(); $('#light').ariaChecked = String(!dark()); $('#light').ariaLabel = dark() ? L.on : L.off; }
 function light(on) {
-  const swap = () => { root.classList.toggle('dark', !on); $('meta[name=theme-color]').content = on ? '#ffffff' : '#000000'; liquid.night = liquid.nightTo = +!on; if (liquid.gl) liquid.draw(); label(); };
+  const swap = () => { root.classList.toggle('dark', !on); $('meta[name=theme-color]').content = on ? '#ffffff' : '#000000'; dot.night = +!on; dot.draw(); label(); };
   if (still || !document.startViewTransition || document.hidden) return swap();
   const r = $('#light').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   const v = document.startViewTransition(swap); v.ready.then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] }, { duration: 750, easing: 'cubic-bezier(.6,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {}); return v.finished.catch(() => {});
 }
-async function resize(to) { const up = seat.up, goal = +(to === large); const f = $('#frame'), from = parseFloat(h1.style.getPropertyValue('--size')); await hand.to(f, 1, 1); f.classList.add('on'); await hand.press(); await over(900, k => { h1.style.setProperty('--size', from + (to - from) * k + 'px'); seat(up + (goal - up) * k); hand.put(...hand.spot(f, 1, 1)); }); big = to === large; await wait(250); f.classList.remove('on'); }
+async function resize(to) { const f = $('#frame'), from = parseFloat(h1.style.getPropertyValue('--size')); await hand.to(f, 1, 1); f.classList.add('on'); await hand.press(); await over(900, k => { h1.style.setProperty('--size', from + (to - from) * k + 'px'); seat(); hand.put(...hand.spot(f, 1, 1)); }); big = to === large; await wait(250); f.classList.remove('on'); }
 async function flip(on) { await hand.to($('#light'), .5, .5, 900); await hand.press(); await light(on); }
 let busy = false;
 async function act(words, work) { if (busy) return; busy = true; keys.classList.add('busy'); try { await bar.hear(words, letters); hand.show(pill.querySelector('.spot')); await work(); await wait(200); hand.hide(); } finally { busy = false; keys.classList.remove('busy'); label(); } }
@@ -187,18 +188,32 @@ pill.onclick = () => keys.style.opacity !== '0' && keys.querySelector('button:no
 $('#light').onclick = () => { if (!busy) light(dark()); };
 
 /* ---------- it opens with a mistake, and Moonwalk fixes it ---------- */
-liquid.voice = () => bar.level.you; (function more() { if (liquid.learn()) setTimeout(more, 90); })();
-addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const b = $('#hero').getBoundingClientRect(); liquid.point(e.clientX - b.left, e.clientY - b.top); } }, { passive: true });
-$('#hero').addEventListener('click', e => { const b = $('#hero').getBoundingClientRect(); if (!e.target.closest('button,a,.pill') && liquid.near(e.clientX - b.left, e.clientY - b.top)) liquid.splash(); });
+dot.voice = () => bar.level.you;
+addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const b = $('#hero').getBoundingClientRect(); dot.point(e.clientX - b.left, e.clientY - b.top); } }, { passive: true });
+$('#hero').addEventListener('click', e => { const b = $('#hero').getBoundingClientRect(); if (!e.target.closest('button,a,.pill') && dot.near(e.clientX - b.left, e.clientY - b.top)) dot.dive(); });
+// Keep pressing, and you keep falling
+$('#hero').addEventListener('pointerdown', e => { const b = $('#hero').getBoundingClientRect(); if (e.target.closest('button,a,.pill') || !dot.near(e.clientX - b.left, e.clientY - b.top)) return; dot.hold = true; const stop = () => { dot.hold = false; }; for (const w of ['pointerup', 'pointercancel']) addEventListener(w, stop, { once: true }); });
 async function opening() {
-  liquid.night = liquid.nightTo = +dark(); liquid.enter();
-  if (still || scrollY > 40) { pill.querySelector('b span').textContent = L.ask; setTimeout(() => liquid.form(), 2300); return; }
-  thing.textContent = L.was; mostly.textContent = ''; keys.style.opacity = 0; await wait(1500);
+  dot.night = +dark();
+  if (still || scrollY > 40) { pill.querySelector('b span').textContent = L.ask; dot.appear(); return; }
+  thing.textContent = L.was; mostly.textContent = ''; keys.style.opacity = 0;
+  // Once you've seen the film, coming back to this page doesn't play it again. Reloading does.
+  let seen = false; try { seen = sessionStorage.film && performance.getEntriesByType('navigation')[0]?.type !== 'reload'; sessionStorage.film = 1; } catch {}
+  if (seen) { dot.appear(); await wait(1100); } else await film();
+  fix();
+}
+async function film() {
+  root.classList.add('film');
+  // The dot that ends the headline is the one that opens. Languages that end differently get one of their own.
+  const end = thing.firstChild, at = document.createRange(), full = /[.。]$/.test(L.was); let from; if (full) { at.setStart(end, L.was.length - 1); at.setEnd(end, L.was.length); const b = at.getBoundingClientRect(), hero = $('#hero').getBoundingClientRect(), size = parseFloat(getComputedStyle(h1).fontSize), x = fit.x; x.font = `600 100px ${getComputedStyle(h1).fontFamily}`; const m = x.measureText(L.was.at(-1)), k = size / 100, high = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * k; from = [b.left - hero.left + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2 * k, (b.top + b.bottom) / 2 - hero.top + ((m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - m.actualBoundingBoxAscent) * k + high / 2, high / 2]; at.surroundContents(document.createElement('i')); }
+  await dot.enter(from); root.classList.remove('film'); await wait(1300);
+}
+async function fix() {
   await act(L.ask, async () => {
     await hand.to(thing, .01, .62, 850); await hand.press();
     const [x, y] = hand.spot(thing, .01, .62), [x1] = hand.spot(thing, 1, .62); await over(420, k => { hand.put(x + (x1 - x) * k, y); thing.style.backgroundSize = `${k * 100}% 84%`; });
     await wait(330); thing.style.backgroundSize = ''; thing.textContent = ''; thing.classList.add('typing'); hand.to($('#say'), .5, 1.06, 700);
-    for (const c of letters(L.thing)) { thing.textContent += c; await wait(52); } liquid.form(); await wait(250); thing.classList.remove('typing');
+    for (const c of letters(L.thing)) { thing.textContent += c; await wait(52); } await wait(250); thing.classList.remove('typing');
     for (const c of letters(L.mostly)) { mostly.textContent += c; await wait(38); }
   });
   keys.style.transition = 'opacity .5s'; keys.style.opacity = '';

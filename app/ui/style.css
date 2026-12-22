@@ -7,7 +7,7 @@ html{color-scheme:dark;color:#fff;font:500 15px/1.45 "Hanken Grotesk",system-ui,
 body{height:100vh;overflow:hidden;background:transparent}
 button,input{font:inherit;color:inherit;background:none;border:0;padding:0;outline:0}
 :focus-visible{outline:2px solid #fff;outline-offset:2px} input:focus-visible{outline:0}
-svg{display:block} .moon,#moon svg,#own{fill:#fff}
+svg{display:block} .moon,#moon svg{fill:#fff}
 #glass{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .shape{position:fixed;left:0;top:0;overflow:clip;visibility:hidden}
 
@@ -47,7 +47,8 @@ h1{font-size:46px;font-weight:600;letter-spacing:-.035em;line-height:1}
 #dentist{background:#fff!important;color:#000;font-weight:600;transition:translate .8s var(--ease),rotate .4s,box-shadow .4s}
 .s3 #week,.s4 #week{opacity:1;translate:0}
 .held #dentist{rotate:-3deg;box-shadow:0 14px 30px #000a} .moved #dentist{translate:calc(100% + 7px) 0}
-#own,#yours{left:0;top:0;width:38px;height:38px;filter:drop-shadow(0 1px 1px #000) drop-shadow(0 3px 7px #000c)}
+#own,#yours{left:0;top:0;filter:drop-shadow(0 3px 7px #000a)}
+#own{width:1px;height:1px;overflow:visible} #own path{fill:#fff;stroke:#000;stroke-width:1.6;paint-order:stroke} #own circle{fill:none;stroke:#fff;stroke-width:2}
 #yours{fill:#fff;stroke:#000;stroke-width:1.2;width:30px;height:30px}
 .s3 #own,.s4 #own{opacity:1} .s4 #yours{opacity:1} .s4.gone #own{opacity:0;scale:.2}
 #keys{left:0;right:0;top:158px;display:flex;justify-content:center;gap:14px;scale:.9} .s5 #keys{opacity:1;scale:1}

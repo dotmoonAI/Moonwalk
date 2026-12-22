@@ -8,7 +8,7 @@
 
 Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://moonwalk-omega.vercel.app/moonwalk.html) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml)
 
-<img src=".github/images/intro.png" width="760" alt="The Moonwalk intro: a glass window with a glowing moon and the words Hey. I'm Moonwalk.">
+<img src=".github/images/intro.jpg" width="820" alt="The Moonwalk intro: Moonwalk's own cursor moves a dentist appointment to Friday inside a glass window.">
 
 </div>
 
@@ -20,11 +20,16 @@ Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://
 - **Talk or type.** It listens until you pause. No microphone? Just type.
 - **Has its own cursor.** A little crescent does the work, and your mouse stays where you left it whenever the app allows.
 - **Lets go.** Grab the mouse and it stops.
+- **Shows your week as a moon.** It fills up as you use it, and starts new every Monday.
 - **Asks first.** Before it sends, buys, deletes or installs, it needs a yes. It never reads or types passwords.
+
+<div align="center"><img src=".github/images/usage.jpg" width="560" alt="The Usage tab: a crescent moon showing 23% used."></div>
 
 ## How it's fast
 
 Most computer-use agents take a screenshot, guess where a button is, and click there. Moonwalk asks Windows for the real interface: every button, box and link in the window, by name and position, in a single call. It plans several steps at once, presses the control itself, and only takes a picture when an app doesn't describe itself.
+
+On a plain Windows machine, reading a test window takes about 30 milliseconds and a click about a quarter of a second, before the AI's own thinking time.
 
 The app is written in Rust and draws with the web engine already in Windows, so it ships as one small file.
 
@@ -72,3 +77,5 @@ Keys belong in Supabase's secrets, never in this repository.
 ## License
 
 © 2026 DotMoon. All rights reserved. The code is public to read, but it is not open source. See [LICENSE](LICENSE).
+
+Wallpaper in the pictures: the Cosmic Cliffs, photographed by the James Webb Space Telescope. NASA, ESA, CSA and STScI.

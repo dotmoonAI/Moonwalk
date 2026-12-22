@@ -20,8 +20,20 @@ const cx = () => innerWidth / 2;
 function aim(s, value, k = 300, c = 27) { s.to = value; s.k = k; s.c = c; if (calm) { s.v = value; s.speed = 0; } wake(); }
 function snap(s, value) { s.v = s.to = value; s.speed = 0; }
 
+// Shapes hang from the top middle. When the window changes size they move with it, exactly once,
+// whether a new move or the resize event notices first.
+let middle = cx(), told = '';
+function recentre() {
+  const by = cx() - middle;
+  if (!by) return;
+  middle += by;
+  for (const s of [A, B]) for (const i of [0, 2]) { s.e[i].v += by; s.e[i].to += by; }
+  told = '';
+}
+
 /** Moves a shape. `x` is measured from the middle of the screen, `y` from the top. */
 function flow(target, { x = 0, y, w, h, r }, pace = 1) {
+  recentre();
   const next = [cx() + x - w / 2, y, cx() + x + w / 2, y + h];
   const mid = i => (target.e[i].v + target.e[i + 2].v) / 2;
   const going = [(next[0] + next[2]) / 2 - mid(0), (next[1] + next[3]) / 2 - mid(1)];
@@ -66,7 +78,7 @@ function paint() {
 }
 
 /** Tells Rust where the glass is, so clicks elsewhere reach the app underneath. */
-let told = '';
+told = '';
 function report() {
   const rects = [A, B].map(s => s.e.map(e => Math.round(e.to))).filter(r => r[2] - r[0] > 2);
   const key = JSON.stringify(rects);
@@ -138,7 +150,7 @@ function be(next, words, pace = 1) {
   flow(A, { y: floating ? m.y : -24, w: m.w, h: floating ? h : h + 24, r: floating && h > m.row ? 30 : m.r }, pace);
   main.classList.toggle('hung', !floating);
   aim(edge, floating ? 0 : 1, 260, 32);
-  aim(dark, next === 'idle' || next === 'status' ? .93 : .64, 90, 19);
+  aim(dark, next === 'idle' || next === 'status' ? .93 : .5, 90, 19);
 }
 
 // ---------- opening ----------
@@ -168,7 +180,7 @@ async function opening() {
 }
 
 function grow() {
-  aim(dark, .66, 60, 16);
+  aim(dark, .52, 60, 16);
   flow(A, { y: innerHeight / 2 - 280, w: 880, h: 560, r: 44 }, .5);
 }
 
@@ -201,6 +213,42 @@ function door() {
   });
 }
 
+// ---------- Moonwalk's cursor ----------
+
+// The logo is a disc with a round bite and rounded horns. As `point` grows from 1, its back is drawn
+// out into a tip and it becomes an arrow. The tip is at 0,0. Same shape as cursor.rs and the website.
+const LOGO = { bite: [.3693441604, -.3875789224], rb: .8278899767, horn: .1023407383 };
+function cursorPath(point, r, turn) {
+  const h = LOGO.horn, rb = LOGO.rb, L = Math.hypot(...LOGO.bite), Rk = 1 - h, rk = rb + h, a = (Rk * Rk - rk * rk + L * L) / (2 * L), b = Math.sqrt(Rk * Rk - a * a);
+  const t = Math.max(point, 1.0001), ct = t * (1 - h), al = Math.acos(1 / t), cs = Math.cos(turn), sn = Math.sin(turn), top = ct + h;
+  const f = (x, y) => { x += top; return ((x * cs - y * sn) * r).toFixed(2) + ' ' + ((x * sn + y * cs) * r).toFixed(2); };
+  const arc = (q, sweep, x, y) => `A${(q * r).toFixed(2)} ${(q * r).toFixed(2)} 0 0 ${sweep} ${f(x, y)}`;
+  const c = -Math.cos(al), s = Math.sin(al), hx = a / Rk, hy = b / Rk, bx = L + (a - L) / rk * rb, by = b / rk * rb;
+  return `M${f(-ct + h * c, -h * s)}L${f(c, -s)}${arc(1, 1, hx, -hy)}${arc(h, 1, bx, -by)}${arc(rb, 0, L - rb, 0)}${arc(rb, 0, bx, by)}${arc(h, 1, hx, hy)}${arc(1, 1, c, s)}L${f(-ct + h * c, h * s)}${arc(h, 1, -ct - h, 0)}${arc(h, 1, -ct + h * c, -h * s)}Z`;
+}
+const ownCursor = {
+  point: 0, run: 0,
+  draw() {
+    const p = this.point, rest = Math.atan2(LOGO.bite[1], LOGO.bite[0]), lean = rest + (1.02 - rest) * p, r = 16 * (1.15 - .15 * p), off = (p - 1) * r;
+    const path = $('#own path');
+    path.setAttribute('d', cursorPath(1 + 1.02 * p, r, lean));
+    path.setAttribute('transform', `translate(${Math.cos(lean) * off} ${Math.sin(lean) * off})`);
+  },
+  over(ms, frame) {
+    const run = ++this.run, start = performance.now();
+    const tick = now => { if (run !== this.run) return; const t = Math.min(1, Math.max(0, (now - start) / ms)); frame(t); if (t < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  },
+  /** 1 grows the point, 0 turns it back into the moon. */
+  aim(to, ms = 600) {
+    const from = this.point;
+    this.over(ms, t => { this.point = from + (to - from) * t * t * t * (t * (t * 6 - 15) + 10); this.draw(); });
+  },
+  tap() {
+    $('#own circle').animate([{ r: '5px', opacity: .8 }, { r: '35px', opacity: 0 }], { duration: 550, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  },
+};
+
 // ---------- the intro ----------
 
 async function intro() {
@@ -231,7 +279,8 @@ async function intro() {
 
   $('#said span').textContent = '';
   stage.classList.remove('gone'); week.className = '';
-  place(own, 75, 163); place(yours, 900, 600);
+  ownCursor.run++; ownCursor.point = 0; ownCursor.draw();
+  place(own, 94, 182); place(yours, 900, 600);
   show(main, 'intro');
   await pause(500);
   await scene(1, 'Hey. I’m Moonwalk.');
@@ -239,13 +288,14 @@ async function intro() {
     for (const c of 'Move my dentist to Friday') { if (skipped) return; $('#said span').textContent += c; await pause(62); }
   });
   await scene(3, 'I do it on your screen, with a cursor of my own.', async () => {
-    await pause(250); place(own, ...spot(3)); await pause(850);
+    await pause(250); ownCursor.aim(1); place(own, ...spot(3)); await pause(850);
+    ownCursor.tap();
     week.classList.add('held'); await pause(200);
     place(own, ...spot(4)); week.classList.add('moved'); await pause(900);
-    week.classList.remove('held');
+    week.classList.remove('held'); ownCursor.tap(); await pause(250); ownCursor.aim(0); place(own, spot(4)[0] + 16, spot(4)[1] + 16);
   });
   await scene(4, 'Grab the mouse, and I let go.', async () => {
-    place(own, spot(2)[0], spot(2)[1] + 60); place(yours, 560, 250); await pause(750);
+    ownCursor.aim(1); place(own, spot(2)[0], spot(2)[1] + 60); place(yours, 560, 250); await pause(750);
     stage.classList.add('gone'); place(yours, 640, 180);
   });
   if (!skipped) {
@@ -274,17 +324,7 @@ async function home() {
   if (state.settings.voice) { play('hello-1').catch(() => {}); wake(); }
   await openIsland(state.user?.name ? `Hey, ${state.user.name}. What are we doing?` : 'Hey. What are we doing?', false);
 }
-// Shapes hang from the top middle. When the window changes size they move with it, in the same frame.
-let middle = cx();
-addEventListener('resize', () => {
-  const by = cx() - middle;
-  middle = cx();
-  for (const s of [A, B]) for (const i of [0, 2]) { s.e[i].v += by; s.e[i].to += by; }
-  told = '';
-  resize();
-  paint();
-  wake();
-});
+addEventListener('resize', () => { recentre(); resize(); paint(); wake(); });
 
 // ---------- talking to it ----------
 
@@ -437,7 +477,7 @@ $('#moon').onclick = async () => {
   for (const [i, v] of [x - 9, y, x + 9, y + 18].entries()) snap(B.e[i], v);
   snap(B.r, 9);
   show(drop, 'options');
-  aim(dark, .64, 90, 19);
+  aim(dark, .5, 90, 19);
   flow(B, { x: moonAt() + 34, y: under(), w: 118, h: 42, r: 21 });
 };
 $('#options').onclick = () => { dropped = 'panel'; show(drop, 'panel'); tab('options'); };

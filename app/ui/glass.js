@@ -44,11 +44,12 @@ void main() {
     back = mix(vec3(grey), back, 1.35);
   }
   float bright = dot(back, vec3(.3, .59, .11));               // go darker over white, so text always reads
-  vec3 color = mix(back, vec3(.018, .018, .024), light > .5 ? min(.96, dark + bright * .13) : max(dark, .93));
+  vec3 color = mix(back, vec3(.018, .018, .024), light > .5 ? min(.96, dark + bright * .28) : max(dark, .93));
   float shine = pow(clamp(1. + d / 2.2, 0., 1.), 2.);
   float facing = dot(n, normalize(vec2(-.5, -.85)));
   color += shine * (.10 + .50 * pow(abs(facing), 3.)) * (1. - edge * .75);
   color += pow(rim, 5.) * .07 * max(facing, 0.);
+  color += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 160.; // hides banding
   gl_FragColor = vec4(clamp(color, 0., 1.) * inside, inside + shadow);
 }`;
 

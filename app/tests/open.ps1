@@ -15,8 +15,14 @@ function Memory {
   "{0:n0} MB private across {1} processes; Moonwalk itself {2:n0} MB" -f (($parts | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), $parts.Count, ((Get-Process -Id $app.Id).PrivateMemorySize64 / 1MB)
 }
 "Size: {0:n1} MB" -f ((Get-Item target/release/moonwalk.exe).Length / 1MB)
-$app = Start-Process target/release/moonwalk.exe -PassThru
-Start-Sleep 2; Picture '1-splash'
+foreach ($time in 'First', 'Second') {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $app = Start-Process target/release/moonwalk.exe -PassThru
+  do { Start-Sleep -Milliseconds 10; $app.Refresh() } while (!$app.MainWindowHandle -and !$app.HasExited -and $clock.ElapsedMilliseconds -lt 20000)
+  "$time opening: on screen after $($clock.ElapsedMilliseconds) ms"
+  if ($time -eq 'First') { Start-Sleep 8; Stop-Process $app -Force; Start-Sleep 2 }
+}
+Start-Sleep -Milliseconds 500; Picture '1-splash'
 Start-Sleep 10; Picture '2-door'
 if ($app.HasExited) { throw "Moonwalk closed itself with code $($app.ExitCode)" }
 "Login screen: $(Memory)"

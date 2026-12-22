@@ -11,7 +11,7 @@ pub fn from() -> String {
 }
 
 fn kind() -> &'static str {
-    if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else if std::env::var_os("APPIMAGE").is_some() { "appimage" } else { "linux" }
+    if cfg!(windows) { "windows" } else if std::env::var_os("APPIMAGE").is_some() { "appimage" } else { "linux" }
 }
 
 fn numbers(version: &str) -> Vec<u32> { version.split('.').map(|n| n.parse().unwrap_or(0)).collect() }

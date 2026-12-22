@@ -1,6 +1,6 @@
 [package]
 name = "moonwalk"
-version = "0.7.0"
+version = "0.7.1"
 description = "Say what you want done, and Moonwalk does it on your computer."
 authors = ["DotMoon"]
 license-file = "../LICENSE"
@@ -28,8 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 sherpa-onnx = "=2.0.4"
-# The Mac only lets a window be see-through this way. Elsewhere it changes nothing.
-tauri = { version = "2", features = ["image-png", "macos-private-api"] }
+tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
@@ -65,16 +64,6 @@ webkit2gtk = { version = "=3.1.0", features = ["v2_38"] }
 raw-window-handle = "0.6"
 x11rb = { version = "0.13", features = ["randr", "shape", "xtest"] }
 zbus = "5"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-dispatch2 = "0.3"
-objc2 = "0.6"
-objc2-app-kit = "0.3"
-objc2-application-services = "0.3"
-objc2-core-foundation = "0.3"
-objc2-core-graphics = "0.3"
-objc2-foundation = "0.3"
-objc2-web-kit = "0.3"
 
 [profile.release]
 codegen-units = 1

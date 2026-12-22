@@ -27,7 +27,6 @@ if fetch linux Moonwalk-Linux; then
   dpkg-deb --root-owner-group -Zxz -z9 -Sextreme -b "$work/deb" "$out/Moonwalk.deb" > /dev/null
   add linux "$version" Moonwalk.deb
 fi
-if fetch mac Moonwalk-Mac; then cp "$(find "$work/mac" -name '*.zip' -o -name '*.dmg' | head -1)" "$out/Moonwalk-Mac.zip" && add mac "$version" Moonwalk-Mac.zip; fi
 # The phone's app is signed by hand, so it is already here.
 if [ -f android/release/Moonwalk.apk ]; then cp android/release/Moonwalk.apk "$out/"; add android "$(cat android/release/version)" Moonwalk.apk; fi
 

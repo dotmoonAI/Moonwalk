@@ -174,7 +174,8 @@ fn open_box(app: &AppHandle) -> Reply<()> {
             .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
             .build()?;
         os::float(&window);
-        put_box(&window, app.state::<App>().settings.lock().unwrap().spot)?;
+        let spot = app.state::<App>().settings.lock().unwrap().spot;
+        put_box(&window, spot)?;
         window.show()?;
         watch_pointer(window, app.clone());
         Ok(())
@@ -503,9 +504,11 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             let p = os::mouse();
             let near = p.0 >= at.x && p.1 >= at.y && p.0 < at.x + size.width as i32 && p.1 < at.y + size.height as i32;
             let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
+            // Copied first: whoever holds on to it while asking about the window waits for the page, and the page may be waiting for it.
+            let solid = app.state::<App>().solid[which].lock().unwrap().clone();
             // Moonwalk's own clicks go to what is under it.
-            let touching = near && !desktop::busy() && app.state::<App>().solid[which].lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
-            os::cut(&window, &app.state::<App>().solid[which].lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
+            let touching = near && !desktop::busy() && solid.iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
+            os::cut(&window, &solid, size.width as f64 / scale > HOME.0 + 1.0);
             // Linux knows the shape of the glass, so there is nothing to switch.
             if !cfg!(target_os = "linux") && through != Some(!touching) {
                 through = Some(!touching);
@@ -517,7 +520,7 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
     });
 }
 
-/// Lets the tests on Linux and Mac look inside the page. Windows has this built in. Never in the app we ship.
+/// Lets the tests on Linux look inside the page. Windows has this built in. Never in the app we ship.
 #[cfg(all(feature = "driven", unix))]
 mod driven {
     use std::{io::{Read, Write}, net::TcpListener, sync::mpsc, thread, time::Duration};

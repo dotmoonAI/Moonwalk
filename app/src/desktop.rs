@@ -512,8 +512,6 @@ mod tests {
     /// The same window, for each system.
     #[cfg(target_os = "linux")]
     fn form() -> std::process::Child { std::process::Command::new(std::env::var("PYTHON").unwrap_or("/usr/bin/python3".into())).arg("tests/form.py").spawn().unwrap() }
-    #[cfg(target_os = "macos")]
-    fn form() -> std::process::Child { std::process::Command::new("tests/form").spawn().expect("first: swiftc tests/form.swift -o tests/form") }
 
     #[test]
     fn reads_what_to_drag_along() {

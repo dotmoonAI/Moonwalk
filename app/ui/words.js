@@ -17,7 +17,6 @@ const PORTUGUESE = {
   'Unknown sign-in.': 'Não conheço esse login.',
   'Another program is using port {}. Close it and try again.': 'Outro programa está usando a porta {}. Feche ele e tente de novo.',
   'Wayland doesn’t let me use other apps. Pick Xorg when you log in to your computer.': 'O Wayland não me deixa usar outros apps. Escolha Xorg ao entrar no computador.',
-  'Your Mac has to let me first. Turn me on in System Settings, Privacy & Security, Accessibility.': 'Seu Mac precisa deixar primeiro. Me ative em Ajustes do Sistema, Privacidade e Segurança, Acessibilidade.',
   'The computer gave no random numbers.': 'O computador não gerou os números aleatórios.',
   'Sign-in took too long. Try again.': 'O login demorou demais. Tente de novo.',
 

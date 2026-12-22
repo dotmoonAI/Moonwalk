@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { connect as talkLive, seen as live } from './live.mjs';
 
-const [, , app, edition] = process.argv, win = process.platform === 'win32', byPage = process.platform !== 'linux', PICTURES = process.env.PICTURES || 'tests/pictures';
+const [, , app, edition] = process.argv, win = process.platform === 'win32', byPage = win, PICTURES = process.env.PICTURES || 'tests/pictures';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(PICTURES, { recursive: true });
 let n = 0;
@@ -128,7 +128,7 @@ if (!byPage) { // a browser that only follows the way back
   chmodSync(join(home, 'xdg-open'), 0o755);
   env.PATH = `${home}:${env.PATH}`;
 }
-const show = () => byPage ? spawn(win ? 'tests\\form.exe' : 'tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+const show = () => byPage ? spawn('tests\\form.exe') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
 // On Windows it replaces its own file later, so it gets one of its own.
 const mine = win ? join(home, 'MoonwalkHere.exe') : app;
 if (win) copyFileSync(app, mine);
@@ -303,7 +303,11 @@ try {
   await run(`document.querySelector('#full-row').click()`);
   await until('Full Moon rises', `!!document.querySelector('#full.on.lit')`, 8000);
   await wait(1700); picture('full moon');
-  check('and really moves', await run(`const c = document.querySelector('#full canvas'), g = c.getContext('webgl2'), at = () => { const p = new Uint8Array(4 * 80 * 80); g.readPixels(c.width / 2 - 40, c.height * .66 - 40, 80, 80, g.RGBA, g.UNSIGNED_BYTE, p); return p; }; for (let i = 0; i < 240; i++) if (await new Promise(done => requestAnimationFrame(() => done(at().some(x => x > 90))))) return true; return false`));
+  // Copied in the frame it was drawn in, because a moment later the browser may have cleared it.
+  const drawn = await run(`const c = document.querySelector('#full canvas'), o = new OffscreenCanvas(80, 80).getContext('2d', { willReadFrequently: true }); let most = 0, n = 0;
+    for (const end = performance.now() + 8000; most <= 90 && performance.now() < end; n++) await new Promise(done => requestAnimationFrame(() => { o.clearRect(0, 0, 80, 80); o.drawImage(c, c.width / 2 - 40, c.height * .34 - 40, 80, 80, 0, 0, 80, 80); most = Math.max(...o.getImageData(0, 0, 80, 80).data.filter((_, i) => i % 4 < 3)); done(); }));
+    return { most, n, size: [c.width, c.height], lost: c.getContext('webgl2')?.isContextLost() }`);
+  check('and really shines', drawn.most > 90, JSON.stringify(drawn));
   await run(`document.querySelector('#full-moon').click()`); await wait(300);
   await run(`document.querySelector('#full-back').click()`);
   await until('and sets, back to the options', `!!document.querySelector('#panel.on') && !document.querySelector('#drop.away')`, 6000);
@@ -351,7 +355,7 @@ try {
   await press_update();
   await until('it says when it is the newest', `/newest/.test(${note})`);
   update = win ? Buffer.concat([readFileSync(mine), Buffer.from('!')]) : Buffer.from('new');
-  newer = { [win ? 'windows' : byPage ? 'mac' : 'linux']: { version: '99.0.0', file: 'Moonwalk-new', sha256: 'not this' } };
+  newer = { [win ? 'windows' : 'linux']: { version: '99.0.0', file: 'Moonwalk-new', sha256: 'not this' } };
   await wait(2600);
   if (win) {
     await press_update();
@@ -359,7 +363,7 @@ try {
     check('and stays the way it was', gone === null && readFileSync(mine).length === update.length - 1);
   }
   newer = JSON.parse(JSON.stringify(newer).replace('not this', createHash('sha256').update(update).digest('hex')));
-  if (process.platform !== 'darwin') await press_update();
+  await press_update();
   if (win) {
     for (const end = Date.now() + 30_000; gone === null && Date.now() < end;) await wait(100);
     check('it closes to update', gone !== null);
@@ -368,7 +372,7 @@ try {
     check('and it is the new one', readFileSync(mine).length === update.length && !existsSync(mine.replace('.exe', '.old')));
     await wait(1500); picture('updated');
     gone = null;
-  } else if (process.platform !== 'darwin') {
+  } else {
     await until('it hands over the download', `/download/.test(${note})`);
     for (const end = Date.now() + 5000; !downloads.length && Date.now() < end;) await wait(100);
     check('the right one', downloads[0] === '/updates/Moonwalk-new', String(downloads));

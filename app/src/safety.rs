@@ -15,8 +15,7 @@ const SHELLS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "windowstermi
     // Linux
     "gnome-terminal-server", "gnome-terminal", "ptyxis", "kgx", "gnome-console", "konsole", "xterm", "uxterm", "xfce4-terminal", "mate-terminal",
     "lxterminal", "qterminal", "terminator", "tilix", "kitty", "alacritty", "foot", "wezterm-gui", "ghostty", "cosmic-term", "rxvt", "urxvt", "st", "deepin-terminal",
-    // Mac
-    "terminal", "iterm2", "warp", "stable", "hyper",
+    "terminal", "warp", "hyper",
 ];
 
 /// Returns the question to ask, or nothing if the step is fine to just do.

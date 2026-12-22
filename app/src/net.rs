@@ -83,8 +83,8 @@ impl Net {
 
     fn keep(&self, slot: &mut Option<Session>, data: &Value) -> Result<User, String> {
         let session = read_session(data).ok_or("Sign-in failed.")?;
-        if let Some(sealed) = vault::seal(session.refresh.as_bytes()) {
-            let _ = std::fs::write(&self.file, sealed);
+        if let Some(sealed) = crate::os::vault::seal(session.refresh.as_bytes()) {
+            let _ = keep_private(&self.file, &sealed);
         }
         let user = session.user.clone();
         *slot = Some(session);
@@ -96,7 +96,7 @@ impl Net {
     async fn refresh(&self, slot: &mut Option<Session>) -> Result<Option<User>, String> {
         let saved = match slot {
             Some(s) => Some(s.refresh.clone()),
-            None => std::fs::read(&self.file).ok().and_then(|b| vault::open(&b)).and_then(|b| String::from_utf8(b).ok()),
+            None => std::fs::read(&self.file).ok().and_then(|b| crate::os::vault::open(&b)).and_then(|b| String::from_utf8(b).ok()),
         };
         let Some(token) = saved else { return Ok(None) };
         match self.auth("token?grant_type=refresh_token", Some(json!({ "refresh_token": token }))).await {
@@ -139,10 +139,10 @@ impl Net {
         let listener = listener.map_err(|_| format!("Another program is using port {PORT}. Close it and try again."))?;
 
         let mut random = [0u8; 32];
-        getrandom::fill(&mut random).map_err(|_| "Windows gave no random numbers.")?;
+        getrandom::fill(&mut random).map_err(|_| "The computer gave no random numbers.")?;
         let verifier = URL_SAFE_NO_PAD.encode(random);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(&verifier));
-        crate::desktop::shell_open(&format!(
+        crate::os::shell_open(&format!(
             "{}/auth/v1/authorize?provider={provider}&redirect_to=http%3A%2F%2F127.0.0.1%3A{PORT}%2Fcallback&code_challenge={challenge}&code_challenge_method=s256",
             self.url
         ))?;
@@ -275,26 +275,13 @@ async fn wait_for_code(listener: TcpListener) -> Result<String, String> {
     }
 }
 
-/// Encrypts with the user's Windows account.
-mod vault {
-    use windows::Win32::{Foundation::*, Security::Cryptography::*};
-
-    fn run(data: &[u8], seal: bool) -> Option<Vec<u8>> {
-        let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-        let mut output = CRYPT_INTEGER_BLOB::default();
-        unsafe {
-            if seal {
-                CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output).ok()?;
-            } else {
-                CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output).ok()?;
-            }
-            let out = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
-            LocalFree(Some(HLOCAL(output.pbData as *mut _)));
-            Some(out)
-        }
-    }
-    pub fn seal(data: &[u8]) -> Option<Vec<u8>> { run(data, true) }
-    pub fn open(data: &[u8]) -> Option<Vec<u8>> { run(data, false) }
+/// Writes a file only this user may read.
+fn keep_private(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut how = std::fs::OpenOptions::new();
+    how.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    std::io::Write::write_all(&mut how.open(file)?, bytes)
 }
 
 #[cfg(test)]
@@ -322,13 +309,5 @@ mod tests {
         let s = read_session(&json!({ "access_token": "a", "refresh_token": "r", "expires_in": 3600, "user": { "email": "n@x.y", "user_metadata": { "full_name": "Neil Armstrong" } } })).unwrap();
         assert_eq!((s.user.name.as_str(), s.user.email.as_str()), ("Neil", "n@x.y"));
         assert!(read_session(&json!({})).is_none());
-    }
-
-    #[test]
-    fn seals_the_saved_token() {
-        let sealed = vault::seal(b"secret-token").unwrap();
-        assert!(!sealed.windows(6).any(|w| w == b"secret"));
-        assert_eq!(vault::open(&sealed).unwrap(), b"secret-token");
-        assert!(vault::open(b"rubbish").is_none());
     }
 }

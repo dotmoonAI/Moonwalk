@@ -12,7 +12,7 @@ default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 # Lets the test on Windows drive the window from outside. Never in the app we ship.
 driven = []
-# The edition DotMoon gives to friends: it comes wrapped, and it speaks Portuguese until you choose.
+# The edition DotMoon gives to friends: it comes wrapped.
 gift = []
 
 [build-dependencies]

@@ -16,7 +16,7 @@ const PORTUGUESE = {
   'Sign-in failed.': 'Não deu para entrar.',
   'Unknown sign-in.': 'Não conheço esse login.',
   'Another program is using port {}. Close it and try again.': 'Outro programa está usando a porta {}. Feche ele e tente de novo.',
-  'Windows gave no random numbers.': 'O Windows não gerou os números aleatórios.',
+  'The computer gave no random numbers.': 'O computador não gerou os números aleatórios.',
   'Sign-in took too long. Try again.': 'O login demorou demais. Tente de novo.',
 
   // the intro
@@ -131,7 +131,7 @@ const PORTUGUESE = {
   'Moonwalk lost its hands. Restart it.': 'O Moonwalk perdeu as mãos. Abra ele de novo.',
   'The wake word didn’t load.': 'O “Hey Moonwalk” não carregou.',
   'That setting can’t be that.': 'Esse ajuste não pode ser assim.',
-  'Windows didn’t allow that.': 'O Windows não deixou.',
+  'The computer didn’t allow that.': 'O computador não deixou.',
   'My brain isn’t plugged in yet. The Moonwalk server still needs setting up.': 'Meu cérebro ainda não está ligado. Falta configurar o servidor do Moonwalk.',
   'The Moonwalk server had a problem ({}).': 'O servidor do Moonwalk teve um problema ({}).',
   'The answer got lost on the way.': 'A resposta se perdeu no caminho.',
@@ -148,7 +148,7 @@ const PORTUGUESE = {
   'My {} is out of breath. Give it a minute.': 'Fiquei sem fôlego. Me dá um minuto.',
   'My {} isn’t answering. Try again.': 'Não tive resposta. Tente de novo.',
   'Something broke on my side. Try again.': 'Algo quebrou do meu lado. Tente de novo.',
-  'Windows could not open {}': 'O Windows não conseguiu abrir {}',
+  'The computer couldn’t open {}': 'O computador não conseguiu abrir {}',
   'Nothing to say.': 'Não tenho nada pra dizer.',
 };
 

@@ -4,9 +4,9 @@ mod agent;
 mod cursor;
 mod desktop;
 mod ear;
-mod keys;
 mod memory;
 mod net;
+mod os;
 mod safety;
 mod words;
 
@@ -40,13 +40,13 @@ struct Settings {
     /// Keeps notes about you on this computer.
     memory: bool,
     side: Side,
-    /// Follows Windows until you choose.
+    /// Follows the computer until you choose.
     lang: words::Lang,
-    /// The microphone's name. Empty means the one Windows uses.
+    /// The microphone's name. Empty means the one the system uses.
     mic: String,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, lang: words::Lang::Windows, mic: String::new() } }
+    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, lang: words::Lang::System, mic: String::new() } }
 }
 
 struct App {
@@ -79,7 +79,7 @@ fn gift() -> Option<&'static str> {
 #[tauri::command]
 async fn start(state: State<'_, App>) -> Reply<Value> {
     let settings = state.settings.lock().unwrap().clone();
-    let base = json!({ "settings": settings, "portuguese": words::portuguese(), "autostart": autostart::on(), "version": env!("CARGO_PKG_VERSION") });
+    let base = json!({ "settings": settings, "portuguese": words::portuguese(), "autostart": os::autostart::on(), "version": env!("CARGO_PKG_VERSION") });
     let with = |more: Value| {
         let mut all = base.clone();
         all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -119,9 +119,8 @@ async fn stage(app: AppHandle, state: State<'_, App>, size: String) -> Reply<()>
     place(&window, size == "full", side).map_err(|e| e.to_string())
 }
 
-/// Moves and resizes in one go, so it never shows up halfway. It stays clear of the taskbar.
+/// It stays clear of the taskbar.
 fn place(window: &WebviewWindow, full: bool, side: Side) -> Result<(), Box<dyn std::error::Error>> {
-    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
     let Some(monitor) = window.primary_monitor()? else { return Ok(()) };
     let (scale, area) = (monitor.scale_factor(), *monitor.work_area());
     let (width, height) = (area.size.width as i32, area.size.height as i32);
@@ -132,8 +131,7 @@ fn place(window: &WebviewWindow, full: bool, side: Side) -> Result<(), Box<dyn s
         Side::Left => (0, (height - h) / 2),
         Side::Right => (width - w, (height - h) / 2),
     };
-    unsafe { SetWindowPos(HWND(window.hwnd()?.0), None, area.position.x + x, area.position.y + y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)? };
-    Ok(())
+    os::place(window, area.position.x + x, area.position.y + y, w, h)
 }
 
 #[tauri::command]
@@ -146,11 +144,11 @@ fn solid(state: State<'_, App>, rects: Vec<[f64; 4]>) {
 async fn behind(app: AppHandle) -> Reply<Response> {
     let window = moon(&app)?;
     let (at, size) = (window.outer_position().map_err(|e| e.to_string())?, window.outer_size().map_err(|e| e.to_string())?);
-    let raw = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let raw = os::raw(&window);
     let r = [at.x, at.y, at.x + size.width as i32, at.y + size.height as i32];
     let (w, h) = ((size.width / 4) as i32, (size.height / 4) as i32);
     let pixels = tauri::async_runtime::spawn_blocking(move || {
-        glass::hidden(raw, || desktop::grab(r, w, h))
+        os::grab_behind(raw, r, w, h)
     }).await.map_err(|e| e.to_string())?.ok_or("no picture")?;
     let mut out = Vec::with_capacity(pixels.len() + 8);
     out.extend((w as u32).to_le_bytes());
@@ -215,7 +213,7 @@ async fn notes(state: State<'_, App>) -> Reply<memory::Notes> {
 async fn open_notes(state: State<'_, App>) -> Reply<()> {
     let folder = state.memory.folder(&state.net.who().await?);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    desktop::shell_open(&folder.to_string_lossy())
+    os::shell_open(&folder.to_string_lossy())
 }
 
 /// Forgets the files and the last few requests.
@@ -249,7 +247,7 @@ async fn usage(state: State<'_, App>) -> Reply<Value> { state.net.usage().await 
 #[tauri::command]
 async fn set(app: AppHandle, state: State<'_, App>, name: String, value: Value) -> Reply<()> {
     if name == "autostart" {
-        return autostart::set(value == true);
+        return os::autostart::set(value == true);
     }
     if name == "memory" {
         state.unread.lock().unwrap().clear();
@@ -290,48 +288,6 @@ async fn hear(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Reques
 #[tauri::command]
 fn quit(app: AppHandle) { app.exit(0) }
 
-mod glass {
-    use windows::Win32::{Foundation::HWND, Graphics::Dwm::DwmFlush, UI::WindowsAndMessaging::*};
-
-    /// Leaves Moonwalk out of the picture for an instant. The rest of the time it shows up
-    /// in screenshots and recordings like any other app.
-    pub fn hidden<R>(raw: isize, take: impl FnOnce() -> R) -> R {
-        let window = HWND(raw as *mut _);
-        unsafe {
-            let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
-            let _ = DwmFlush();
-            let _ = DwmFlush();
-            let result = take();
-            let _ = SetWindowDisplayAffinity(window, WDA_NONE);
-            result
-        }
-    }
-}
-
-mod autostart {
-    use windows::{core::{w, HSTRING}, Win32::{Foundation::ERROR_SUCCESS, System::Registry::*}};
-
-    const PATH: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    const NAME: windows::core::PCWSTR = w!("Moonwalk");
-
-    pub fn on() -> bool {
-        unsafe { RegGetValueW(HKEY_CURRENT_USER, PATH, NAME, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
-    }
-
-    pub fn set(on: bool) -> Result<(), String> {
-        let result = unsafe {
-            if on {
-                let path = std::env::current_exe().map_err(|e| e.to_string())?;
-                let value = HSTRING::from(format!("\"{}\"", path.display()));
-                RegSetKeyValueW(HKEY_CURRENT_USER, PATH, NAME, REG_SZ.0, Some(value.as_ptr() as *const _), (value.len() as u32 + 1) * 2)
-            } else {
-                RegDeleteKeyValueW(HKEY_CURRENT_USER, PATH, NAME)
-            }
-        };
-        if result == ERROR_SUCCESS { Ok(()) } else { Err("Windows didn’t allow that.".into()) }
-    }
-}
-
 /// Lets clicks through wherever there is no glass, and remembers the app the user is in.
 fn watch_pointer(window: WebviewWindow, app: AppHandle) {
     std::thread::spawn(move || {
@@ -339,9 +295,9 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
         loop {
             desktop::remember_target();
             let (Ok(at), Ok(size), Ok(scale)) = (window.outer_position(), window.outer_size(), window.scale_factor()) else { return };
-            let p = desktop::mouse();
-            let near = p.x >= at.x && p.y >= at.y && p.x < at.x + size.width as i32 && p.y < at.y + size.height as i32;
-            let (x, y) = ((p.x - at.x) as f64 / scale, (p.y - at.y) as f64 / scale);
+            let p = os::mouse();
+            let near = p.0 >= at.x && p.1 >= at.y && p.0 < at.x + size.width as i32 && p.1 < at.y + size.height as i32;
+            let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
             let touching = near && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
             if through != Some(!touching) {
                 through = Some(!touching);

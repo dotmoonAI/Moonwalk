@@ -1,29 +1,21 @@
 //! Moonwalk's own cursor, in a click-through window. While it thinks it is the logo. To work, it
 //! turns and grows a point. The same shape as on the website.
 
+use crate::os;
 use std::{
-    cell::RefCell,
-    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
+    sync::atomic::{AtomicBool, Ordering},
     sync::Arc,
     thread,
     time::{Duration, Instant},
 };
-use windows::{
-    core::w,
-    Win32::{
-        Foundation::*,
-        Graphics::Gdi::*,
-        System::LibraryLoader::GetModuleHandleW,
-        UI::{HiDpi::GetDpiForSystem, WindowsAndMessaging::*},
-    },
-};
 
 const TRAVEL: Duration = Duration::from_millis(170);
+/// How big its picture is, on a screen that isn't scaled.
+pub const SIZE: i32 = 84;
 
 pub struct Cursor {
-    window: Arc<AtomicIsize>,
-    size: i32,
-    at: POINT,
+    overlay: os::Overlay,
+    at: (i32, i32),
     shown: bool,
     pub stop: Arc<AtomicBool>,
 }
@@ -35,7 +27,7 @@ const HORN: f32 = 0.102_340_74;
 
 /// The cursor at one moment. `point` runs from 0, the logo, to 1, the arrow.
 #[derive(Clone, Copy, Default)]
-struct Look {
+pub struct Look {
     point: f32,
     /// How far the ring around a click has spread, from 0 to 1. Zero means no ring.
     ring: f32,
@@ -73,7 +65,7 @@ fn edge(x: f32, y: f32, stretch: f32) -> f32 {
 }
 
 /// Premultiplied BGRA. The spot the cursor points at is the middle of the picture.
-fn paint(size: i32, dpi: f32, look: Look) -> Vec<u8> {
+pub fn paint(size: i32, dpi: f32, look: Look) -> Vec<u8> {
     let point = look.point;
     let stretch = 1.0001 + 1.02 * point;
     let rest = BITE.1.atan2(BITE.0);
@@ -100,36 +92,9 @@ fn paint(size: i32, dpi: f32, look: Look) -> Vec<u8> {
     out
 }
 
-unsafe fn show(window: HWND, size: i32, look: Look) {
-    unsafe {
-        let screen = GetDC(None);
-        let memory = CreateCompatibleDC(Some(screen));
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: size, biHeight: -size, biPlanes: 1, biBitCount: 32, ..Default::default() },
-            ..Default::default()
-        };
-        let mut bits = std::ptr::null_mut();
-        if let Ok(bitmap) = CreateDIBSection(Some(memory), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-            let pixels = paint(size, size as f32 / SIZE_AT_96 as f32, look);
-            std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits as *mut u8, pixels.len());
-            let old = SelectObject(memory, bitmap.into());
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-            let _ = UpdateLayeredWindow(window, None, None, Some(&SIZE { cx: size, cy: size }), Some(memory), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
-            SelectObject(memory, old);
-            let _ = DeleteObject(bitmap.into());
-        }
-        let _ = DeleteDC(memory);
-        ReleaseDC(None, screen);
-    }
-}
-
-const SIZE_AT_96: i32 = 84;
-const WORK: u32 = WM_APP + 1;
-const TAP: u32 = WM_APP + 2;
-
-/// Lives on the window's own thread, so growing a point never slows the work down.
+/// How it moves from one look to the next.
 #[derive(Default)]
-struct Motion {
+pub struct Motion {
     look: Look,
     worked: Option<Instant>,
     tapped: Option<Instant>,
@@ -137,7 +102,12 @@ struct Motion {
 }
 
 impl Motion {
-    fn step(&mut self) -> Look {
+    pub fn work(&mut self, tap: bool) {
+        self.worked = Some(Instant::now());
+        if tap { self.tapped = self.worked }
+    }
+
+    pub fn step(&mut self) -> Look {
         let now = Instant::now();
         let dt = self.drawn.replace(now).map_or(0.0, |t| (now - t).as_secs_f32().min(0.05));
         let working = self.worked.is_some_and(|t| now - t < Duration::from_millis(900));
@@ -152,81 +122,26 @@ impl Motion {
     }
 }
 
-thread_local!(static MOTION: RefCell<Motion> = RefCell::default());
-
-unsafe extern "system" fn handle(window: HWND, message: u32, a: WPARAM, b: LPARAM) -> LRESULT {
-    unsafe {
-        match message {
-            WORK | TAP => {
-                MOTION.with_borrow_mut(|m| {
-                    m.worked = Some(Instant::now());
-                    if message == TAP { m.tapped = m.worked }
-                });
-                SetTimer(Some(window), 1, 12, None);
-            }
-            WM_TIMER => {
-                if IsWindowVisible(window).as_bool() {
-                    let mut place = RECT::default();
-                    let _ = GetWindowRect(window, &mut place);
-                    show(window, place.right - place.left, MOTION.with_borrow_mut(Motion::step));
-                } else {
-                    let _ = KillTimer(Some(window), 1);
-                    MOTION.take();
-                }
-            }
-            _ => return DefWindowProcW(window, message, a, b),
-        }
-        LRESULT(0)
-    }
-}
-
 impl Cursor {
     pub fn new() -> Self {
-        let size = (SIZE_AT_96 * unsafe { GetDpiForSystem() } as i32 / 96).max(SIZE_AT_96);
-        let window = Arc::new(AtomicIsize::new(0));
-        let slot = window.clone();
-        thread::spawn(move || unsafe {
-            let instance: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-            let class = WNDCLASSW { lpfnWndProc: Some(handle), hInstance: instance, lpszClassName: w!("MoonwalkCursor"), ..Default::default() };
-            RegisterClassW(&class);
-            let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-            let Ok(made) = CreateWindowExW(style, w!("MoonwalkCursor"), w!(""), WS_POPUP, 0, 0, size, size, None, None, Some(instance), None) else { return };
-            show(made, size, Look::default());
-            slot.store(made.0 as isize, Ordering::Release);
-            let mut message = MSG::default();
-            while GetMessageW(&mut message, None, 0, 0).as_bool() {
-                DispatchMessageW(&message);
-            }
-        });
-        Self { window, size, at: POINT::default(), shown: false, stop: Arc::default() }
-    }
-
-    fn handle(&self) -> Option<HWND> {
-        let raw = self.window.load(Ordering::Acquire);
-        (raw != 0).then_some(HWND(raw as *mut _))
-    }
-
-    fn place(&mut self, p: POINT) {
-        self.at = p;
-        let Some(window) = self.handle() else { return };
-        let half = self.size / 2;
-        let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), p.x - half, p.y - half, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS) };
+        Self { overlay: os::Overlay::new(), at: (0, 0), shown: false, stop: Arc::default() }
     }
 
     /// Glides to a point. Starts from the notch the first time.
-    pub fn go(&mut self, to: POINT) {
+    pub fn go(&mut self, to: (i32, i32)) {
         if !self.shown {
             self.shown = true;
-            self.at = POINT { x: unsafe { GetSystemMetrics(SM_CXSCREEN) } / 2, y: 20 };
+            self.at = (os::middle(), 20);
         }
-        self.tell(WORK);
+        self.overlay.work(false);
         let (from, started) = (self.at, Instant::now());
         loop {
             let t = (started.elapsed().as_secs_f32() / TRAVEL.as_secs_f32()).min(1.0);
             let e = 1.0 - (1.0 - t).powi(3);
             // a slight arc, so it feels thrown and not dragged
-            let lift = (t * std::f32::consts::PI).sin() * ((to.x - from.x).abs().min(500) as f32) * -0.06;
-            self.place(POINT { x: from.x + ((to.x - from.x) as f32 * e) as i32, y: from.y + ((to.y - from.y) as f32 * e + lift) as i32 });
+            let lift = (t * std::f32::consts::PI).sin() * ((to.0 - from.0).abs().min(500) as f32) * -0.06;
+            self.at = (from.0 + ((to.0 - from.0) as f32 * e) as i32, from.1 + ((to.1 - from.1) as f32 * e + lift) as i32);
+            self.overlay.place(self.at.0, self.at.1);
             if t >= 1.0 || self.stop.load(Ordering::Relaxed) {
                 break;
             }
@@ -234,21 +149,11 @@ impl Cursor {
         }
     }
 
-    pub fn press(&self) {
-        self.tell(TAP);
-    }
-
-    fn tell(&self, message: u32) {
-        if let Some(window) = self.handle() {
-            let _ = unsafe { PostMessageW(Some(window), message, WPARAM(0), LPARAM(0)) };
-        }
-    }
+    pub fn press(&self) { self.overlay.work(true) }
 
     pub fn hide(&mut self) {
         self.shown = false;
-        if let Some(window) = self.handle() {
-            let _ = unsafe { ShowWindowAsync(window, SW_HIDE) };
-        }
+        self.overlay.hide();
     }
 }
 
@@ -258,7 +163,7 @@ mod tests {
 
     #[test]
     fn is_the_logo_then_an_arrow() {
-        let size = SIZE_AT_96;
+        let size = SIZE;
         let alpha = |look: Look, x: i32, y: i32| paint(size, 1.0, look)[(((y + size / 2) * size + x + size / 2) * 4) as usize];
         let (moon, arrow) = (Look::default(), Look { point: 1.0, ring: 0.0 });
         assert!(alpha(moon, -7, 7) > 250, "the moon's body is solid");

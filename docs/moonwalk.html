@@ -1312,7 +1312,7 @@ document.querySelectorAll('footer nav a').forEach((a, i) => { a.textContent = ({
 
 /* ---------- downloads ---------- */
 const LATEST = 'https://github.com/dotmoonAI/Moonwalk/releases/latest/download/';
-const DOWNLOADS = { windows: LATEST + 'Moonwalk.exe', linux: '', android: LATEST + 'Moonwalk.apk' };        // an empty one says it isn't out yet
+const DOWNLOADS = { windows: LATEST + 'Moonwalk.exe', linux: LATEST + 'Moonwalk.deb', android: LATEST + 'Moonwalk.apk' };        // an empty one says it isn't out yet
 /* Both systems are careful with apps they don't know yet, so this says what will come up. The names of the buttons are the ones on the screen. */
 const HOW = {
   en: { again: 'How do I open it?', ok: 'Got it',
@@ -1320,6 +1320,10 @@ const HOW = {
       'Open <b>Moonwalk.exe</b> from your downloads. If your browser asks, choose <b>Keep</b>.',
       'If it says <b>“Windows protected your PC”</b>, click <b>More info</b>.',
       'Click <b>Run anyway</b>.'], 'Only do this with the Moonwalk you downloaded here.'],
+    linux: ['One line, and it’s in.', 'It’s for Ubuntu 22.04 or newer, and others like it, such as Linux Mint 21.', [
+      'Open a terminal in the folder you downloaded <b>Moonwalk.deb</b> to.',
+      'Run <b translate="no">sudo apt install ./Moonwalk.deb</b>',
+      'Open <b>Moonwalk</b> from your apps.'], 'Only do this with the Moonwalk you downloaded here.'],
     android: ['Your phone will be careful.', 'It does that with every app from outside the Play Store. Here’s the way in.', [
       'Open <b>Moonwalk.apk</b> and let your browser install it. If Play Protect warns you, tap <b>More details</b>, then <b>Install anyway</b>.',
       'Open Moonwalk, tap <b>See and tap the screen</b>, and turn Moonwalk on in the list.',
@@ -1330,6 +1334,10 @@ const HOW = {
       'Abra o <b>Moonwalk.exe</b> nos seus downloads. Se o navegador perguntar, escolha <b>Manter</b>.',
       'Se aparecer <b>“O Windows protegeu o computador”</b>, clique em <b>Mais informações</b>.',
       'Clique em <b>Executar assim mesmo</b>.'], 'Só faça isso com o Moonwalk que você baixou aqui.'],
+    linux: ['Uma linha, e pronto.', 'É para o Ubuntu 22.04 ou mais novo, e outros parecidos, como o Linux Mint 21.', [
+      'Abra um terminal na pasta onde você baixou o <b>Moonwalk.deb</b>.',
+      'Rode <b translate="no">sudo apt install ./Moonwalk.deb</b>',
+      'Abra o <b>Moonwalk</b> nos seus apps.'], 'Só faça isso com o Moonwalk que você baixou aqui.'],
     android: ['Seu celular vai desconfiar.', 'Ele faz isso com todo app de fora da Play Store. O caminho é este.', [
       'Abra o <b>Moonwalk.apk</b> e deixe o navegador instalar. Se o Play Protect avisar, toque em <b>Mais detalhes</b> e depois em <b>Instalar mesmo assim</b>.',
       'Abra o Moonwalk, toque em <b>Ver e tocar na tela</b> e ative o Moonwalk na lista.',

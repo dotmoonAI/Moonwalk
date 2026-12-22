@@ -7,9 +7,13 @@ permissions:
   contents: read
 concurrency:
   group: windows
-  cancel-in-progress: true
+  # One that has started may finish. Newer ones wait for it.
+  cancel-in-progress: false
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix: { edition: [normal, gift] }
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -35,39 +39,49 @@ jobs:
       - name: Check that everything it says is also in Portuguese
         run: node tests/words.mjs
       - run: cargo build --release --locked
+        if: matrix.edition == 'normal'
       - name: Set aside the one we ship
+        if: matrix.edition == 'normal'
         shell: pwsh
         run: New-Item -ItemType Directory target/ship -Force | Out-Null; Copy-Item target/release/moonwalk.exe target/ship/
       - uses: actions/cache/save@v4
+        if: matrix.edition == 'normal'
         with:
           path: |
             ~/.cargo/registry
             app/target
           key: windows-${{ hashFiles('app/Cargo.lock') }}
       - run: cargo test --release --locked -- --nocapture --test-threads=1
+        if: matrix.edition == 'normal'
       - name: Open it, and measure it
+        if: matrix.edition == 'normal'
         shell: pwsh
         run: ./tests/open.ps1
       - run: cargo build --release --locked --features gift
+        if: matrix.edition == 'gift'
         env: { MOONWALK_SPEAKS: pt }
       - name: Set aside the gift edition
+        if: matrix.edition == 'gift'
         shell: pwsh
         run: New-Item -ItemType Directory target/gift -Force | Out-Null; Copy-Item target/release/moonwalk.exe target/gift/
       - run: cargo build --release --locked --features driven
+        if: matrix.edition == 'normal'
       - name: Drive it
+        if: matrix.edition == 'normal'
         shell: pwsh
         run: ./tests/drive.ps1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.edition == 'normal'
         with:
           name: Moonwalk
           path: app/target/ship/moonwalk.exe
       - uses: actions/upload-artifact@v4
+        if: matrix.edition == 'gift'
         with:
           name: Moonwalk-gift
           path: app/target/gift/moonwalk.exe
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.edition == 'normal'
         with:
           name: pictures
           path: |

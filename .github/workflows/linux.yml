@@ -8,7 +8,8 @@ permissions:
   contents: read
 concurrency:
   group: linux
-  cancel-in-progress: true
+  # One that has started may finish. Newer ones wait for it.
+  cancel-in-progress: false
 jobs:
   build:
     # The oldest system it should run on. What is built here also runs on everything newer.

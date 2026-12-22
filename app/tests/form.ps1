@@ -7,4 +7,5 @@ $tick = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Loud'; Left = 20;
 $go = New-Object Windows.Forms.Button -Property @{ Text = 'Greet'; Left = 20; Top = 140 }
 $out = New-Object Windows.Forms.Label -Property @{ Text = 'waiting'; Left = 20; Top = 190; Width = 300 }
 $go.Add_Click({ $out.Text = "Hello $($name.Text) $($tick.Checked)" })
-$f.Controls.AddRange(@($name, $pin, $tick, $go, $out)); $f.Add_Shown({ $f.Activate() }); [void]$f.ShowDialog()
+# Windows only lets a window come forward right after a key.
+$f.Controls.AddRange(@($name, $pin, $tick, $go, $out)); $f.Add_Shown({ [Windows.Forms.SendKeys]::SendWait('%'); $f.Activate(); [void]$name.Focus() }); [void]$f.ShowDialog()

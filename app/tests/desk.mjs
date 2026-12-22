@@ -111,7 +111,8 @@ if (!byPage) { // a browser that only follows the way back
   chmodSync(join(home, 'xdg-open'), 0o755);
   env.PATH = `${home}:${env.PATH}`;
 }
-const form = win ? spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'tests/form.ps1']) : byPage ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+const show = () => win ? spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'tests/form.ps1']) : byPage ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+let form = show();
 await wait(2500);
 const started = Date.now(), moon = spawn(app, { env, stdio: 'inherit' });
 let gone = null;
@@ -134,7 +135,13 @@ try {
   }
   await wait(500); picture('door');
   await press('[data-provider=google]');
-  if (byPage) { await wait(1500); await fetch('http://127.0.0.1:53682/callback?code=abc').catch(() => {}); } // where a browser would come back to
+  if (byPage) {
+    await wait(1500);
+    await fetch('http://127.0.0.1:53682/callback?code=abc').catch(() => {}); // where a browser would come back to
+    // A browser really opened, and says hello over everything. The window to work in has to be the last one used.
+    try { win ? execFileSync('taskkill', ['/F', '/IM', 'msedge.exe'], { stdio: 'ignore' }) : execFileSync('killall', ['Safari'], { stdio: 'ignore' }); } catch { /* none did */ }
+    form.kill(); form = show();
+  }
   await until('signed in, and the intro plays', `!!document.querySelector('#intro.on')`);
   await wait(3000); picture('intro');
   await press('#skip');

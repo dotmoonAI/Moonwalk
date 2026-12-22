@@ -14,9 +14,16 @@ Picture '3-driven'
 Stop-Process $app -Force
 if ($result) { throw 'The driven test failed.' }
 
+# The whole thing, from signing in to a real window filled in over the live line, with a pretend server.
+Start-Sleep 2
+Remove-Item "$env:APPDATA/com.dotmoon.moonwalk/settings.json", "$env:APPDATA/com.dotmoon.moonwalk/session" -ErrorAction SilentlyContinue
+$env:PICTURES = 'tests/pictures'
+node tests/desk.mjs target/release/moonwalk.exe
+if ($LASTEXITCODE) { throw 'The whole-app test failed.' }
+
 # And again as the gift edition. It has never been opened here, so it comes wrapped.
 Start-Sleep 3
-Remove-Item "$env:APPDATA/com.dotmoon.moonwalk/settings.json" -ErrorAction SilentlyContinue
+Remove-Item "$env:APPDATA/com.dotmoon.moonwalk/settings.json", "$env:APPDATA/com.dotmoon.moonwalk/session" -ErrorAction SilentlyContinue
 $env:MOONWALK_GIFT = 'yes'
 $app = Start-Process target/release/moonwalk.exe -PassThru
 node tests/click.mjs wrapped

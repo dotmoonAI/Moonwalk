@@ -4,6 +4,7 @@ mod agent;
 mod cursor;
 mod desktop;
 mod ear;
+mod live;
 mod memory;
 mod net;
 mod os;
@@ -53,6 +54,7 @@ struct App {
     net: Arc<Net>,
     desktop: Desktop,
     control: Arc<Control>,
+    lines: Arc<live::Lines>,
     chat: Mutex<Vec<Value>>,
     settings: Mutex<Settings>,
     file: PathBuf,
@@ -107,6 +109,7 @@ async fn sign_out(state: State<'_, App>) -> Reply<()> {
     state.control.stop(Why::Asked);
     state.chat.lock().unwrap().clear();
     state.unread.lock().unwrap().clear();
+    state.lines.hang_up().await;
     state.net.sign_out().await;
     Ok(())
 }
@@ -162,18 +165,44 @@ fn focus(app: AppHandle) -> Reply<()> {
     moon(&app)?.set_focus().map_err(|e| e.to_string())
 }
 
-/// Starts on a request. Unless it is `done`, more words are still coming through `more`.
-#[tauri::command]
-async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, done: bool) -> Reply<String> {
-    os::allowed()?;
-    let chat = state.chat.lock().unwrap().clone();
+/// Who is asking, as far as it may remember, and its notes about them.
+async fn known(state: &App) -> (Option<String>, memory::Notes, u64) {
     let remembers = state.settings.lock().unwrap().memory;
     let who = if remembers { state.net.who().await.ok() } else { None };
     let (notes, when) = who.as_ref().map(|w| state.memory.read(w)).unwrap_or_default();
+    (who, notes, when)
+}
+
+/// Opens the live line while you are still talking or typing.
+#[tauri::command]
+async fn warm(state: State<'_, App>, time: String) -> Reply<()> {
+    let (_, notes, _) = known(&state).await;
+    let chat = state.chat.lock().unwrap().clone();
+    state.lines.warm(&state.net, &agent::about(&notes, &chat, &time)).await;
+    Ok(())
+}
+
+/// What the microphone hears, piece by piece, while you talk.
+#[tauri::command]
+fn talk(state: State<'_, App>, id: u64, bytes64: Option<String>, speech: Option<bool>, breath: Option<bool>, end: Option<bool>) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let talk = state.lines.talk(id);
+    if let Some(sound) = bytes64.and_then(|b| STANDARD.decode(b).ok()) { talk.hear(&sound, speech == Some(true)) }
+    if breath == Some(true) { talk.breathe() }
+    if end == Some(true) { talk.end() }
+}
+
+/// Starts on what you typed. Without any text it is what you are saying, which can still be going on.
+#[tauri::command]
+async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time: String) -> Reply<String> {
+    os::allowed()?;
+    let chat = state.chat.lock().unwrap().clone();
+    let (who, notes, when) = known(&state).await;
     let events = app.clone();
     let tell: agent::Say = Arc::new(move |value| { let _ = events.emit_to("moon", "moon", value); });
-    let request = agent::Request { id, text, done, chat: chat.clone(), notes: notes.clone() };
-    let (goal, said) = agent::run(request, state.desktop.clone(), state.net.clone(), state.control.clone(), tell).await?;
+    let talk = text.is_empty().then(|| state.lines.talk(id));
+    let request = agent::Request { id, text, talk, time, chat: chat.clone(), notes: notes.clone() };
+    let (goal, said) = agent::run(request, state.desktop.clone(), state.net.clone(), state.lines.clone(), state.control.clone(), tell).await?;
     {
         let mut chat = state.chat.lock().unwrap();
         chat.push(json!({ "user": goal, "moonwalk": said }));
@@ -222,6 +251,7 @@ async fn open_notes(state: State<'_, App>) -> Reply<()> {
 async fn erase(state: State<'_, App>) -> Reply<()> {
     state.chat.lock().unwrap().clear();
     state.unread.lock().unwrap().clear();
+    state.lines.hang_up().await;
     state.memory.erase(&state.net.who().await?)
 }
 
@@ -234,12 +264,6 @@ fn stop(state: State<'_, App>) { state.control.stop(Why::Asked) }
 #[tauri::command]
 async fn speak(state: State<'_, App>, text: String) -> Reply<Response> {
     state.net.speak(&text).await.map(Response::new)
-}
-
-#[tauri::command]
-async fn listen(state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Reply<String> {
-    let tauri::ipc::InvokeBody::Raw(wav) = request.body() else { return Err("no sound".into()) };
-    state.net.listen(wav.clone()).await
 }
 
 #[tauri::command]
@@ -357,7 +381,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, listen, usage, set, hear, quit
+            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, warm, talk, usage, set, hear, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -371,6 +395,7 @@ fn main() {
                 net: Arc::new(Net::new(folder)),
                 desktop: Desktop::new(),
                 control: Arc::default(),
+                lines: Arc::default(),
                 chat: Mutex::default(),
                 settings: Mutex::new(settings),
                 file,

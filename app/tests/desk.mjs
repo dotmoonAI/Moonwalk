@@ -1,17 +1,18 @@
-// Uses the whole app on Linux or a Mac the way a person would, with a pretend server that plans from the real screen it is sent.
+// Uses the whole app the way a person would, with a pretend server that answers from the real screen it is sent.
 //   node tests/desk.mjs target/debug/moonwalk [gift]
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { connect as talkLive, seen as live } from './live.mjs';
 
-const [, , app, edition] = process.argv, mac = process.platform === 'darwin', PICTURES = process.env.PICTURES || 'tests/pictures';
+const [, , app, edition] = process.argv, win = process.platform === 'win32', byPage = process.platform !== 'linux', PICTURES = process.env.PICTURES || 'tests/pictures';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(PICTURES, { recursive: true });
 let n = 0;
-const picture = name => { const file = `${PICTURES}/${String(++n).padStart(2, '0')}-${name}.png`; try { mac ? execFileSync('screencapture', ['-x', file]) : execFileSync('import', ['-window', 'root', file]); } catch (e) { console.log('     (no picture:', e.message.split('\n')[0], ')'); } };
+const picture = name => { const file = `${PICTURES}/${String(++n).padStart(2, '0')}-${name}.png`; try { win ? execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $i.Save('${resolve(file)}')`]) : byPage ? execFileSync('screencapture', ['-x', file]) : execFileSync('import', ['-window', 'root', file]); } catch (e) { console.log('     (no picture:', e.message.split('\n')[0], ')'); } };
 const x = (...a) => String(execFileSync('xdotool', a)).trim();
 
 // ---------- the pretend server ----------
@@ -26,9 +27,10 @@ const plans = {
     if (at(/"Name"/) === null) return { say: 'I can’t see the form.', steps: [], finished: true };
     return { say: '', steps: [step('type', { id: at(/"Name"/), text: 'Buzz' }), step('click', { id: at(/"Loud"/) }), step('click', { id: at(/"Greet"/) })], finished: false };
   },
-  send: b => b.history.length ? { say: 'Sent.', steps: [], finished: true } : { say: '', steps: [step('scroll', { text: 'down', ask: 'Send “On my way” to Bea?' })], finished: false },
-  slow: () => ({ say: '', steps: Array(8).fill(step('wait')), finished: false }),
 };
+/** Whether it can talk live. When it can't, the app has to manage without. */
+let talks = true, about = null;
+const lines = new Set();
 const server = createServer((q, r) => {
   const parts = [], json = (data, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(data)); };
   q.on('data', d => parts.push(d)).on('end', () => {
@@ -38,17 +40,33 @@ const server = createServer((q, r) => {
     if (path === '/auth/v1/token') return json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { email: 'max@example.com', user_metadata: { full_name: 'Max Moon' } } });
     if (path.endsWith('/usage')) return json({ used: 460, limit: 2000, resets: '2026-12-28T00:00:00Z' });
     if (path.endsWith('/remember')) return json({ notes: [] });
+    if (path.endsWith('/live') && talks) { about = JSON.parse(Buffer.concat(parts)); return json({ url: `ws://127.0.0.1:${server.address().port}/line`, device: 'computer', hello: { setup: { model: 'pretend' } } }); }
     if (!path.endsWith('/think')) return json({ error: 'not here' }, 404);
     const b = JSON.parse(Buffer.concat(parts));
     seen.push(b);
     json(plans[b.goal.split(' ')[0].toLowerCase()](b));
   });
 });
+server.on('upgrade', (q, socket) => { lines.add(socket); talkLive(q, socket); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 
 // ---------- looking inside, and using it from outside ----------
 
-const run = code => new Promise((r, no) => {
+let page; // on Windows the page can be reached the way a browser's tools do it
+async function reach() {
+  const tab = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(t => t.type === 'page'), waiting = new Map();
+  const socket = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((r, no) => { socket.onopen = r; socket.onerror = no; });
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
+  let id = 0;
+  return expression => new Promise(r => { waiting.set(++id, r); socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } })); });
+}
+const run = win ? async code => {
+  page ||= await reach();
+  const { result } = await page(`(async()=>{${code}})()`);
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || 'the page failed');
+  return result.result.value;
+} : code => new Promise((r, no) => {
   let said = '';
   const line = connect({ port: 9222, host: '127.0.0.1', allowHalfOpen: true }, () => line.end(code));
   line.on('data', d => { said += d; }).on('error', no).on('end', () => { const a = JSON.parse(said || 'null'); a && 'ok' in a ? r(a.ok) : no(new Error(a?.error || 'the page never answered')); });
@@ -60,11 +78,11 @@ const until = async (what, code, ms = 20_000) => {
   throw new Error(`${what} never happened (${last}). It shows: ${await run('return document.querySelector("main").innerText.slice(0, 300)').catch(() => '')}`);
 };
 const check = (what, good, extra = '') => { if (!good) { picture('failed'); throw new Error(`${what} ${extra}`); } console.log('ok  ', what); };
-/** Presses something with the real mouse. A Mac runner may not let the test do that, so there the page does it. */
+/** Presses something with the real mouse. Elsewhere than on Linux the page does it. */
 async function press(what) {
   await until(`${what} is there`, `(() => { const e = document.querySelector('${what}'), b = e.getBoundingClientRect(), at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(at) || !!at?.contains(e) && at !== document.body; })()`);
   await wait(250);
-  if (mac) return run(`document.querySelector('${what}').click()`);
+  if (byPage) return run(`document.querySelector('${what}').click()`);
   const [left, top] = await run(`const b = document.querySelector('${what}').getBoundingClientRect(); return [(b.x + b.width / 2) * devicePixelRatio, (b.y + b.height / 2) * devicePixelRatio]`);
   const [, wx, wy] = x('search', '--onlyvisible', '--name', '^Moonwalk$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)/);
   x('mousemove', String(Math.round(+wx + left)), String(Math.round(+wy + top)));
@@ -73,7 +91,7 @@ async function press(what) {
 }
 /** Asks for something the way a person does: the shortcut, the words, Enter. */
 async function say(words) {
-  if (mac) { await run(`document.querySelector('#open').click()`); await until('it opens', `document.querySelector('#bar').dataset.mode === 'island'`); await run(`const t = document.querySelector('#text'); t.value = '${words}'; t.dispatchEvent(new Event('input')); document.querySelector('#row').requestSubmit()`); return; }
+  if (byPage) { await run(`document.querySelector('#open').click()`); await until('it opens', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`); await wait(300); await run(`const t = document.querySelector('#text'); t.value = '${words}'; t.dispatchEvent(new Event('input')); document.querySelector('#row').requestSubmit()`); return; }
   x('key', 'ctrl+shift+space');
   await until('the shortcut opens it', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`);
   await wait(500);
@@ -88,12 +106,12 @@ const mode = `document.querySelector('#bar').dataset.mode`, words = `document.qu
 const home = mkdtempSync(join(tmpdir(), 'moonwalk-'));
 const env = { ...process.env, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, HOME: home };
 if (edition) env.MOONWALK_GIFT = '1'; else delete env.MOONWALK_GIFT;
-if (!mac) { // a browser that only follows the way back
+if (!byPage) { // a browser that only follows the way back
   writeFileSync(join(home, 'xdg-open'), '#!/bin/sh\nexec curl -sL --noproxy "*" "$1" -o /dev/null\n');
   chmodSync(join(home, 'xdg-open'), 0o755);
   env.PATH = `${home}:${env.PATH}`;
 }
-const form = mac ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+const form = win ? spawn('powershell', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', 'tests/form.ps1']) : byPage ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
 await wait(2500);
 const started = Date.now(), moon = spawn(app, { env, stdio: 'inherit' });
 let gone = null;
@@ -116,6 +134,7 @@ try {
   }
   await wait(500); picture('door');
   await press('[data-provider=google]');
+  if (byPage) { await wait(1500); await fetch('http://127.0.0.1:53682/callback?code=abc').catch(() => {}); } // where a browser would come back to
   await until('signed in, and the intro plays', `!!document.querySelector('#intro.on')`);
   await wait(3000); picture('intro');
   await press('#skip');
@@ -125,7 +144,7 @@ try {
   const size = await run('return [innerWidth, innerHeight, screen.width]');
   check('the window is small now', size[0] === 760, size);
 
-  if (!mac) { // a click beside the glass reaches the app underneath, and Escape puts the bar away
+  if (!byPage) { // a click beside the glass reaches the app underneath, and Escape puts the bar away
     const [, fx, fy] = x('search', '--name', '^Moonwalk test$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)/);
     x('mousemove', String(+fx + 150), String(+fy + 260)); await wait(200); x('click', '1'); await wait(300);
     check('clicks beside the glass go through', x('getactivewindow', 'getwindowname') === 'Moonwalk test');
@@ -138,8 +157,10 @@ try {
   await say('greet Buzz');
   await wait(900); picture('working');
   await until('it fills in a real form and says so', `/hello to Buzz/.test(${words}) || ${mode} === 'answer' && ${words}`);
-  check('the form says hello', /Hello Buzz true/i.test(seen.at(-1).screen), seen.at(-1).screen);
-  check('it never read the password', !JSON.stringify(seen).includes('hunter2'));
+  check('it did it over the live line', String(live.filter(l => l.did).map(l => l.did)) === 'type,click,click' && !seen.length, JSON.stringify(live).slice(0, 1500));
+  check('the form says hello', live.some(l => /Hello Buzz true/i.test(l.screen || l.text)));
+  check('it says it is a computer, and what time it is', about.device === 'computer' && /20\d\d/.test(about.time), JSON.stringify(about));
+  check('it never read the password', !JSON.stringify(live).includes('hunter2'));
   await wait(400); picture('done');
   await wait(1500);
 
@@ -150,13 +171,30 @@ try {
   await until('and then does it', `/Sent/.test(${words})`);
   await wait(1500);
 
-  if (!mac) {
+  if (!byPage) {
     await say('slow down');
     await wait(1500);
     for (let i = 0; i < 12; i++) { x('mousemove_relative', '--', '9', '6'); await wait(16); }
     await until('it lets go when you take the mouse', `${mode} !== 'status'`, 4000);
     picture('grabbed');
   }
+
+  // Your voice, while you are still talking. The pretend microphone beeps.
+  await run(`document.querySelector('#open').click()`);
+  await until('it hears a voice, and answers in its own', `/Scrolled/.test(${words})`, 50_000);
+  const voice = live.filter(l => l.sound);
+  check('the sound reached it', voice.length && voice.at(-1).tag === 'finished' && voice.at(-1).sound > 8000, JSON.stringify(voice));
+  console.log('     ', voice.map(v => `${v.tag}: ${v.sound / 32000}s`).join(', '));
+  await until('and rests', `${mode} === 'idle'`);
+
+  // The line drops and won't come back, so it plans in turns instead.
+  talks = false;
+  lines.forEach(l => l.destroy());
+  await wait(500);
+  await say('greet Buzz');
+  await until('without the line it still gets there', `/hello to Buzz/.test(${words})`);
+  check('in turns', seen.length === 1 && /Hello Buzz true/i.test(seen[0].screen) && !JSON.stringify(seen).includes('hunter2'));
+  await wait(1500);
 
   const call = (name, args = {}) => run(`return await window.__TAURI__.core.invoke('${name}', ${JSON.stringify(args)})`);
   const screen = await run('return [screen.availLeft ?? 0, screen.availTop ?? 0, screen.availWidth, screen.availHeight]');

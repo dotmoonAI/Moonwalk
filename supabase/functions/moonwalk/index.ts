@@ -310,17 +310,19 @@ const answer = (instructions: string, content: Part[], name: string, schema: unk
   });
 
 /**
- * Opens the door to a live conversation. The phone talks to Google itself, which saves a detour, with a key that works once,
+ * Opens the door to a live conversation. The app talks to Google itself, which saves a detour, with a key that works once,
  * for a quarter of an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
  */
 async function live(request: Request) {
-  const { soul, memory, chat, time, battery, place, skip } = await fields(request, 200_000);
+  const { soul, memory, chat, time, battery, place, skip, device } = await fields(request, 200_000);
   const model = LIVE_MODELS[Number(skip) || 0];
   if (!googleKey || !model) throw new Problem(503, 'I can’t talk live right now.');
+  // Phones came first, and don't say what they are.
+  const on = device === 'computer' ? COMPUTER : PHONE;
   const setup = conversation(model, {
     now: { time: short(time), battery: short(battery), weather: await weather(place) }, soul: lines(soul), memory: lines(memory),
     earlier: (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({ user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000) })),
-  });
+  }, on);
   const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const response = await outside('voice', 'https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
     method: 'POST', headers: { 'x-goog-api-key': googleKey, 'content-type': 'application/json' },
@@ -329,6 +331,7 @@ async function live(request: Request) {
   const token = (await response.json()).name;
   return json({
     url: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${token}`,
+    device: on.thing,
     hello: { setup: { model: setup.model } }, // the rest is already locked in
   });
 }

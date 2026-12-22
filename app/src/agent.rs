@@ -1,8 +1,9 @@
-//! The loop: look, think, act, look again.
+//! Working on a request. Over the live line when there is one, and otherwise in turns: look, think, act, look again.
 
 use crate::{
     os,
-    desktop::{self, Desktop, Snapshot, Step},
+    desktop::{self, Desktop, Shot, Snapshot, Step},
+    live::{self, Hands, Lines, Talk},
     memory::Notes,
     net::Net,
     safety,
@@ -130,15 +131,42 @@ fn continues(before: &str, now: &str) -> bool {
 
 pub struct Request {
     pub id: u64,
+    /// What they typed, or nothing when they say it.
     pub text: String,
-    pub done: bool,
+    pub talk: Option<Arc<Talk>>,
+    /// The time where they are, in words.
+    pub time: String,
     pub chat: Vec<Value>,
     pub notes: Notes,
 }
 
+/// What a new live conversation should know.
+pub fn about(notes: &Notes, chat: &[Value], time: &str) -> Value {
+    json!({ "device": "computer", "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
+}
+
+/// The real eyes and hands, for the live line.
+struct Body<'a> { desktop: &'a Desktop, control: &'a Arc<Control>, halted: &'a Arc<AtomicBool>, working: &'a Arc<AtomicBool> }
+
+impl Hands for Body<'_> {
+    async fn look(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.look()).await }
+    async fn settle(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.settle()).await }
+    async fn photograph(&self) -> Result<Option<Shot>, String> { self.desktop.run(|w| w.photograph()).await }
+    async fn act(&self, step: Step) -> Result<Result<String, String>, String> {
+        let halt = self.halted.clone();
+        self.desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&step) }).await
+    }
+    fn working(&self, yes: bool) {
+        if yes && !self.working.swap(true, Ordering::Relaxed) {
+            let control = self.control.clone();
+            desktop::watch_mouse(self.working.clone(), move || control.stop(Why::Grabbed));
+        } else if !yes { self.working.store(false, Ordering::Relaxed) }
+    }
+}
+
 /// Runs one request to the end. `tell` sends updates to the interface. Returns everything they asked, and the answer.
-pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, control: Arc<Control>, tell: Say) -> Result<(String, String), String> {
-    let words = control.begin(request.id, &request.text, request.done);
+pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<Lines>, control: Arc<Control>, tell: Say) -> Result<(String, String), String> {
+    let words = control.begin(request.id, &request.text, request.talk.is_none());
     let (wake, halted, why) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Why::Asked)));
     if let Some(old) = control.stop.lock().unwrap().replace((wake.clone(), halted.clone(), why.clone())) {
         old.1.store(true, Ordering::Relaxed);
@@ -148,8 +176,26 @@ pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, control: Arc
     let _ = desktop.run(move |w| w.cursor.stop = flag).await;
 
     let working = Arc::new(AtomicBool::new(false));
+    let everything = async {
+        let body = Body { desktop: &desktop, control: &control, halted: &halted, working: &working };
+        let (talk, mut history) = (request.talk.clone(), vec![]);
+        let about = about(&request.notes, &request.chat, &request.time);
+        if let Some(done) = lines.run(&body, &net, &about, &control, &tell, talk.as_deref(), &request.text, &mut history).await? { return Ok(done) }
+        // No line, or it broke off. The next one has to hear about this first, so it starts fresh.
+        body.working(false);
+        let writing = async {
+            if let Some(talk) = &talk { live::write(talk, &net, &control).await? }
+            std::future::pending::<Result<(), String>>().await
+        };
+        let done = tokio::select! {
+            r = work(request, history, words, &desktop, &net, &control, &tell, &halted, &working) => r,
+            Err(e) = writing => Err(e),
+        };
+        lines.hang_up().await;
+        done
+    };
     let result = tokio::select! {
-        r = work(request, words, &desktop, &net, &control, &tell, &halted, &working) => r,
+        r = everything => r,
         _ = wake.notified() => Err(if *why.lock().unwrap() == Why::Grabbed { "grabbed".into() } else { "stopped".into() }),
     };
     halted.store(true, Ordering::Relaxed);
@@ -161,9 +207,10 @@ pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, control: Arc
 
 #[allow(clippy::too_many_arguments)]
 async fn work(
-    request: Request, mut words: watch::Receiver<Words>, desktop: &Desktop, net: &Net, control: &Arc<Control>, tell: &Say, halted: &Arc<AtomicBool>, working: &Arc<AtomicBool>,
+    request: Request, mut history: Vec<Value>, mut words: watch::Receiver<Words>, desktop: &Desktop, net: &Net, control: &Arc<Control>, tell: &Say, halted: &Arc<AtomicBool>, working: &Arc<AtomicBool>,
 ) -> Result<(String, String), String> {
-    let mut history: Vec<Value> = Vec::new();
+    // While they talk, the first words can take a moment.
+    while matches!(&*words.borrow_and_update(), w if w.id == request.id && w.text.is_empty() && !w.done) { more(&mut words).await? }
     let mut picture: Option<Value> = None;
     let mut snap = desktop.run(|w| w.look()).await?;
     let mut said = String::new();
@@ -185,7 +232,7 @@ async fn work(
             return Err("That took too many steps, so I stopped. Try a smaller piece of it.".into());
         }
         tell(json!({ "kind": "thinking" }));
-        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take() });
+        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take() });
         let plan: Plan = serde_json::from_value(net.think(&body).await?).map_err(|_| "I lost my train of thought. Try again.")?;
         // "Open Spotify. No wait, Discord." That plan is for something they no longer want.
         if !continues(&now.text, &words.borrow().text) {
@@ -271,7 +318,7 @@ async fn more(words: &mut watch::Receiver<Words>) -> Result<(), String> {
     }
 }
 
-async fn ask(control: &Control, tell: &Say, question: String) -> bool {
+pub async fn ask(control: &Control, tell: &Say, question: String) -> bool {
     let (send, receive) = oneshot::channel();
     *control.answer.lock().unwrap() = Some(send);
     tell(json!({ "kind": "ask", "text": question }));

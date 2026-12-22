@@ -1,6 +1,8 @@
 //! Sign-in and the Moonwalk server. No secret lives in the app: the AI and voice keys stay on the server.
 
+use crate::live::Live;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -8,8 +10,9 @@ use std::{path::PathBuf, sync::Mutex, time::Duration, time::Instant};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
-    sync::Notify,
+    sync::{mpsc, Notify},
 };
+use tokio_tungstenite::tungstenite::Message;
 
 // Both are public by design. Row Level Security protects the data.
 const URL: &str = "https://fylqlenmittrkeksbmyw.supabase.co";
@@ -44,8 +47,8 @@ pub struct Net {
 
 impl Net {
     pub fn new(folder: PathBuf) -> Self {
-        // Debug builds can point at a test server. Release builds always use the real one.
-        let url = if cfg!(debug_assertions) { std::env::var("MOONWALK_URL").unwrap_or(URL.into()) } else { URL.into() };
+        // Only test builds can point at a test server. The app we ship always uses the real one.
+        let url = if cfg!(any(debug_assertions, feature = "driven")) { std::env::var("MOONWALK_URL").unwrap_or(URL.into()) } else { URL.into() };
         Self {
             http: reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(8))
@@ -184,6 +187,39 @@ impl Net {
         self.call("think", |r| r.json(body)).await?.json().await.map_err(|_| "The answer got lost on the way.".into())
     }
 
+    /// Opens a live conversation. The server sets it up and says where it is. After that this computer talks to it directly.
+    pub async fn live(&self, about: &Value) -> Result<Live, String> {
+        let door: Value = self.call("live", |r| r.json(about)).await?.json().await.map_err(|_| OFFLINE)?;
+        // One that was set up for a phone would look for buttons a computer doesn't have.
+        if door["device"] != "computer" { return Err(OFFLINE.into()) }
+        let url = door["url"].as_str().unwrap_or_default().to_string();
+        let opening = tokio::time::timeout(Duration::from_secs(6), tokio_tungstenite::connect_async(url)).await;
+        let Ok(Ok((mut socket, _))) = opening else { return Err(OFFLINE.into()) };
+        let hello = socket.send(Message::text(door["hello"].to_string())).await;
+        let first = tokio::time::timeout(Duration::from_secs(6), async { loop { match socket.next().await? { Ok(m) if m.is_text() || m.is_binary() => return Some(m.into_data()), Ok(_) => {}, Err(_) => return None } } }).await;
+        let first: Value = first.ok().flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if hello.is_err() || first.get("setupComplete").is_none() { return Err(OFFLINE.into()) }
+
+        let ((out, mut from_us), (to_us, messages)) = (mpsc::unbounded_channel::<Value>(), mpsc::unbounded_channel());
+        tauri::async_runtime::spawn(async move {
+            let mut alive = tokio::time::interval(Duration::from_secs(20));
+            loop {
+                let sent = tokio::select! {
+                    message = from_us.recv() => match message { Some(m) => socket.send(Message::text(m.to_string())).await, None => break },
+                    message = socket.next() => match message {
+                        Some(Ok(m)) if m.is_text() || m.is_binary() => { if let Ok(m) = serde_json::from_slice(&m.into_data()) { let _ = to_us.send(m); } continue }
+                        Some(Ok(m)) if !m.is_close() => continue,
+                        _ => break,
+                    },
+                    _ = alive.tick() => socket.send(Message::Ping(Default::default())).await,
+                };
+                if sent.is_err() { break }
+            }
+            let _ = socket.close(None).await;
+        });
+        Ok(Live::new(out, messages))
+    }
+
     /// Sends only the user's own words and the notes, never what is on screen. A web page can't write to the memory.
     pub async fn remember(&self, body: &Value) -> Result<Value, String> {
         self.call("remember", |r| r.json(body)).await?.json().await.map_err(|_| OFFLINE.into())
@@ -287,6 +323,16 @@ fn keep_private(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn can_open_a_locked_line() {
+        // Nobody answers here. It only has to try, instead of falling over for want of a lock.
+        assert!(tokio_tungstenite::connect_async("wss://127.0.0.1:9/").await.is_err());
+        let door = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = door.local_addr().unwrap().port();
+        let (_, met) = tokio::join!(async { drop(door.accept().await) }, tokio_tungstenite::connect_async(format!("wss://127.0.0.1:{port}/")));
+        assert!(met.is_err());
+    }
 
     #[test]
     fn reads_the_browser_callback() {

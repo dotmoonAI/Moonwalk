@@ -152,12 +152,11 @@ export function useMicrophone(name) {
 const loudness = data => { let sum = 0; for (const x of data) sum += x * x; return Math.sqrt(sum / data.length); };
 
 /**
- * Listens until you pause. Resolves with the sound, or null if you said nothing.
- * With `flow` the sound goes out while you speak, a tenth of a second at a time, and nothing is kept here.
- * While you talk, `part` gets everything so far: at each small pause, or every couple of seconds.
- * `known` means the last part already had all of your words.
+ * Listens until you pause. Resolves with whether you said anything.
+ * `flow` gets the sound while you speak, a tenth of a second at a time. Nothing is kept here.
+ * `breath` is called at each small pause, or every couple of seconds.
  */
-export function listen(part, flow) {
+export function listen(breath, flow) {
   stopListening();
   return new Promise((done, fail) => {
     const parts = [];
@@ -170,8 +169,9 @@ export function listen(part, flow) {
         if (mic !== me) return;
         mic = null;
         leave(me);
-        if (flow) { if (keep && heard > .25) pass(); return done(keep && heard > .25 ? {} : null); }
-        done(keep && heard > .25 ? { sound: wav(parts, rate), known: sent > 0 && heard - sent < .04 } : null);
+        const said = keep && heard > .25;
+        if (said) pass();
+        done(said);
       },
       hear(data, hz) {
         rate = hz;
@@ -185,12 +185,12 @@ export function listen(part, flow) {
         // keep half a second from before you started
         if (heard < .1 && parts.length * time > .6) parts.shift();
         loud ||= speech;
-        if (flow && heard >= .1 && parts.length * time >= .1) pass();
+        if (heard >= .1 && parts.length * time >= .1) pass();
         const fresh = heard - sent;
-        if (part && !busy && heard > .4 && (fresh > 1.8 || (fresh > .2 && quiet > .28))) {
+        if (!busy && heard > .4 && (fresh > 1.8 || (fresh > .2 && quiet > .28))) {
           sent = heard;
           busy = true;
-          part(flow ? null : wav(parts, rate)).finally(() => { busy = false; });
+          breath().finally(() => { busy = false; });
         }
         if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) me.end(true);
       },
@@ -242,16 +242,5 @@ function samples(parts, rate) {
     for (let j = from; j < to; j++) sum += all[j] || 0;
     out[i] = Math.max(-1, Math.min(1, sum / (to - from))) * 32767;
   }
-  return out;
-}
-function wav(parts, rate) {
-  const sound = samples(parts, rate), view = new DataView(new ArrayBuffer(44));
-  const word = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
-  word(0, 'RIFF'); view.setUint32(4, 36 + sound.byteLength, true); word(8, 'WAVEfmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  word(36, 'data'); view.setUint32(40, sound.byteLength, true);
-  const out = new Uint8Array(44 + sound.byteLength);
-  out.set(new Uint8Array(view.buffer)); out.set(new Uint8Array(sound.buffer), 44);
   return out;
 }

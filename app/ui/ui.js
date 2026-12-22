@@ -609,9 +609,6 @@ async function openIsland(hint = t('What do you want done?'), hear = true) {
   if (!phone) text.focus(); // on a phone that would bring up the keyboard
 }
 
-// The name can end up at the start of the recording.
-const withoutName = said => said.replace(/^\W*(?:(?:hey|hi|hello|ok|okay|oi|olá|ei)\W+)?(?:moon\W?)?walk\b\W*/i, '');
-
 let request = 0; // the one being worked on
 /** Drops whatever is going on: the recording, and the work it started. */
 function letGo() {
@@ -632,28 +629,38 @@ function murmur(words, tail) {
   wake();
 }
 
-/** Listens, and gets going on the first words while you are still talking. A question it just asked stays in sight. */
+/** The time where you are, in words. A phone adds this by itself, with its battery and the weather. */
+const clock = () => phone ? {} : { time: new Date().toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) };
+/** Opens the line to its live voice early, so it is there by the time you are done. */
+const warm = () => invoke('warm', clock()).catch(() => {});
+
+/** Passes on what the microphone hears, piece by piece and in order. */
+let passing = Promise.resolve();
+function pass(id, { bytes, ...more }) {
+  if (phone) return invoke('hear', { id, ...more, ...(bytes && { bytes }) });
+  if (bytes) more.bytes64 = btoa(String.fromCharCode(...bytes));
+  return passing = passing.then(() => invoke('talk', { id, ...more })).catch(() => {});
+}
+
+/** Listens, and passes it on while you talk, so it can hear you, and act, before you are done. A question it just asked stays in sight. */
 async function hearYou(question = '') {
   const mine = ++turn, id = Date.now();
-  let over = false, newest = '', latest = Promise.resolve('');
+  let warmed = false;
   hush();
   const type = hint => { text.placeholder = question ? t('Your answer') : hint; be('island', question); goButton(); if (question) giveUp(mine); };
   if (phone && !phone.allowed.mic) { type(t('What do you want done?')); return phone.typing(); }
   text.placeholder = t('Listening');
   be('listening', question);
   if (!phone) text.focus(); // typing always works, even now
-  if (phone) return streamYou(mine, id, type);
-  const part = sound => latest = invoke('listen', sound).then(withoutName).then(words => {
-    if (mine !== turn || over || !words || words === newest) return words;
-    newest = words;
-    murmur(words, true);
-    if (working) invoke('more', { id, text: words, done: false });
-    else if (/\S\s+\S/.test(words)) { byHand = false; text.blur(); if (phone) invoke('unfocus'); begin(id, words, false, mine); }
-    return words;
-  }).catch(() => '');
+  const act = () => { if (mine !== turn || working) return; byHand = false; text.blur(); if (phone) invoke('unfocus'); begin(id, '', mine); };
+  const flow = (bytes, speech) => {
+    if (mine !== turn) return;
+    if (!warmed) { warmed = true; warm(); }
+    pass(id, { bytes, speech });
+  };
   let recording;
   try {
-    const promise = listen(part);
+    const promise = listen(async () => { if (mine === turn) { pass(id, { breath: true }); act(); } }, flow);
     goButton();
     recording = await promise;
   } catch {
@@ -662,43 +669,9 @@ async function hearYou(question = '') {
   }
   if (mine !== turn) return;
   if (!recording) return type(t('What do you want done?'));
-  if (!working) text.placeholder = t('Got it…');
-  goButton();
-  aim(orb.awake, 0, 40, 13);
-  try {
-    const words = (recording.known && await latest) || withoutName(await invoke('listen', recording.sound));
-    over = true;
-    if (mine !== turn) return;
-    if (!words) { letGo(); return type(t('I didn’t catch that. Say it again?')); }
-    if (!working) { byHand = false; return send(words); }
-    invoke('more', { id, text: words, done: true });
-    thinking();
-  } catch (e) { if (mine === turn) { letGo(); type(t('Type to me instead.')); be('island', plain(e)); } }
-}
-
-/** On a phone what you say goes out while you say it, so it can hear you, and act, before you are done. */
-async function streamYou(mine, id, type) {
-  let warm = false;
-  const hear = more => invoke('hear', { id, ...more });
-  const act = () => { if (mine !== turn || working) return; byHand = false; text.blur(); invoke('unfocus'); begin(id, '', false, mine); };
-  const flow = (bytes, speech) => {
-    if (mine !== turn) return;
-    if (!warm) { warm = true; invoke('warm'); }
-    hear({ bytes, speech });
-  };
-  let recording;
-  try {
-    const promise = listen(async () => { if (mine === turn) { hear({ breath: true }); act(); } }, flow);
-    goButton();
-    recording = await promise;
-  } catch {
-    if (mine === turn) { letGo(); type(t('No microphone. Type to me instead.')); phone.typing(); }
-    return;
-  }
-  if (mine !== turn) return;
-  if (!recording) return type(t('What do you want done?'));
-  hear({ end: true });
+  pass(id, { end: true });
   act();
+  goButton();
   aim(orb.awake, 0, 40, 13);
   if (mode === 'listening') thinking();
 }
@@ -715,15 +688,15 @@ function send(words) {
   text.value = '';
   text.blur();
   thinking();
-  return begin(Date.now(), words, true, turn);
+  return begin(Date.now(), words, turn);
 }
 
-/** Works on a request to its end. Unless it is `done`, the rest of the words follow. */
-async function begin(id, words, done, mine) {
+/** Works on a request to its end. Without words it is what you are saying, and the rest of it follows. */
+async function begin(id, words, mine) {
   request = id;
   working = true;
   let said, failed;
-  try { said = await invoke('ask', { id, text: words, done }); } catch (e) { failed = String(e); }
+  try { said = await invoke('ask', { id, text: words, done: !!words, ...clock() }); } catch (e) { failed = String(e); }
   if (mine !== turn) return;
   working = false;
   bar.classList.remove('thinking');
@@ -839,7 +812,7 @@ $('#row').onsubmit = e => {
 };
 // Start typing and it makes room.
 text.oninput = () => {
-  if (phone && text.value.length === 1) invoke('warm');
+  if (text.value.length === 1) warm();
   if (mode === 'listening') { letGo(); text.placeholder = t('What do you want done?'); be('island'); }
   hush();
   goButton();

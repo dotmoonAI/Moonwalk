@@ -70,5 +70,7 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: app/tests/*.png
+          path: |
+            app/tests/*.png
+            app/tests/pictures/
           if-no-files-found: ignore

@@ -1,13 +1,15 @@
 // The Moonwalk server. It holds the AI and voice keys so the app never has to.
 //
 // Secrets to set in Supabase > Edge Functions > Secrets:
-//   OPENROUTER_API_KEY the AI, from openrouter.ai (a key saved as OPENCODE_API_KEY works too)
+//   GEMINI_API_KEY     the AI, from aistudio.google.com. New keys start with "AQ.", older ones with "AIza"
+//   OPENROUTER_API_KEY the backup AI, from openrouter.ai
 //   FISH_API_KEY       speaking and listening
-// Optional: BRAIN_MODEL (it has to see pictures), VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
+// Optional: BRAIN_MODELS (they have to see pictures), VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
-const MODEL = env('BRAIN_MODEL', 'nvidia/nemotron-3.5-super-vl:free');
+// Tried in this order. All of them are free, so when one is used up or down, the next one takes over.
+const MODELS = env('BRAIN_MODELS', 'gemini-helium,gemini-3.6-flash,nvidia/nemotron-3.5-super-vl:free').split(',').map(m => m.trim()).filter(Boolean);
 const VOICE = env('VOICE_ID', '536d3a5e000945adb7038665781a4aca');
 const LIMIT = Number(env('WEEKLY_LIMIT', '2000'));
 const COST = { think: 2, speak: 1, listen: 1, remember: 1 };
@@ -149,17 +151,22 @@ function key(name: string) {
 }
 
 /** Calls another company's API. Its errors go to the log, never to the app. */
-async function outside(who: string, url: string, init: RequestInit) {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(50_000) });
+async function outside(who: string, url: string, init: RequestInit, refused?: (status: number, reason: string, why: Problem) => void) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(50_000), ...init });
   if (response.ok) return response;
-  const why = (await response.text()).slice(0, 500);
-  console.error(who, response.status, why);
-  if (response.status === 401) throw new Problem(502, `The key to my ${who} doesn’t work. DotMoon has to fix it.`);
-  if (/free-models-per-day/i.test(why)) throw new Problem(502, `My free ${who} is used up for today. Try me tomorrow.`);
-  if (/data policy|privacy/i.test(why)) throw new Problem(502, `My ${who} is blocked by a privacy setting on OpenRouter. DotMoon has to allow free models there.`);
+  const reason = (await response.text()).slice(0, 2000);
+  console.error(who, response.status, reason.slice(0, 500));
+  const why = new Problem(502, excuse(who, response.status, reason));
+  refused?.(response.status, reason, why);
+  throw why;
+}
+function excuse(who: string, status: number, reason: string) {
+  if (status === 401 || /API_KEY_INVALID|API key not valid/i.test(reason)) return `The key to my ${who} doesn’t work. DotMoon has to fix it.`;
+  if (/free-models-per-day|PerDay/i.test(reason)) return `My free ${who} is used up for today. Try me tomorrow.`;
+  if (/data policy|privacy/i.test(reason)) return `My ${who} is blocked by a privacy setting on OpenRouter. DotMoon has to allow free models there.`;
   // Waiting doesn't help here: the account needs credit.
-  if (response.status === 402 || /insufficient|out of credits/i.test(why)) throw new Problem(502, `My ${who} ran out of credit. DotMoon has to top it up.`);
-  throw new Problem(502, response.status === 429 ? `My ${who} is out of breath. Give it a minute.` : `My ${who} isn’t answering. Try again.`);
+  if (status === 402 || /insufficient|out of credits/i.test(reason)) return `My ${who} ran out of credit. DotMoon has to top it up.`;
+  return status === 429 ? `My ${who} is out of breath. Give it a minute.` : `My ${who} isn’t answering. Try again.`;
 }
 
 async function think(request: Request) {
@@ -170,13 +177,13 @@ async function think(request: Request) {
     goal, talking: talking === true, now: { time: short(time), battery: short(battery), weather: sky }, soul: lines(soul), memory: lines(memory),
     earlier: chat, done: history.slice(-12), screen: String(screen).slice(0, 60_000),
   };
-  const content: unknown[] = [{ type: 'text', text: JSON.stringify(now) }];
+  const content: Part[] = [{ text: JSON.stringify(now) }];
   if (picture?.jpeg) {
-    content.push({ type: 'text', text: `Picture of the window, ${Number(picture.width)} by ${Number(picture.height)} pixels:` });
-    content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${picture.jpeg}` } });
+    content.push({ text: `Picture of the window, ${Number(picture.width)} by ${Number(picture.height)} pixels:` });
+    content.push({ jpeg: String(picture.jpeg) });
   }
   const on = device === 'android' ? PHONE : COMPUTER;
-  if (live === true) return stream(await brain(instructions(on), content, 'plan', plan(on.does), 3000, true));
+  if (live === true) return brain({ instructions: instructions(on), content, name: 'plan', schema: plan(on.does), max: 3000 }, true, stream);
   return json(await answer(instructions(on), content, 'plan', plan(on.does), 3000));
 }
 
@@ -212,7 +219,7 @@ function stream(from: Response) {
         if (!line.startsWith('data: ') || line.startsWith('data: [DONE]')) continue;
         const data = JSON.parse(line.slice(6));
         if (data.error) console.error('brain', JSON.stringify(data.error).slice(0, 300));
-        text += data.choices?.[0]?.delta?.content ?? '';
+        text += wordsIn(data);
       }
       try { read(out); } catch { ended = true; console.error('brain wrote no plan'); out.enqueue(encoder.encode(JSON.stringify({ error: lost }) + '\n')); out.terminate(); }
     },
@@ -262,29 +269,94 @@ async function remember(request: Request) {
   if (typeof said !== 'string' || !said) throw new Problem(400, 'Nothing to remember.');
   const numbered = (list: unknown) => lines(list).map((l, i) => `${i} ${l}`);
   const now = { said, before: lines(before), soul: numbered(soul), memory: numbered(memory) };
-  return json(await answer(REMEMBER, [{ type: 'text', text: JSON.stringify(now) }], 'notes', NOTES, 800));
+  return json(await answer(REMEMBER, [{ text: JSON.stringify(now) }], 'notes', NOTES, 800));
 }
 
-function brain(instructions: string, content: unknown[], name: string, schema: unknown, max: number, stream: boolean) {
-  return outside('brain', 'https://openrouter.ai/api/v1/chat/completions', {
+// ---------- the brain ----------
+
+// Whose key it is shows in how it starts, so it works whichever secret it was saved in.
+const keys = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENROUTER_API_KEY', 'OPENCODE_API_KEY'].map(name => env(name).trim()).filter(Boolean);
+const googleKey = keys.find(k => /^(AQ\.|AIza)/.test(k)), routerKey = keys.find(k => k.startsWith('sk-or-'));
+const isGoogle = (model: string) => !model.includes('/');
+const brains = MODELS.filter(model => isGoogle(model) ? googleKey : routerKey);
+console.log('brains:', brains.join(', ') || 'none, a key is missing');
+
+/** Models that are used up: when each is worth asking again, and what to say until then. */
+const resting = new Map<string, { until: number; why: Problem }>();
+/** Google's free day starts over at midnight in California. */
+function nextDay() {
+  const [h, m] = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Los_Angeles' }).split(':').map(Number);
+  return Date.now() + (24 * 60 - h * 60 - m) * 60_000;
+}
+function rest(model: string, status: number, reason: string, why: Problem) {
+  if (status === 429) resting.set(model, { why, until: /PerDay|per-day/i.test(reason) ? (isGoogle(model) ? nextDay() : Date.now() + 30 * 60_000) : Date.now() + 20_000 });
+  if (status === 402) resting.set(model, { why, until: Date.now() + 60_000 });
+}
+
+type Question = { instructions: string; content: Part[]; name: string; schema: unknown; max: number };
+type Part = { text: string } | { jpeg: string };
+
+function google(model: string, q: Question, stream: boolean): [string, RequestInit] {
+  return [`https://generativelanguage.googleapis.com/v1beta/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${env('OPENROUTER_API_KEY') || key('OPENCODE_API_KEY')}`, 'content-type': 'application/json' },
+    headers: { 'x-goog-api-key': googleKey!, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL, stream, messages: [{ role: 'system', content: instructions }, { role: 'user', content }],
-      reasoning: { enabled: false }, max_tokens: max,
-      response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
+      systemInstruction: { parts: [{ text: q.instructions }] },
+      contents: [{ role: 'user', parts: q.content.map(p => 'text' in p ? p : { inlineData: { mimeType: 'image/jpeg', data: p.jpeg } }) }],
+      generationConfig: { maxOutputTokens: q.max, thinkingConfig: { thinkingLevel: 'MINIMAL' }, responseMimeType: 'application/json', responseJsonSchema: q.schema },
+    }),
+  }];
+}
+function openrouter(model: string, q: Question, stream: boolean): [string, RequestInit] {
+  return ['https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${routerKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model, stream, max_tokens: q.max,
+      messages: [{ role: 'system', content: q.instructions }, { role: 'user', content: q.content.map(p => 'text' in p ? { type: 'text', ...p } : { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${p.jpeg}` } }) }],
+      reasoning: { enabled: false }, // only the free backup comes this way, and it can answer without thinking first
+      response_format: { type: 'json_schema', json_schema: { name: q.name, strict: true, schema: q.schema } },
       provider: { require_parameters: true },
     }),
-  });
+  }];
+}
+/** The words in one answer, or in one piece of it. Both companies wrap them differently. */
+function wordsIn(data: any): string {
+  const parts = data.candidates?.[0]?.content?.parts;
+  if (parts) return parts.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('');
+  return data.choices?.[0]?.message?.content ?? data.choices?.[0]?.delta?.content ?? '';
+}
+
+/** Asks each brain in turn, until one gives an answer that `use` can work with. */
+async function brain<T>(q: Question, stream: boolean, use: (response: Response) => Promise<T> | T): Promise<T> {
+  if (!brains.length) throw new Problem(503, 'The server is missing its GEMINI_API_KEY.');
+  const until = (model: string) => resting.get(model)?.until ?? 0;
+  const awake = brains.filter(model => until(model) < Date.now());
+  // If they all rest, the one that is back first knows how long it takes.
+  let problem = resting.get(brains.reduce((a, b) => until(b) < until(a) ? b : a))?.why;
+  for (const [i, model] of awake.entries()) {
+    const last = i === awake.length - 1, stop = new AbortController();
+    // A slow one makes way for the next. Once a stream has started it may take its time.
+    const timer = setTimeout(() => stop.abort(), last ? 45_000 : 20_000);
+    try {
+      const [url, init] = (isGoogle(model) ? google : openrouter)(model, q, stream);
+      const response = await outside('brain', url, { ...init, signal: stop.signal }, (status, reason, why) => rest(model, status, reason, why));
+      return await use(response);
+    } catch (e) {
+      console.error('brain', model, e instanceof Error ? e.message : e);
+      problem = e instanceof Problem ? e : new Problem(502, 'My brain isn’t answering. Try again.');
+    } finally { clearTimeout(timer); }
+  }
+  throw problem ?? new Problem(502, 'My brain isn’t answering. Try again.');
 }
 
 /** Asks the AI for an answer in exactly the shape of `schema`. */
-async function answer(instructions: string, content: unknown[], name: string, schema: unknown, max: number) {
-  const data = await (await brain(instructions, content, name, schema, max, false)).json();
-  const choice = data.choices?.[0];
-  try { return JSON.parse(choice.message.content); }
-  catch { console.error(`brain gave no ${name}`, choice?.finish_reason, JSON.stringify(data.error ?? choice?.error ?? null).slice(0, 300)); throw new Problem(502, 'I lost my train of thought. Try again.'); }
-}
+const answer = (instructions: string, content: Part[], name: string, schema: unknown, max: number) =>
+  brain({ instructions, content, name, schema, max }, false, async response => {
+    const data = await response.json();
+    try { return JSON.parse(wordsIn(data)); }
+    catch { console.error(`brain gave no ${name}`, data.candidates?.[0]?.finishReason ?? data.choices?.[0]?.finish_reason, JSON.stringify(data.error ?? data.promptFeedback ?? null).slice(0, 300)); throw new Problem(502, 'I lost my train of thought. Try again.'); }
+  });
 
 async function speak(request: Request) {
   const { text } = await fields(request, 20_000);

@@ -65,20 +65,21 @@ You need a [Supabase](https://supabase.com) project with Google or GitHub sign-i
 supabase link --project-ref YOUR_PROJECT
 supabase db push
 supabase functions deploy moonwalk
-supabase secrets set OPENROUTER_API_KEY=... FISH_API_KEY=...
+supabase secrets set GEMINI_API_KEY=... OPENROUTER_API_KEY=... FISH_API_KEY=...
 ```
 
 Then add `http://127.0.0.1:53682/callback` to **Authentication → URL Configuration → Redirect URLs**.
 
 | Secret | What it's for |
 |---|---|
-| `OPENROUTER_API_KEY` | The AI, through [OpenRouter](https://openrouter.ai) |
+| `GEMINI_API_KEY` | The AI, from [Google AI Studio](https://aistudio.google.com/api-keys). Keys that start with `AQ.` or `AIza` both work |
+| `OPENROUTER_API_KEY` | The backup AI, through [OpenRouter](https://openrouter.ai) |
 | `FISH_API_KEY` | Speaking and listening, through [Fish Audio](https://fish.audio) |
-| `BRAIN_MODEL` | Optional. Any OpenRouter model that sees pictures and supports structured outputs. Defaults to `nvidia/nemotron-3.5-super-vl:free` |
+| `BRAIN_MODELS` | Optional. Which models to try, in order, with commas between them. Defaults to `gemini-helium,gemini-3.6-flash,nvidia/nemotron-3.5-super-vl:free` |
 | `VOICE_ID`, `VOICE_MODEL` | Optional. Which voice Moonwalk uses |
 | `WEEKLY_LIMIT` | Optional. Defaults to `2000` |
 
-The default model is free because NVIDIA logs what it's sent. It's for testing, not for personal data or for customers.
+The default models are free because Google and NVIDIA may keep and read what they're sent. They're for testing, not for personal data or for customers, and Google doesn't allow its free tier for users in the EU, UK or Switzerland.
 
 Keys belong in Supabase's secrets, never in this repository.
 

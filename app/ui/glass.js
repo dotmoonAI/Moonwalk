@@ -4,15 +4,19 @@ import { MOON, loadSurface } from './moon.js';
 const canvas = document.querySelector('#glass');
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
 
-const FRAGMENT = `#version 300 es
+// The charge around the moon has a program of its own: only an update needs it, and every start would wait for it.
+const glass = charge => `#version 300 es
+${charge ? '#define CHARGE' : ''}
 precision highp float; precision highp sampler2D;
 out vec4 result;
 uniform vec2 size; uniform float dpr, ra, rb, melt, edge, dark, light; uniform vec4 a, b; uniform sampler2D behind;
 uniform vec3 wall;     // the edge of the screen it lives on: which way is in, and where
 uniform vec4 orb;      // the listening moon: centre x, y, radius, how awake it is
 uniform vec4 sound;    // seconds, loudness, turn of the moon, whether it is listening
+#ifdef CHARGE
 uniform vec4 ring;     // the charge around the moon: how full, how much of it is there, a bulge running round it, how far the bar is drawn into it
 uniform vec2 mouth;    // from the moon to where the bar goes in
+#endif
 
 float box(vec2 p, vec4 e, float r) {
   vec2 h = (e.zw - e.xy) * .5; r = min(r, min(h.x, h.y));
@@ -20,6 +24,7 @@ float box(vec2 p, vec4 e, float r) {
   return min(max(q.x, q.y), 0.) + length(max(q, 0.)) - r;
 }
 float blend(float x, float y, float k) { float h = max(k - abs(x - y), 0.) / k; return min(x, y) - h * h * k * .25; }
+#ifdef CHARGE
 vec2 hoop() { return vec2(orb.z + 12. * ring.y, 3.9 * ring.y); }   // its radius, and half its width
 float charger(vec2 p) {
   vec2 v = p - orb.xy, h = hoop(); float r = length(v);
@@ -35,10 +40,15 @@ float bar(vec2 p) {
   float one = dot(a.xy - c, mouth), two = dot(a.zw - c, mouth);
   return -blend(-box(c + mouth * v + across * dot(p - c, across) / k, a, ra) * k, -max(min(one, two) - v, v - max(one, two)), 1. + 26. * ring.w * clamp(abs(one - two) / 50., 0., 1.));
 }
+#else
+float bar(vec2 p) { return box(p, a, ra); }
+#endif
 float shapes(vec2 p) {
   float d = bar(p);
   if (b.z - b.x > 1.) d = blend(d, box(p, b, rb), melt);
+#ifdef CHARGE
   if (ring.y > .01) d = blend(d, charger(p), mix(5., 20., ring.w));
+#endif
   return d;
 }
 float field(vec2 p) { float d = shapes(p); return edge > .01 ? blend(d, dot(p, wall.xy) + wall.z + 2. + (1. - edge) * 26., 22. * edge) : d; }
@@ -56,6 +66,7 @@ float lines(vec2 p, float loud) {
   }
   return bright * exp(-x * x * 5.);
 }
+#ifdef CHARGE
 // How far it is: a white line round the ring, brighter towards its end, with a gleam running along it.
 vec4 charged(vec4 under, vec2 p) {
   if (ring.y < .01 || ring.x < .002) return under;
@@ -65,6 +76,9 @@ vec4 charged(vec4 under, vec2 p) {
   float ink = min(1., mix(mix(.72, 1., smoothstep(.8, 1., ring.x)), 1., along) + .35 * exp(-gleam * gleam * 60.)), glow = .34 * exp(-max(d - 1.6, 0.) / 5.) * smoothstep(.9, 2.6, d) * sat(ring.y);
   return vec4(mix(under.rgb, vec3(ink), on) + glow * (1. - under.rgb), mix(under.a, 1., on) + glow * (1. - under.a));
 }
+#else
+vec4 charged(vec4 under, vec2 p) { return under; }
+#endif
 // What floats over whatever is there: the moon alone, and a soft shadow so it stands out on white.
 vec4 over(vec4 under, vec2 p) {
   if (orb.z < 1.) return under;
@@ -146,9 +160,10 @@ function texture() {
   return made;
 }
 
-let at, frosting, picture, halfway, surface;
+const NAMES = ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b', 'orb', 'sound', 'surface', 'wall'];
+let plain, charger, frosting, picture, halfway, surface;
 if (gl) {
-  at = build(FRAGMENT, ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b', 'orb', 'sound', 'surface', 'wall', 'ring', 'mouth']);
+  plain = build(glass(false), NAMES);
   frosting = build(FROST, ['size', 'along', 'swap']);
   [picture, halfway, surface] = [texture(), texture(), gl.createFramebuffer()];
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -202,6 +217,9 @@ export function resize() {
   if (canvas.width !== w || canvas.height !== h) { [canvas.width, canvas.height] = [w, h]; drawn = null; }
 }
 
+/** Gets the charge ready, so it doesn't stutter once it is needed. */
+export function readyCharge() { if (gl) charger ||= build(glass(true), [...NAMES, 'ring', 'mouth']); }
+
 export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound, ring, mouth }) {
   if (!gl) return;
   const show = b[2] - b[0] > 1;
@@ -214,6 +232,9 @@ export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound, ring, m
   const all = drawn ? [Math.min(area[0], drawn[0]), Math.min(area[1], drawn[1]), Math.max(area[2], drawn[2]), Math.max(area[3], drawn[3])] : [0, 0, innerWidth, innerHeight];
   const cut = ([l, t, r, bottom]) => gl.scissor(Math.floor(l * dpr), Math.floor(canvas.height - bottom * dpr), Math.ceil((r - l) * dpr), Math.ceil((bottom - t) * dpr));
   drawn = area;
+  const charging = ring[1] > .01 || ring[3] > .01;
+  if (charging) readyCharge();
+  const at = charging ? charger : plain;
   gl.useProgram(at.program);
   gl.bindTexture(gl.TEXTURE_2D, picture);
   gl.enable(gl.SCISSOR_TEST);
@@ -229,6 +250,6 @@ export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound, ring, m
   gl.uniform1f(at.melt, melt); gl.uniform1f(at.edge, edge); gl.uniform1f(at.dark, dark);
   gl.uniform1f(at.light, hasLight);
   gl.uniform3fv(at.wall, wall); gl.uniform4fv(at.orb, orb); gl.uniform4fv(at.sound, sound); gl.uniform1i(at.surface, 1);
-  gl.uniform4fv(at.ring, ring); gl.uniform2fv(at.mouth, mouth);
+  if (charging) { gl.uniform4fv(at.ring, ring); gl.uniform2fv(at.mouth, mouth); }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }

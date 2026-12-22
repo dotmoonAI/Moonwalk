@@ -1,5 +1,5 @@
 import { CARD, FullMoon } from './full.js';
-import { draw, loadMoon, resize, setBehind, lighter } from './glass.js';
+import { draw, loadMoon, resize, setBehind, lighter, readyCharge } from './glass.js';
 import { gift, LEAVES, LENGTH, TIED } from './gift.js';
 import { attend, converse, hearing, hush, level, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 import { choose, LINES, portuguese, t, translated } from './words.js';
@@ -203,6 +203,7 @@ function charge(part) {
 async function startCharging() {
   const mine = charging = { part: 0, turn: 0, empty: false, ready: false }, from = moonAt();
   document.body.classList.add('charging');
+  readyCharge();
   if (mode === 'listening') orb.free = true;
   else { orb.free = true; snap(orb.x, from[0]); snap(orb.y, from[1]); snap(orb.R, 8.5); snap(orb.awake, 0); }
   for (const s of Object.values(ring)) snap(s, 0);

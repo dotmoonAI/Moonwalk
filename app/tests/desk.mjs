@@ -88,7 +88,8 @@ const until = async (what, code, ms = 20_000) => {
   let last;
   for (const end = Date.now() + ms; Date.now() < end; await wait(120)) { last = await run(`return ${code}`).catch(e => e.message); if (last && typeof last !== 'string') return console.log('ok  ', what), last; }
   picture('failed');
-  console.log('the line:', JSON.stringify(live.slice(-3)).slice(0, 1500), 'asked:', JSON.stringify(seen.slice(-1)).slice(0, 300), 'mode:', await run(`return ${mode}`).catch(() => ''), 'looks:', looks.length, JSON.stringify(looks.slice(-1)).slice(0, 500));
+  console.log('what it showed:', JSON.stringify(await run('return window.story').catch(() => '')).slice(-1500));
+  console.log('the line:', JSON.stringify(live.slice(-3)).slice(0, 1500), 'it saw:', JSON.stringify(seen.at(-1)?.screen ?? '').slice(0, 900), 'mode:', await run(`return ${mode}`).catch(() => ''), 'looks:', looks.length, JSON.stringify(looks.slice(-1)).slice(0, 500));
   throw new Error(`${what} never happened (${last}). It shows: ${await run('return document.querySelector("main").innerText.slice(0, 300)').catch(() => '')}`);
 };
 const check = (what, good, extra = '') => { if (!good) { picture('failed'); throw new Error(`${what} ${extra}`); } console.log('ok  ', what); };
@@ -105,6 +106,8 @@ async function press(what) {
 }
 /** Asks for something the way a person does: the shortcut, the words, Enter. */
 async function say(words) {
+  // What it shows from here on, in case something goes wrong.
+  await run(`window.story = []; window.told ??= new MutationObserver(() => { const now = [document.querySelector('#bar').dataset.mode, document.querySelector('#status').textContent, document.querySelector('#words').textContent].join(' | '); if (window.story.at(-1)?.[1] !== now) window.story.push([Math.round(performance.now()), now]); }); window.told.observe(document.querySelector('main'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-mode'] })`);
   if (byPage) { await run(`document.querySelector('#open').click()`); await until('it opens', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`); await wait(300); await run(`const t = document.querySelector('#text'); t.value = '${words}'; t.dispatchEvent(new Event('input')); document.querySelector('#row').requestSubmit()`); return; }
   x('key', 'ctrl+shift+space');
   await until('the shortcut opens it', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`);

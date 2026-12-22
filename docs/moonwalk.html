@@ -1311,7 +1311,8 @@ function showCursor(dt, on) {
 document.querySelectorAll('footer nav a').forEach((a, i) => { a.textContent = ({"en":["Privacy","Terms"],"pt":["Privacidade","Termos"],"es":["Privacidad","Términos"],"fr":["Confidentialité","Conditions"],"de":["Datenschutz","Bedingungen"],"it":["Privacy","Termini"],"nl":["Privacy","Voorwaarden"],"pl":["Prywatność","Regulamin"],"tr":["Gizlilik","Şartlar"],"id":["Privasi","Ketentuan"],"ru":["Приватность","Условия"],"ja":["プライバシー","利用規約"],"ko":["개인정보","이용약관"],"zh":["隐私","条款"],"hi":["गोपनीयता","शर्तें"]}[document.documentElement.lang.split('-')[0]] || ['Privacy', 'Terms'])[i]; });
 
 /* ---------- downloads ---------- */
-const DOWNLOADS = { windows: '', linux: '', android: '' };        // put the three download links here
+const LATEST = 'https://github.com/dotmoonAI/Moonwalk/releases/latest/download/';
+const DOWNLOADS = { windows: LATEST + 'Moonwalk.exe', linux: '', android: LATEST + 'Moonwalk.apk' };        // an empty one says it isn't out yet
 /* Both systems are careful with apps they don't know yet, so this says what will come up. The names of the buttons are the ones on the screen. */
 const HOW = {
   en: { again: 'How do I open it?', ok: 'Got it',

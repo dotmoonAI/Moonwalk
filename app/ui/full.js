@@ -78,7 +78,7 @@ void main() {
 }`, `${HEAD}in vec2 uv; out vec4 result; uniform sampler2D moth; uniform vec2 light; uniform float hand;
 void main() {
   vec4 c = texture(moth, uv);
-  if (hand == 0.) { vec2 b = uv * 2. - 1.; float round = 1. - b.x * b.x / (1.02 - b.y * b.y); c = vec4(vec3(.62 + .3 * sin(uv.y * 40.)) * (.5 + .5 * round), 1.) * smoothstep(0., .4, round); }
+  if (hand == 0.) { vec2 b = uv * 2. - 1.; float round = 1. - b.x * b.x / (1.02 - b.y * b.y); c = vec4(vec3(.88, .86, .82) * (.35 + .65 * round), 1.) * smoothstep(0., .4, round); }
   result = vec4(c.rgb * light.x, c.a) * light.y; }`];
 const SPECK = [`${HEAD.replace('precision highp sampler2D;', '')}in float i; out float shine; uniform vec2 size, look; uniform float dpr, time, dust; uniform vec3 at;
 float hash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }

@@ -195,7 +195,8 @@ try {
   await run(`document.querySelector('#row').requestSubmit()`); // done talking
   await until('it hears a voice, and answers in its own', `/Scrolled/.test(${words})`, 50_000);
   const voice = live.filter(l => l.sound);
-  check('the sound reached it', voice.length && voice.at(-1).tag === 'finished' && voice.at(-1).sound > 8000, JSON.stringify(voice));
+  // If it already heard everything at your last breath, that answer counts and there is no other turn.
+  check('the sound reached it', voice.length && voice.at(-1).sound > 48_000 && voice.every((v, i) => !i || v.sound > voice[i - 1].sound) && voice.slice(0, -1).every(v => v.tag === 'still talking'), JSON.stringify(voice));
   console.log('     ', voice.map(v => `${v.tag}: ${v.sound / 32000}s`).join(', '));
   await until('and rests', `${mode} === 'idle'`);
 

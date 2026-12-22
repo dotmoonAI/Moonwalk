@@ -215,12 +215,19 @@ object Moon {
     private suspend fun talkLive(host: Host, hands: Hands, a: JSONObject, talk: Talk?, typed: String?, history: JSONArray) = control.during(hands) {
         // The one before this has to let go of the line first.
         turn.withLock {
-            warm(host, a)
-            val line = withTimeoutOrNull(5_000) { opening?.await() } ?: return@withLock null
-            later?.cancel()
-            try { line.run(talk, typed) }
-            catch (e: Gone) { failed(); for (i in 0 until e.history.length()) history.put(e.history.get(i)); null }
-            finally { settle() }
+            repeat(LIVE_MODELS) {
+                warm(host, a)
+                val line = withTimeoutOrNull(5_000) { opening?.await() } ?: return@withLock null
+                later?.cancel()
+                try { return@withLock line.run(talk, typed) }
+                catch (e: Gone) {
+                    failed()
+                    for (i in 0 until e.history.length()) history.put(e.history.get(i))
+                    // Another line can start over, but only while nothing has been done yet.
+                    if (history.length() > 0) return@withLock null
+                } finally { settle() }
+            }
+            null
         }
     }
 

@@ -93,6 +93,8 @@ class Live(private val hands: Hands, private val line: Line, private val control
         private var stale = false
         private var told = false
         private var steps = 0
+        private var quiet: Job? = null
+        private var watch = {}
 
         /** Nothing that comes after this can change what they want. */
         private val sure get() = talk == null || talk.settled
@@ -101,19 +103,23 @@ class Live(private val hands: Hands, private val line: Line, private val control
             screen = hands.look()
             val news = Channel<JSONObject?>(Channel.UNLIMITED)
             val ears = launch {
-                try { for (message in line.messages) news.send(message) } finally { news.close() }
+                try { for (message in line.messages) news.trySend(message) } finally { news.close() }
             }
+            // Once it is its turn, silence means something broke.
+            watch = { quiet?.cancel(); quiet = if (busy) launch { delay(QUIET); news.close() } else null }
+            // A line that broke may have heard some of this already. This one hasn't.
+            talk?.run { if (length > 0) fresh = true }
             val mouth = talk?.let { launch { it.news.collect { news.trySend(null) } } }
             try {
                 tell(Agent.event("thinking"))
                 while (!next()) {
-                    // While you talk there is no hurry. Once it is its turn, silence means something broke.
-                    val message = withTimeoutOrNull(if (busy) 15_000 else 60_000) { news.receiveCatching() }
+                    val message = withTimeoutOrNull(60_000) { news.receiveCatching() }
                     if (message == null || message.isClosed) { if (spoke) break else throw Gone(history) }
-                    message.getOrNull()?.let { hear(it) }
+                    message.getOrNull()?.let { quiet?.cancel(); hear(it); watch() }
                 }
                 words to said.trim()
             } finally {
+                quiet?.cancel()
                 ears.cancel()
                 mouth?.cancel()
             }
@@ -168,6 +174,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
             told = tag == "finished"
             talk?.run { fresh = false; pause = false }
             forget()
+            watch()
             // From here on a touch means stop.
             if (sure) hands.working(true)
         }
@@ -252,6 +259,8 @@ class Live(private val hands: Hands, private val line: Line, private val control
 
     companion object {
         const val MOST_STEPS = 40
+        /** How long it may say nothing at all when it is its turn. Normally the first sign comes within a second. */
+        const val QUIET = 6_000L
         /** The most of a screen it reads, in letters. */
         const val MOST = 16_000
 

@@ -167,6 +167,25 @@ class LiveTest {
         assertFalse(live.good)
     }
 
+    @Test fun `silence means the line is broken, and a new one hears everything`() = runTest {
+        val talk = Talk(1)
+        val work = async { try { Live(Pretend(), Model(), control, told::add).run(talk, null); null } catch (e: Gone) { e } }
+        talk.hear("how are".toByteArray(), true); talk.breathe(); testScheduler.runCurrent()
+        repeat(20) { delay(500); talk.hear(" you".toByteArray(), it < 3) }
+        talk.end()
+        assertEquals("still talking doesn't hide the silence", 0, work.await()!!.history.length())
+        val second = Model(listOf(heard("How are you")) + says("Great!") + over)
+        assertEquals("Great!", Live(Pretend(), second, control, told::add).run(talk, null).second)
+        assertTrue(second.got[1], second.got[1].startsWith("sound:how are you you"))
+    }
+
+    @Test fun `takes its time when you have to say yes first`() = runTest {
+        val hands = Pretend().apply { screen = Screen("Chat", "chat", listOf(Element("button", "Send"))) }
+        val work = async { Live(hands, Model(listOf(does(click(0))), says("Sent.") + over), control, told::add).run(null, "send it").second }
+        delay(30_000); control.answer(true)
+        assertEquals("Sent.", work.await())
+    }
+
     @Test fun `writes a sound file others can read`() {
         val file = Talk(1).apply { hear(byteArrayOf(1, 2, 3, 4), true) }.wav()
         assertEquals(48, file.size)

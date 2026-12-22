@@ -4,6 +4,14 @@ Already have Moonwalk? Press **Update** in its options. New here? Download it be
 
 Windows might stop you, because Moonwalk is new and it doesn't know it yet. If it says "Windows protected your PC", click **More info**, then **Run anyway**.
 
+**Linux** (`Moonwalk.deb`)
+
+For Ubuntu 22.04 or newer, and others like it, such as Linux Mint 21. Open the file with your app installer, or run this where you downloaded it:
+
+```
+sudo apt install ./Moonwalk.deb
+```
+
 **Android** (`Moonwalk.apk`)
 
 1. Open the file and let your browser install it. If Play Protect warns you, tap **More details**, then **Install anyway**.

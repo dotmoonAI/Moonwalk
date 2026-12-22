@@ -87,12 +87,13 @@ class AgentTest {
     private inner class FakeHands(val time: TestScope, vararg names: String) : Hands {
         val done = mutableListOf<String>()
         var pictures = 0
+        var letsGo = false
         val screen = Screen("Test", "app", names.map { Element("button", it) } + List(5) { Element("text", "filler $it") })
         override suspend fun look() = screen
         override suspend fun settle() = screen
         override suspend fun photograph() = Picture(byteArrayOf(1), 1, 1).also { pictures++ }
         override suspend fun act(step: Step): String { if (step.text == "gone") throw Problem("that is gone"); done += "${step.action} ${step.text ?: step.id} at ${time.currentTime}"; delay(50); return "done" }
-        override fun working(yes: Boolean) {}
+        override fun working(yes: Boolean) { letsGo = yes }
         override fun rest() { done += "rest" }
     }
     private fun say(text: String) = JSONObject().put("say", text)
@@ -157,6 +158,18 @@ class AgentTest {
             control.stop(why)
             assertEquals(if (why == Why.Grabbed) "grabbed" else "stopped", (job.await().exceptionOrNull() as Problem).text)
         }
+    }
+
+    @Test fun `a touch already counts while it is thinking, but not while you talk or answer`() = runTest {
+        val hands = FakeHands(this, "Send")
+        control.hear(1, "send", false)
+        val job = async { runCatching { agent(hands) { n -> if (n == 1) listOf(say(""), end(false)) else listOf(say(""), step("click", id = 0), end(true)) }.run(request("send", false)) } }
+        delay(50); assertFalse(hands.letsGo)
+        delay(300); control.hear(1, "send it", true)
+        delay(50); assertTrue(hands.letsGo); assertEquals(emptyList<String>(), hands.done)
+        delay(300); assertTrue("ask: Press “Send”?" in told); assertFalse(hands.letsGo)
+        control.answer(false); job.await()
+        assertFalse(hands.letsGo)
     }
 
     @Test fun `looks again when something went wrong, and sees what has no words`() = runTest {

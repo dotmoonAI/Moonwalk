@@ -129,6 +129,8 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             if (talking && ++early > EARLY_TURNS) { more(now); continue }
             if (!talking && ++turns > MAX_TURNS) throw Problem("That took too many steps, so I stopped. Try a smaller piece of it.")
 
+            // From the first thought on, a touch means stop: what it is planning for may be gone after it.
+            if (!talking) hands.working(true)
             tell(event("thinking"))
             // Games, maps and drawings don't describe themselves, so it gets to see them.
             if (picture == null && screen.elements.count { it.name.isNotEmpty() } < 5) picture = hands.photograph()
@@ -220,7 +222,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             if (!ask(question)) throw Problem("declined")
         }
         if (turn.dropped) { turn.results.put("not done: they changed their mind"); return false }
-        hands.working(true) // from here on, a touch means stop
+        hands.working(true)
         try {
             turn.results.put(hands.act(step))
         } catch (e: Problem) {

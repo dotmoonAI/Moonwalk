@@ -42,9 +42,10 @@ async function press(setup, what, ms = 0) {
   let before;
   const [x, y] = await until(`${what} is there to touch`, async () => {
     const spot = await ask(setup, `(() => { const e = document.querySelector('${what}'), b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return e.contains(document.elementFromPoint(x, y)) || document.elementFromPoint(x, y)?.contains(e) ? [x, y] : null; })()`);
-    const same = spot && String(spot) === before;
-    before = String(spot);
-    return same && spot;
+    // Still means within a pixel. A slow phone can answer between two frames.
+    const same = spot && before && spot.every((v, i) => Math.abs(v - before[i]) < 1);
+    before = spot;
+    return same ? spot : Promise.reject(new Error(`it was at ${spot}`));
   });
   const at = `${Math.round(x * density())} ${Math.round(y * density())}`;
   sh(ms ? `input swipe ${at} ${at} ${ms}` : `input tap ${at}`);
@@ -151,7 +152,7 @@ try {
   await scene('live, by hand', async () => {
     await type('internet please');
     sh('input keyevent 66');
-    await until('it opens Settings, taps a row and says so', async () => (await words()).includes('There’s your internet.'), 40_000);
+    await until('it opens Settings, taps a row and says so', async () => (await ask(false, `heard.some(h => h.includes('There’s your internet.'))`)), 40_000);
     picture('live');
     check('it did the steps', String(seen.live.filter(x => x.did).map(x => x.did)) === 'open,click', JSON.stringify(seen.live).slice(0, 1500));
     check('nobody else had to think', !seen.think.length);

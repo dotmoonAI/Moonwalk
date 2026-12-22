@@ -1,0 +1,68 @@
+name: Linux app
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux
+  cancel-in-progress: true
+jobs:
+  build:
+    # The oldest system it should run on. What is built here also runs on everything newer.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get what it is built with, and a desktop to try it on
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libfuse2 file patchelf xvfb dbus-x11 openbox picom at-spi2-core \
+            gstreamer1.0-plugins-good xdotool imagemagick feh x11-xserver-utils python3-gi gir1.2-gtk-3.0
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: linux-${{ hashFiles('app/Cargo.lock') }}
+      - name: Fetch the wake word engine, and check it is the one we tested
+        run: |
+          name=sherpa-onnx-v2.0.4-linux-x64-static-lib.tar.bz2; mkdir -p "$RUNNER_TEMP/engine"
+          curl -sSfL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$name" -o "$RUNNER_TEMP/engine/$name"
+          echo "26b2dcc7d07885bf3d0662c656bd6f8bdd24f83dad024fead68b1571aba052ed  $RUNNER_TEMP/engine/$name" | sha256sum -c
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$RUNNER_TEMP/engine" >> "$GITHUB_ENV"
+      - name: Check that everything it says is also in Portuguese
+        run: node tests/words.mjs
+      - name: Build the one we ship
+        run: npx -y @tauri-apps/cli@2 build -- --locked && mkdir -p target/ship && cp target/release/bundle/*/*.{deb,AppImage} target/ship/
+      - name: Build the gift edition, in English
+        run: rm -rf target/release/bundle && MOONWALK_SPEAKS=en npx -y @tauri-apps/cli@2 build --features gift -- --locked && mkdir -p target/gift && cp target/release/bundle/*/*.{deb,AppImage} target/gift/
+      - uses: actions/upload-artifact@v4
+        with: { name: Moonwalk-Linux, path: app/target/ship/, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: Moonwalk-Linux-gift, path: app/target/gift/, compression-level: 0 }
+      - run: cargo build --locked --features driven && cargo test --locked --no-run
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: linux-${{ hashFiles('app/Cargo.lock') }}
+      - name: Test its parts, in a real window
+        run: xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -c 'openbox & sleep 1; cargo test --locked -- --nocapture --test-threads=1'
+      - name: Use the whole app, wrapped as a gift, on a desktop that can't blend windows
+        run: PICTURES=tests/pictures/gift xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -c 'openbox & sleep 1; node tests/desk.mjs target/debug/moonwalk gift'
+      - name: And on one that can
+        run: |
+          convert -size 1280x800 gradient:'#31506b'-'#c98f6a' /tmp/wall.png
+          PICTURES=tests/pictures/plain xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- bash -c 'openbox & picom --backend xrender & sleep 1; feh --no-fehbg --bg-fill /tmp/wall.png; node tests/desk.mjs target/debug/moonwalk'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-linux, path: app/tests/pictures/, if-no-files-found: ignore }

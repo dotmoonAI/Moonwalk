@@ -1,0 +1,183 @@
+// Uses the whole app on Linux or a Mac the way a person would, with a pretend server that plans from the real screen it is sent.
+//   node tests/desk.mjs target/debug/moonwalk [gift]
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const [, , app, edition] = process.argv, mac = process.platform === 'darwin', PICTURES = process.env.PICTURES || 'tests/pictures';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+mkdirSync(PICTURES, { recursive: true });
+let n = 0;
+const picture = name => { const file = `${PICTURES}/${String(++n).padStart(2, '0')}-${name}.png`; try { mac ? execFileSync('screencapture', ['-x', file]) : execFileSync('import', ['-window', 'root', file]); } catch (e) { console.log('     (no picture:', e.message.split('\n')[0], ')'); } };
+const x = (...a) => String(execFileSync('xdotool', a)).trim();
+
+// ---------- the pretend server ----------
+
+const seen = [];
+const id = (screen, name) => { const line = screen.split('\n').find(l => /^\d+ (?!text )/.test(l) && name.test(l)); return line ? Number(line.split(' ')[0]) : null; };
+const step = (action, more = {}) => ({ do: action, id: null, text: null, x: null, y: null, ask: null, ...more });
+const plans = {
+  greet: b => {
+    const at = name => id(b.screen, name);
+    if (/Hello Buzz true/i.test(b.screen)) return { say: 'It says hello to Buzz.', steps: [], finished: true };
+    if (at(/"Name"/) === null) return { say: 'I can’t see the form.', steps: [], finished: true };
+    return { say: '', steps: [step('type', { id: at(/"Name"/), text: 'Buzz' }), step('click', { id: at(/"Loud"/) }), step('click', { id: at(/"Greet"/) })], finished: false };
+  },
+  send: b => b.history.length ? { say: 'Sent.', steps: [], finished: true } : { say: '', steps: [step('scroll', { text: 'down', ask: 'Send “On my way” to Bea?' })], finished: false },
+  slow: () => ({ say: '', steps: Array(8).fill(step('wait')), finished: false }),
+};
+const server = createServer((q, r) => {
+  const parts = [], json = (data, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(data)); };
+  q.on('data', d => parts.push(d)).on('end', () => {
+    const url = new URL(q.url, 'http://x'), path = url.pathname;
+    if (path === '/auth/v1/settings') return json({ external: { google: true, github: true } });
+    if (path === '/auth/v1/authorize') { r.writeHead(302, { location: `${url.searchParams.get('redirect_to')}?code=abc` }); return r.end(); }
+    if (path === '/auth/v1/token') return json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { email: 'max@example.com', user_metadata: { full_name: 'Max Moon' } } });
+    if (path.endsWith('/usage')) return json({ used: 460, limit: 2000, resets: '2026-12-28T00:00:00Z' });
+    if (path.endsWith('/remember')) return json({ notes: [] });
+    if (!path.endsWith('/think')) return json({ error: 'not here' }, 404);
+    const b = JSON.parse(Buffer.concat(parts));
+    seen.push(b);
+    json(plans[b.goal.split(' ')[0].toLowerCase()](b));
+  });
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+
+// ---------- looking inside, and using it from outside ----------
+
+const run = code => new Promise((r, no) => {
+  let said = '';
+  const line = connect({ port: 9222, host: '127.0.0.1', allowHalfOpen: true }, () => line.end(code));
+  line.on('data', d => { said += d; }).on('error', no).on('end', () => { const a = JSON.parse(said || 'null'); a && 'ok' in a ? r(a.ok) : no(new Error(a?.error || 'the page never answered')); });
+});
+const until = async (what, code, ms = 20_000) => {
+  let last;
+  for (const end = Date.now() + ms; Date.now() < end; await wait(120)) { last = await run(`return ${code}`).catch(e => e.message); if (last && typeof last !== 'string') return console.log('ok  ', what), last; }
+  picture('failed');
+  throw new Error(`${what} never happened (${last}). It shows: ${await run('return document.querySelector("main").innerText.slice(0, 300)').catch(() => '')}`);
+};
+const check = (what, good, extra = '') => { if (!good) { picture('failed'); throw new Error(`${what} ${extra}`); } console.log('ok  ', what); };
+/** Presses something with the real mouse. A Mac runner may not let the test do that, so there the page does it. */
+async function press(what) {
+  await until(`${what} is there`, `(() => { const e = document.querySelector('${what}'), b = e.getBoundingClientRect(), at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(at) || !!at?.contains(e) && at !== document.body; })()`);
+  await wait(250);
+  if (mac) return run(`document.querySelector('${what}').click()`);
+  const [left, top] = await run(`const b = document.querySelector('${what}').getBoundingClientRect(); return [(b.x + b.width / 2) * devicePixelRatio, (b.y + b.height / 2) * devicePixelRatio]`);
+  const [, wx, wy] = x('search', '--onlyvisible', '--name', '^Moonwalk$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)/);
+  x('mousemove', String(Math.round(+wx + left)), String(Math.round(+wy + top)));
+  await wait(350); // the window notices the mouse and stops letting clicks through
+  x('click', '1');
+}
+/** Asks for something the way a person does: the shortcut, the words, Enter. */
+async function say(words) {
+  if (mac) { await run(`document.querySelector('#open').click()`); await until('it opens', `document.querySelector('#bar').dataset.mode === 'island'`); await run(`const t = document.querySelector('#text'); t.value = '${words}'; t.dispatchEvent(new Event('input')); document.querySelector('#row').requestSubmit()`); return; }
+  x('key', 'ctrl+shift+space');
+  await until('the shortcut opens it', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`);
+  await wait(500);
+  x('type', '--delay', '12', words);
+  await until('it hears the keys', `document.querySelector('#text').value === '${words}'`, 4000);
+  x('key', 'Return');
+}
+const mode = `document.querySelector('#bar').dataset.mode`, words = `document.querySelector('#words').textContent`;
+
+// ---------- the test ----------
+
+const home = mkdtempSync(join(tmpdir(), 'moonwalk-'));
+const env = { ...process.env, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, HOME: home };
+if (edition) env.MOONWALK_GIFT = '1'; else delete env.MOONWALK_GIFT;
+if (!mac) { // a browser that only follows the way back
+  writeFileSync(join(home, 'xdg-open'), '#!/bin/sh\nexec curl -sL --noproxy "*" "$1" -o /dev/null\n');
+  chmodSync(join(home, 'xdg-open'), 0o755);
+  env.PATH = `${home}:${env.PATH}`;
+}
+const form = mac ? spawn('tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+await wait(2500);
+const started = Date.now(), moon = spawn(app, { env, stdio: 'inherit' });
+let gone = null;
+moon.on('exit', code => { gone = code ?? 'killed'; });
+try {
+  await until('the page is up', `!!document.querySelector('.view.on')`, 25_000);
+  console.log('     after', Date.now() - started, 'ms');
+  await wait(700); picture('opening');
+  if (edition) {
+    await until('the gift is wrapped', `!!document.querySelector('#gift.on.tied') && !!document.querySelector('#unwrap').textContent`);
+    await wait(2600); picture('gift');
+    await press('#unwrap');
+    await wait(1300); picture('gift-opening');
+  }
+  await until('the door shows', `!!document.querySelector('#door.on') && !document.querySelector('.landing') && !document.querySelector('[data-provider=google]').hidden`, 25_000);
+  await wait(1200);
+  for (const [lang, text] of [['pt', 'Agora não'], ['en', 'Not now']]) {
+    await press(`#door [data-lang=${lang}]`);
+    await until(`it speaks ${lang}`, `document.querySelector('#leave').textContent === '${text}'`);
+  }
+  await wait(500); picture('door');
+  await press('[data-provider=google]');
+  await until('signed in, and the intro plays', `!!document.querySelector('#intro.on')`);
+  await wait(3000); picture('intro');
+  await press('#skip');
+  await until('it lives on the edge', `!!document.querySelector('#bar.on')`);
+  await until('it greets you', `/Max/.test(document.querySelector('#text').placeholder)`);
+  await wait(900); picture('home');
+  const size = await run('return [innerWidth, innerHeight, screen.width]');
+  check('the window is small now', size[0] === 760, size);
+
+  if (!mac) { // a click beside the glass reaches the app underneath, and Escape puts the bar away
+    const [, fx, fy] = x('search', '--name', '^Moonwalk test$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)/);
+    x('mousemove', String(+fx + 150), String(+fy + 260)); await wait(200); x('click', '1'); await wait(300);
+    check('clicks beside the glass go through', x('getactivewindow', 'getwindowname') === 'Moonwalk test');
+    x('key', 'ctrl+shift+space'); await wait(700);
+  }
+  await run(`const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }); document.activeElement.dispatchEvent(e)`);
+  await until('Escape puts it away', `${mode} === 'idle'`);
+  await wait(900); picture('idle');
+
+  await say('greet Buzz');
+  await wait(900); picture('working');
+  await until('it fills in a real form and says so', `/hello to Buzz/.test(${words}) || ${mode} === 'answer' && ${words}`);
+  check('the form says hello', /Hello Buzz true/i.test(seen.at(-1).screen), seen.at(-1).screen);
+  check('it never read the password', !JSON.stringify(seen).includes('hunter2'));
+  await wait(400); picture('done');
+  await wait(1500);
+
+  await say('send it');
+  await until('it asks first', `${words}.includes('Bea')`);
+  await wait(700); picture('question');
+  await press('#yes');
+  await until('and then does it', `/Sent/.test(${words})`);
+  await wait(1500);
+
+  if (!mac) {
+    await say('slow down');
+    await wait(1500);
+    for (let i = 0; i < 12; i++) { x('mousemove_relative', '--', '9', '6'); await wait(16); }
+    await until('it lets go when you take the mouse', `${mode} !== 'status'`, 4000);
+    picture('grabbed');
+  }
+
+  const call = (name, args = {}) => run(`return await window.__TAURI__.core.invoke('${name}', ${JSON.stringify(args)})`);
+  const screen = await run('return [screen.availLeft ?? 0, screen.availTop ?? 0, screen.availWidth, screen.availHeight]');
+  for (const [side, ax, ay] of [['left', 0, .5], ['right', 1, .5], ['bottom', .5, 1], ['top', .5, 0]]) {
+    await call('set', { name: 'side', value: side });
+    await call('stage', { size: 'home' });
+    await wait(500);
+    const [l, t, w, h] = await run('return [screenX, screenY, innerWidth, innerHeight]');
+    const want = [screen[0] + (screen[2] - w) * ax, screen[1] + (screen[3] - h) * ay];
+    check(`it can live on the ${side}`, w === 760 && Math.abs(l - want[0]) <= 2 && Math.abs(t - want[1]) <= 2, `it is at ${l} ${t}, and should be at ${want}`);
+  }
+  await call('set', { name: 'wake', value: true }); await call('set', { name: 'wake', value: false });
+  console.log('ok   the wake word loads');
+  await call('set', { name: 'autostart', value: true });
+  check('it opens at startup if you ask', (await call('start')).autostart === true);
+  await call('set', { name: 'autostart', value: false });
+  check('and stops if you ask', (await call('start')).autostart === false);
+  console.log('     microphone:', await run(`try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return 'opened, ' + (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput').map(d => d.label).join(' | '); } catch (e) { return e.name + ': ' + e.message; }`));
+  check('it is still running', gone === null, `it closed with ${gone}`);
+  console.log('ALL GOOD');
+} catch (e) { console.log('FAIL', e.message); process.exitCode = 1; }
+form.kill(); moon.kill(); server.close();
+await wait(300);
+process.exit();

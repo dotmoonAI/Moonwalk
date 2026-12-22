@@ -1,4 +1,5 @@
 //! Which language Moonwalk talks in. The words themselves are in ui/words.js.
+//! Building with MOONWALK_SPEAKS set to "pt" or "en" makes an edition that starts in that language on any computer.
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +12,10 @@ static PORTUGUESE: AtomicBool = AtomicBool::new(false);
 
 pub fn choose(lang: Lang) {
     let yes = match lang {
-        Lang::System => gift() || crate::os::portuguese(),
+        Lang::System => match option_env!("MOONWALK_SPEAKS") {
+            Some(language) => language == "pt",
+            None => cfg!(feature = "driven") && gift() || crate::os::portuguese(),
+        },
         Lang::En => false,
         Lang::Pt => true,
     };

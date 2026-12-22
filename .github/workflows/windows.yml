@@ -49,6 +49,7 @@ jobs:
         shell: pwsh
         run: ./tests/open.ps1
       - run: cargo build --release --locked --features gift
+        env: { MOONWALK_SPEAKS: pt }
       - name: Set aside the gift edition
         shell: pwsh
         run: New-Item -ItemType Directory target/gift -Force | Out-Null; Copy-Item target/release/moonwalk.exe target/gift/

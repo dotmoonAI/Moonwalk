@@ -11,7 +11,13 @@ const RISKY: &[&str] = &[
     "enviar", "excluir", "apagar", "deletar", "remover", "descartar", "comprar", "pagar", "pedido", "finalizar", "assinar", "publicar",
     "postar", "responder", "transferir", "desinstalar", "formatar", "redefinir", "autorizar", "instalar",
 ];
-const SHELLS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe", "openconsole.exe", "wt.exe", "regedit.exe"];
+const SHELLS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe", "openconsole.exe", "wt.exe", "regedit.exe",
+    // Linux
+    "gnome-terminal-server", "gnome-terminal", "ptyxis", "kgx", "gnome-console", "konsole", "xterm", "uxterm", "xfce4-terminal", "mate-terminal",
+    "lxterminal", "qterminal", "terminator", "tilix", "kitty", "alacritty", "foot", "wezterm-gui", "ghostty", "cosmic-term", "rxvt", "urxvt", "st", "deepin-terminal",
+    // Mac
+    "terminal", "iterm2", "warp", "stable", "hyper",
+];
 
 /// Returns the question to ask, or nothing if the step is fine to just do.
 pub fn question(step: &Step, element: Option<&Element>, process: &str) -> Option<String> {
@@ -23,10 +29,10 @@ pub fn question(step: &Step, element: Option<&Element>, process: &str) -> Option
     if SHELLS.contains(&process) && matches!(action, "type" | "keys") {
         return Some("Type into a command window?".into());
     }
-    if action == "keys" && keys.split('+').any(|k| k == "win") {
+    if action == "keys" && keys.split('+').any(|k| matches!(k, "win" | "super" | "meta")) {
         return Some(format!("Press {keys}?"));
     }
-    if action == "keys" && matches!(keys.as_str(), "shift+delete" | "shift+del" | "ctrl+enter" | "alt+f4") {
+    if action == "keys" && matches!(keys.as_str(), "shift+delete" | "shift+del" | "ctrl+enter" | "alt+f4" | "cmd+enter" | "cmd+q" | "cmd+backspace" | "cmd+delete") {
         return Some(format!("Press {keys}?"));
     }
     if action.ends_with("click") {

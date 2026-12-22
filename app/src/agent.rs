@@ -1,6 +1,7 @@
 //! The loop: look, think, act, look again.
 
 use crate::{
+    os,
     desktop::{self, Desktop, Snapshot, Step},
     memory::Notes,
     net::Net,
@@ -84,7 +85,9 @@ struct Plan {
 
 /// What the model reads. One short line per element keeps it quick and cheap.
 pub fn describe(snap: &Snapshot) -> String {
-    let mut out = format!("Window: {} ({})\n", snap.title, snap.process);
+    let mut out = String::new();
+    if !os::ABOUT.is_empty() { let _ = writeln!(out, "Computer: {}", os::ABOUT); }
+    let _ = writeln!(out, "Window: {} ({})", snap.title, snap.process);
     for (id, e) in snap.elements.iter().enumerate() {
         let _ = write!(out, "{id} {} \"{}\"", e.role, e.name.replace('"', "'"));
         if !e.value.is_empty() { let _ = write!(out, " = \"{}\"", e.value.replace('"', "'")); }
@@ -292,7 +295,7 @@ mod tests {
             windows: vec![(42, "Notes".into())],
             ..Default::default()
         };
-        assert_eq!(describe(&snap), "Window: Notes (notes.exe)\n0 button \"Save\" [focused]\n1 edit \"Pin\" [password]\nOpen windows:\n42 Notes\n");
+        assert_eq!(describe(&snap).trim_start_matches(&format!("Computer: {}\n", os::ABOUT)), "Window: Notes (notes.exe)\n0 button \"Save\" [focused]\n1 edit \"Pin\" [password]\nOpen windows:\n42 Notes\n");
     }
 
     #[test]

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Say what you want done, and Moonwalk does it on your computer.",
+    "linux": {
+      "deb": { "depends": ["at-spi2-core", "gstreamer1.0-plugins-good", "xdg-utils"], "section": "utils" },
+      "appimage": { "bundleMediaFramework": true }
+    }
+  }
+}

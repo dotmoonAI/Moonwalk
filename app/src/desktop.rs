@@ -380,7 +380,7 @@ mod tests {
     }
     /// The same window, for each system.
     #[cfg(target_os = "linux")]
-    fn form() -> std::process::Child { std::process::Command::new("python3").arg("tests/form.py").spawn().unwrap() }
+    fn form() -> std::process::Child { std::process::Command::new(std::env::var("PYTHON").unwrap_or("/usr/bin/python3".into())).arg("tests/form.py").spawn().unwrap() }
     #[cfg(target_os = "macos")]
     fn form() -> std::process::Child { std::process::Command::new("swift").arg("tests/form.swift").spawn().unwrap() }
 
@@ -421,6 +421,15 @@ mod tests {
         worker.cursor.hide();
         assert!(after.elements.iter().any(|e| e.name == "Hello Buzz True"), "{}", crate::agent::describe(&after));
         assert!(shot.jpeg.len() > 1000);
+        // Letters that aren't on the keyboard, typed where the cursor is.
+        if let Some(notes) = id("Notes") {
+            worker.act(&step("click", Some(notes), "")).unwrap();
+            thread::sleep(Duration::from_millis(200));
+            worker.act(&step("type", None, "Olá, ação & Über: 你好 🌙!")).unwrap();
+            let typed = worker.settle();
+            assert!(typed.elements.iter().any(|e| e.value == "Olá, ação & Über: 你好 🌙!"), "{}", crate::agent::describe(&typed));
+        }
+        worker.cursor.hide();
         assert_eq!(os::mouse(), home, "the user's mouse did not move");
     }
 

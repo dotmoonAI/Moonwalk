@@ -165,6 +165,7 @@ fn focus(app: AppHandle) -> Reply<()> {
 /// Starts on a request. Unless it is `done`, more words are still coming through `more`.
 #[tauri::command]
 async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, done: bool) -> Reply<String> {
+    os::allowed()?;
     let chat = state.chat.lock().unwrap().clone();
     let remembers = state.settings.lock().unwrap().memory;
     let who = if remembers { state.net.who().await.ok() } else { None };
@@ -299,6 +300,7 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             let near = p.0 >= at.x && p.1 >= at.y && p.0 < at.x + size.width as i32 && p.1 < at.y + size.height as i32;
             let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
             let touching = near && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
+            os::cut(&window, &app.state::<App>().solid.lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
             if through != Some(!touching) {
                 through = Some(!touching);
                 let _ = window.set_ignore_cursor_events(!touching);
@@ -306,6 +308,33 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             std::thread::sleep(Duration::from_millis(if near { 12 } else { 70 }));
         }
     });
+}
+
+/// Lets the tests on Linux and Mac look inside the page. Windows has this built in. Never in the app we ship.
+#[cfg(all(feature = "driven", unix))]
+mod driven {
+    use std::{io::{Read, Write}, net::TcpListener, sync::mpsc, thread, time::Duration};
+
+    /// Each connection sends the inside of an async function, and gets what it returned.
+    pub fn listen(window: tauri::WebviewWindow) {
+        thread::spawn(move || {
+            let door = TcpListener::bind("127.0.0.1:9222").expect("the test needs port 9222");
+            for mut line in door.incoming().flatten() {
+                let mut code = String::new();
+                let _ = line.read_to_string(&mut code);
+                let _ = window.eval(format!("window.said=null;(async()=>{{{code}\n}})().then(v=>{{window.said={{ok:v??null}}}},e=>{{window.said={{error:String(e)}}}})"));
+                let mut answer = String::from("null");
+                for _ in 0..600 {
+                    let (send, hear) = mpsc::channel();
+                    let _ = window.eval_with_callback("window.said", move |said| { let _ = send.send(said); });
+                    answer = hear.recv_timeout(Duration::from_secs(5)).unwrap_or_default();
+                    if answer.starts_with('{') { break }
+                    thread::sleep(Duration::from_millis(30));
+                }
+                let _ = line.write_all(answer.as_bytes());
+            }
+        });
+    }
 }
 
 fn browser_args() -> String {
@@ -317,6 +346,7 @@ fn browser_args() -> String {
 }
 
 fn main() {
+    os::prepare();
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| { let _ = app.emit_to("moon", "moon", json!({ "kind": "summon" })); }))
@@ -369,6 +399,9 @@ fn main() {
                 .additional_browser_args(&browser_args())
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
                 .build()?;
+            os::ready(&window);
+            #[cfg(all(feature = "driven", unix))]
+            driven::listen(window.clone());
             place(&window, true, side)?;
             window.show()?;
             watch_pointer(window, app.handle().clone());

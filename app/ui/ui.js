@@ -929,7 +929,7 @@ function switches() {
   document.querySelectorAll('[role=switch]').forEach(s => { s.ariaChecked = String(s.dataset.set === 'autostart' ? state.autostart : state.settings[s.dataset.set]); });
   $('#who').textContent = state.user?.email || '';
   $('#memory-now').textContent = t(state.settings.memory ? 'On' : 'Off');
-  $('#mic-name').textContent = state.settings.mic || t('Same as Windows');
+  $('#mic-name').textContent = state.settings.mic || t('Same as the computer');
   document.querySelectorAll('[data-side]:not(#bar)').forEach(b => { b.ariaChecked = String(b.dataset.side === side); });
   phone?.switches();
 }
@@ -952,7 +952,7 @@ async function guard() {
 }
 
 $('#mic-row').onclick = async () => {
-  // Windows only tells their names once a microphone has been opened.
+  // The system only tells their names once a microphone has been opened.
   let problem = '';
   const opening = tryMicrophone(true).catch(() => { problem = t('I can’t hear that one. Is it plugged in?'); });
   await Promise.race([opening, wait(1500)]);
@@ -962,7 +962,7 @@ $('#mic-row').onclick = async () => {
   const list = $('#mics');
   const draw = () => {
     list.replaceChildren(...['', ...names].map(name => {
-      const b = Object.assign(document.createElement('button'), { textContent: name || t('Same as Windows'), role: 'radio', ariaChecked: String(name === (state.settings.mic || '')) });
+      const b = Object.assign(document.createElement('button'), { textContent: name || t('Same as the computer'), role: 'radio', ariaChecked: String(name === (state.settings.mic || '')) });
       b.onclick = async () => {
         try { await invoke('set', { name: 'mic', value: name }); } catch { return; }
         state.settings.mic = name;

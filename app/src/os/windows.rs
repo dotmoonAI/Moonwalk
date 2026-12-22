@@ -517,6 +517,7 @@ pub fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) -> Result<(
 /// Windows needs no setting up.
 pub fn prepare() {}
 pub fn ready(_: &WebviewWindow) {}
+pub fn cut(_: &WebviewWindow, _: &[[f64; 4]], _: bool) {}
 /// Whether Moonwalk may see and use other apps. Windows lets every app.
 pub fn allowed() -> Result<(), String> { Ok(()) }
 

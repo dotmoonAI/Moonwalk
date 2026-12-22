@@ -152,8 +152,8 @@ function frost(w, h) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-let hasLight = 0;
-let dpr = 1;
+let hasLight = 0, drawn = null;
+let dpr = 1, detail = 1;
 
 /** What is behind the window: two little-endian sizes, then BGRA. `null` means dark glass. */
 export function setBehind(buffer) {
@@ -166,13 +166,15 @@ export function setBehind(buffer) {
   frost(w, h);
 }
 
+/** For a computer that draws this without a graphics card: the same glass, from fewer dots. */
+export function lighter() { detail = .6; resize(); }
+
 export function resize() {
-  dpr = Math.min(devicePixelRatio, 2);
+  dpr = Math.min(devicePixelRatio, 2) * detail;
   const [w, h] = [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
-  if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+  if (canvas.width !== w || canvas.height !== h) { [canvas.width, canvas.height] = [w, h]; drawn = null; }
 }
 
-let drawn = null;
 export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound }) {
   if (!gl) return;
   const show = b[2] - b[0] > 1;

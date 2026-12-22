@@ -1,5 +1,5 @@
 import { CARD, FullMoon } from './full.js';
-import { draw, loadMoon, resize, setBehind } from './glass.js';
+import { draw, loadMoon, resize, setBehind, lighter } from './glass.js';
 import { gift, LEAVES, LENGTH, TIED } from './gift.js';
 import { attend, converse, hearing, hush, level, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 import { choose, LINES, portuguese, t, translated } from './words.js';
@@ -69,11 +69,15 @@ function flow(target, next, r, pace = 1) {
   report();
 }
 
-let running = false, before = 0;
+// How long a picture takes here. Too long, and it draws less, so there's time left to hear you.
+let running = false, before = 0, took = 16, light = 0;
+const onward = () => light > 1 ? setTimeout(() => requestAnimationFrame(frame), Math.min(50, took * .7)) : requestAnimationFrame(frame);
 function wake() { if (!running) { running = true; before = performance.now(); requestAnimationFrame(frame); } }
 
 function frame(now) {
-  let left = Math.min(.05, (now - before) / 1000);
+  let left = Math.min(light ? .2 : .05, (now - before) / 1000); // fewer pictures, but never slower
+  if (now - before < 1000) took += (Math.min(120, now - before) - took) * .05;
+  if (took > 42 && light < 2) { if (++light === 1) lighter(); took = 16; }
   before = now;
   while (left > 0) {
     const t = Math.min(left, 1 / 240);
@@ -86,7 +90,7 @@ function frame(now) {
   }
   const sounding = waves();
   paint();
-  if (moving || sounding) requestAnimationFrame(frame);
+  if (moving || sounding) onward();
   else running = false;
 }
 

@@ -150,10 +150,12 @@ function waves() {
     const g = c.getContext('2d');
     tall ? g.setTransform(0, d, d, 0, 0, 0) : g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
-    const gap = 6, n = Math.floor(w / gap / 2);
+    // While it listens, your voice runs along the island both ways, from the moon outwards.
+    const both = mode === 'listening' && c.id === 'wave', hole = both ? 62 : 0;
+    const gap = 6, n = Math.min(past.you.length, Math.floor((w / 2 - hole) / gap));
     for (let i = 0; i < n; i++) {
-      for (const [who, side, ink] of [['moon', -1, '#fff'], ['you', 1, '#9fb8ff']]) {
-        const v = past[who][i], high = 3 + v * (h - 3) * (1 - i / n * .45), x = w / 2 + side * (i + .5) * gap;
+      for (const [who, side, ink] of [[both ? 'you' : 'moon', -1, both ? '#9fb8ff' : '#fff'], ['you', 1, '#9fb8ff']]) {
+        const v = past[who][i], high = 3 + v * (h - 3) * (1 - i / n * .45), x = w / 2 + side * (hole + (i + .5) * gap);
         g.fillStyle = v > .02 ? ink : '#ffffff80';
         g.beginPath();
         g.roundRect(x - 1.5, (h - high) / 2, 3, high, 1.5);
@@ -180,7 +182,7 @@ const MODES = {
   words: { w: 440, row: 40, r: 26 },
   ask: { w: 440, row: 40, r: 28 },
   island: { w: 560, row: 62, r: 31, gap: 14 },
-  listening: { w: 236, row: 54, r: 27, gap: 14, above: 48 },
+  listening: { w: 560, row: 62, r: 31, gap: 14, above: 48 },
 };
 let mode = 'idle';
 function be(next, words, pace = 1) {
@@ -204,7 +206,7 @@ function be(next, words, pace = 1) {
   aim(dark, next === 'idle' || next === 'status' ? .93 : .5, 90, 19);
 }
 
-/** A little "!" on the bar. If you haven't noticed after a while, it nudges. */
+/** The moon on the bar turns into a "!". If you haven't noticed after a while, it nudges. */
 let nudging = 0;
 function needsYou(yes) {
   clearInterval(nudging);
@@ -213,7 +215,7 @@ function needsYou(yes) {
   nudging = setInterval(() => {
     const [x, y] = wall(), i = x ? 0 : 1, by = (x || y) * 260;
     A.e[i].speed += by; A.e[i + 2].speed += by;
-    $('#need').animate([{ rotate: '0deg' }, { rotate: '-16deg' }, { rotate: '13deg' }, { rotate: '-7deg' }, { rotate: '0deg' }], { duration: 520 });
+    $('#mark path').animate([{ transform: 'none' }, { transform: 'scale(1.12,.8)', offset: .2 }, { transform: 'translateY(-5px) scale(.94,1.06)', offset: .5 }, { transform: 'scale(1.08,.9)', offset: .8 }, { transform: 'none' }], { duration: 620, easing: 'ease-in-out' });
     wake();
   }, 4000);
 }
@@ -489,6 +491,7 @@ async function hearYou() {
   const type = hint => { text.placeholder = hint; be('island', ''); goButton(); };
   text.placeholder = 'Listening';
   be('listening', '');
+  text.focus(); // typing always works, even now
   let recording;
   try {
     const promise = listen();

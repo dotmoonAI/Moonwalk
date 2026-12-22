@@ -43,12 +43,11 @@
 
   <section id="bar" class="view">
     <form id="row">
-      <button type="button" id="moon" aria-label="Moonwalk menu" aria-expanded="false"><svg><use href="#m"/></svg></button>
+      <button type="button" id="moon" aria-label="Moonwalk menu" aria-expanded="false"><svg><use href="#m"/></svg><svg id="mark" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 2.6c2.2 0 3.9 1.8 3.7 4l-1.2 12.2a2.5 2.5 0 0 1-5 0L8.3 6.6c-.2-2.2 1.5-4 3.7-4z"/><circle cx="12" cy="27.4" r="3"/></svg></button>
       <button type="button" id="open" aria-label="Talk to Moonwalk"></button>
       <span id="status" role="status"></span>
       <input id="text" aria-label="Tell Moonwalk what you want done" autocomplete="off" maxlength="4000">
       <canvas id="wave" aria-hidden="true"></canvas>
-      <b id="need" aria-hidden="true">!</b>
       <button id="go" aria-label="Talk"><svg viewBox="0 0 24 24"><path class="mic" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/><path class="send" d="M12 19V5M6 11l6-6 6 6"/><path class="halt" d="M8 8h8v8H8z"/></svg></button>
     </form>
     <p id="words" role="log"></p>
@@ -56,7 +55,7 @@
   </section>
 </main>
 
-<button id="orb" aria-label="Stop listening"><b aria-hidden="true">!</b></button>
+<button id="orb" aria-label="Stop listening"></button>
 
 <aside id="drop" class="shape">
   <button id="options" class="view">Options</button>

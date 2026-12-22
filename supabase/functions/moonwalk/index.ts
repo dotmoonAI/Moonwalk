@@ -9,7 +9,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
 // Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
-const MODELS = env('BRAIN_MODELS', 'gemini-4-hydrogen,gemini-helium,nvidia/nemotron-3.5-super-vl:free').split(',').map(m => m.trim()).filter(Boolean);
+const MODELS = env('BRAIN_MODELS', 'gemini-4-hydrogen,gemini-helium,nvidia/nemotron-3.5-super-vl:free,gemini-3.5-flash-lite').split(',').map(m => m.trim()).filter(Boolean);
 const VOICE = env('VOICE_ID', '536d3a5e000945adb7038665781a4aca');
 const LIMIT = Number(env('WEEKLY_LIMIT', '2000'));
 const COST = { think: 2, speak: 1, listen: 1, remember: 1 };
@@ -296,6 +296,8 @@ function rest(model: string, status: number, reason: string, why: Problem) {
 type Question = { instructions: string; content: Part[]; name: string; schema: unknown; max: number };
 type Part = { text: string } | { jpeg: string };
 
+// Hydrogen can't go lower. Flash-Lite forgets to ask before sending, and falls for tricks on the screen, unless it thinks first.
+const THINKING = [['hydrogen', 'LOW'], ['flash-lite', 'MEDIUM']];
 function google(model: string, q: Question, stream: boolean): [string, RequestInit] {
   return [`https://generativelanguage.googleapis.com/v1beta/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
     method: 'POST',
@@ -303,8 +305,8 @@ function google(model: string, q: Question, stream: boolean): [string, RequestIn
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: q.instructions }] },
       contents: [{ role: 'user', parts: q.content.map(p => 'text' in p ? p : { inlineData: { mimeType: 'image/jpeg', data: p.jpeg } }) }],
-      // Hydrogen always thinks a little, and that counts towards its length.
-      generationConfig: { maxOutputTokens: q.max + 4000, thinkingConfig: { thinkingLevel: model.includes('hydrogen') ? 'LOW' : 'MINIMAL' }, responseMimeType: 'application/json', responseJsonSchema: q.schema },
+      // Thinking counts towards the length.
+      generationConfig: { maxOutputTokens: q.max + 4000, thinkingConfig: { thinkingLevel: THINKING.find(([name]) => model.includes(name))?.[1] ?? 'MINIMAL' }, responseMimeType: 'application/json', responseJsonSchema: q.schema },
     }),
   }];
 }

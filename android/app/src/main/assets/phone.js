@@ -116,7 +116,7 @@
     wide,
     /** The setup is a card at the bottom, where your thumb is. */
     card(name) {
-      const tall = Math.min(H() - facts.bar - facts.low - 40, name === 'intro' ? Math.max(500, H() * .66) : $(`#${name}`).scrollHeight);
+      const tall = Math.min(H() - facts.bar - facts.low - 40, name === 'intro' || name === 'gift' ? Math.max(500, H() * .66) : $(`#${name}`).scrollHeight);
       const low = H() - facts.low - 14;
       return [12, low - tall, W() - 12, low];
     },

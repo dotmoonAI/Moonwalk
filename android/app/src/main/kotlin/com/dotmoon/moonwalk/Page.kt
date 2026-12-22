@@ -47,6 +47,7 @@ class Page(private val host: Host, facts: JSONObject, private val gone: () -> Un
         isHorizontalScrollBarEnabled = false
         settings.apply {
             javaScriptEnabled = true
+            domStorageEnabled = true // the lines it has recorded in Portuguese
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
             allowContentAccess = false

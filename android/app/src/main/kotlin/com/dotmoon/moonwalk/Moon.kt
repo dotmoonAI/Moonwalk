@@ -68,13 +68,15 @@ object Moon {
     fun wake(context: Context) {
         app = context
         file = File(app.filesDir, "settings.json")
-        settings = JSONObject("""{"voice":true,"met":false,"wake":false,"memory":true,"weather":true,"side":"top","mic":""}""")
+        settings = JSONObject("""{"voice":true,"met":false,"wake":false,"memory":true,"weather":true,"side":"top","lang":"phone","mic":""}""")
         try { JSONObject(file.readText()).let { saved -> saved.keys().forEach { if (settings.has(it)) settings.put(it, saved.get(it)) } } } catch (_: Exception) {}
         memory = Memory(File(app.filesDir, "memory"))
         net = Net(BuildConfig.SERVER, BuildConfig.KEY, File(app.filesDir, "session"), ::browse, ::landing)
     }
 
     fun on(setting: String) = settings.optBoolean(setting)
+    /** Follows the phone until you choose. The words are in app/ui/words.js. */
+    private val portuguese get() = when (settings.optString("lang")) { "pt" -> true; "en" -> false; else -> BuildConfig.GIFT || java.util.Locale.getDefault().language == "pt" }
     /** Signed in, allowed and introduced: nothing left to set up. */
     val ready get() = MoonService.now != null && on("met") && net.saved() != null
     fun may(permission: String) = app.checkSelfPermission(permission) == PERMISSION_GRANTED
@@ -99,18 +101,29 @@ object Moon {
     private fun landing(worked: Boolean): ByteArray {
         fun bytes(name: String) = app.assets.open(name).use { it.readBytes() }
         fun base64(name: String) = Base64.getEncoder().encodeToString(bytes(name))
-        val back = """<style>#back{position:fixed;inset:auto 0 max(3vh,24px);margin:auto;width:fit-content;padding:14px 26px;border-radius:99px;background:#fff;color:#000;font-weight:600;text-decoration:none}main{bottom:max(16vh,120px)}</style><a id="back" href="moonwalk://back">Back to Moonwalk</a><script>setTimeout(() => { location.href = 'moonwalk://back'; }, 2600)</script>"""
+        val back = """<style>#back{position:fixed;inset:auto 0 max(3vh,24px);margin:auto;width:fit-content;padding:14px 26px;border-radius:99px;background:#fff;color:#000;font-weight:600;text-decoration:none}main{bottom:max(16vh,120px)}</style><a id="back" href="moonwalk://back">{{back}}</a><script>setTimeout(() => { location.href = 'moonwalk://back'; }, 2600)</script>"""
+        val pt = portuguese
+        val (title, text) = when {
+            pt && worked -> "Pronto, entrou." to "O Moonwalk acordou. Voltando para ele."
+            pt -> "Não deu certo." to "Volte para o Moonwalk e tente de novo."
+            worked -> "You’re in." to "Moonwalk is awake. Taking you back."
+            else -> "That didn’t work." to "Go back to Moonwalk and try again."
+        }
         return (String(bytes("landing.html")) + back)
             .replace("/*MOON*/", String(bytes("moon.js")).replace("export ", ""))
             .replace("{{surface}}", base64("moon.webp"))
             .replace("{{font}}", base64("hanken-latin.woff2"))
             .replace("{{state}}", if (worked) "in" else "out")
-            .replace("{{title}}", if (worked) "You’re in." else "That didn’t work.")
-            .replace("{{text}}", if (worked) "Moonwalk is awake. Taking you back." else "Go back to Moonwalk and try again.")
+            .replace("{{lang}}", if (pt) "pt-BR" else "en")
+            .replace("{{title}}", title)
+            .replace("{{text}}", text)
+            .replace("{{by}}", if (pt) "Moonwalk, feito pela DotMoon" else "Moonwalk, made by DotMoon")
+            .replace("{{back}}", if (pt) "Voltar ao Moonwalk" else "Back to Moonwalk")
             .toByteArray()
     }
 
     suspend fun invoke(host: Host, name: String, a: JSONObject): Any? = when (name) {
+        "gift" -> if (!BuildConfig.GIFT) null else if (portuguese) "pt" else "en"
         "start" -> start(host)
         "sign_in" -> net.signIn(a.getString("provider")).json()
         "sign_out" -> { control.stop(Why.Asked); forget(); net.signOut() }
@@ -144,7 +157,7 @@ object Moon {
     fun allowed(): JSONObject = JSONObject().put("screen", MoonService.now != null).put("mic", may(RECORD_AUDIO)).put("place", may(ACCESS_COARSE_LOCATION))
 
     private suspend fun start(host: Host): JSONObject {
-        val all = JSONObject().put("settings", JSONObject(settings.toString())).put("version", BuildConfig.VERSION_NAME).put("allowed", allowed())
+        val all = JSONObject().put("settings", JSONObject(settings.toString())).put("portuguese", portuguese).put("version", BuildConfig.VERSION_NAME).put("allowed", allowed())
         // The island doesn't wait for the internet to show up.
         if (host is MoonService) return all.put("user", net.saved()?.json())
         return try {

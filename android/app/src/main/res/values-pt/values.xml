@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="summary">Faz as coisas no seu celular quando você pede</string>
+    <string name="what_it_does">O Moonwalk lê o que está na sua tela, toca, rola e digita por você. Só enquanto está fazendo algo que você pediu. O que ele lê nessa hora vai para a IA dele, para decidir o próximo passo. Ele nunca lê nem digita senhas, e pergunta antes de enviar, comprar ou apagar. Toque na tela e ele para.</string>
+</resources>

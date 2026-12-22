@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="name">Moonwalk</string>
+    <string name="name" translatable="false">Moonwalk</string>
     <string name="summary">Does things on your phone when you ask</string>
     <string name="what_it_does">Moonwalk reads what is on your screen, taps, scrolls and types for you. Only while it is working on something you asked for. What it reads then goes to its AI, to work out the next step. It never reads or types passwords, and it asks before it sends, buys or deletes. Touch the screen and it stops.</string>
     <color name="night">#000000</color>

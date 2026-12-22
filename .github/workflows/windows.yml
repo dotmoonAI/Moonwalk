@@ -48,6 +48,10 @@ jobs:
       - name: Open it, and measure it
         shell: pwsh
         run: ./tests/open.ps1
+      - run: cargo build --release --locked --features gift
+      - name: Set aside the gift edition
+        shell: pwsh
+        run: New-Item -ItemType Directory target/gift -Force | Out-Null; Copy-Item target/release/moonwalk.exe target/gift/
       - run: cargo build --release --locked --features driven
       - name: Drive it
         shell: pwsh
@@ -57,6 +61,10 @@ jobs:
         with:
           name: Moonwalk
           path: app/target/ship/moonwalk.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moonwalk-gift
+          path: app/target/gift/moonwalk.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

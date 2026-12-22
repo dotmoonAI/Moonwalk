@@ -109,8 +109,20 @@ try {
   sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
   await wait(3000);
   sh(`am start -n ${APP}/.OpenActivity`);
+  if (process.env.GIFT) {
+    await until('the gift is wrapped', () => ask(true, `document.querySelector('#gift.on.tied') && document.querySelector('#unwrap').textContent === 'Abrir'`), 60_000);
+    await wait(700); picture('gift');
+    await press(true, '#unwrap');
+    await wait(1100); picture('gift-opening');
+  }
   await until('the door shows', () => ask(true, `document.querySelector('#door.on') && !document.querySelector('[data-provider=google]').hidden`), 60_000);
   await wait(1500); picture('door');
+  await press(true, '#door [data-lang=pt]');
+  await until('it switches to Portuguese', () => ask(true, `document.querySelector('[data-provider=google]').textContent === 'Continuar com Google'`), 10_000);
+  await wait(800); picture('door-portuguese');
+  check('it kept the choice', await ask(true, `(async () => (await window.__TAURI__.core.invoke('start')).portuguese)()`) === true);
+  await press(true, '#door [data-lang=en]');
+  await until('and back', () => ask(true, `document.querySelector('[data-provider=google]').textContent === 'Continue with Google'`), 10_000);
 
   await press(true, '[data-provider=google]');
   await until('the browser opens', () => seen.authorize);

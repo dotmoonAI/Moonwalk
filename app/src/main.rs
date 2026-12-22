@@ -70,6 +70,12 @@ fn moon(app: &AppHandle) -> Reply<WebviewWindow> {
     app.get_webview_window("moon").ok_or("no window".into())
 }
 
+/// The language to wrap the gift in, if this copy is one.
+#[tauri::command]
+fn gift() -> Option<&'static str> {
+    words::gift().then(|| if words::portuguese() { "pt" } else { "en" })
+}
+
 #[tauri::command]
 async fn start(state: State<'_, App>) -> Reply<Value> {
     let settings = state.settings.lock().unwrap().clone();
@@ -365,7 +371,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, listen, usage, set, hear, quit
+            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, listen, usage, set, hear, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;

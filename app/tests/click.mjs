@@ -12,6 +12,16 @@ const run = async expression => {
   if (m.result.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description || JSON.stringify(m.result.exceptionDetails));
   return m.result.result.value;
 };
+const until = async (what, code) => { for (let i = 0; i < 120; i++) { if (await run(`return !!(${code})`)) return console.log(what); await wait(250); } throw new Error(`${what} never happened`); };
+if (process.argv[2]) {
+  if (process.argv[2] === 'wrapped') await until('the gift is wrapped, in Portuguese', `document.querySelector('#gift.on.tied') && document.querySelector('#unwrap').textContent === 'Abrir'`);
+  else {
+    await run(`document.querySelector('#unwrap').click()`);
+    await until('the moon is out, and in its place', `document.querySelector('#door.on') && !document.querySelector('.landing') && document.querySelector('#leave').textContent === 'Agora não'`);
+    if (!await run(`return localStorage.getItem('gift opened')`)) throw new Error('it would come wrapped again');
+  }
+  process.exit();
+}
 console.log('microphone:', await run(`try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return 'opened, ' + (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput').map(d => d.label).join(' | '); } catch (e) { return e.name + ': ' + e.message; }`));
 const call = (name, args = {}) => run(`return await window.__TAURI__.core.invoke('${name}', ${JSON.stringify(args)})`);
 const screen = await run('return [screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight]');

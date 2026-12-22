@@ -7,11 +7,15 @@ android {
         applicationId = "com.dotmoon.moonwalk"
         minSdk = 30 // the first Android that lets an accessibility service take a picture of the screen
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
         // Both are public by design. Row Level Security protects the data.
         buildConfigField("String", "SERVER", "\"https://fylqlenmittrkeksbmyw.supabase.co\"")
         buildConfigField("String", "KEY", "\"sb_publishable_Y5QWrq6JsFb824tDzddhzQ_rqTtEWPU\"")
+    }
+    defaultConfig {
+        // The edition DotMoon gives to friends: it comes wrapped, and it speaks Portuguese until you choose.
+        buildConfigField("boolean", "GIFT", providers.gradleProperty("gift").isPresent.toString())
     }
     signingConfigs {
         // Whoever holds this key can update the app, so it is never in the repository.

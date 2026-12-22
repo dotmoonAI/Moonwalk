@@ -1,4 +1,5 @@
 import { draw, loadMoon, resize, setBehind } from './glass.js';
+import { gift, LEAVES, LENGTH, TIED } from './gift.js';
 import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 import { choose, LINES, portuguese, t, translated } from './words.js';
 
@@ -239,15 +240,17 @@ async function opening() {
   middle(0, 0).forEach((v, i) => snap(A.e[i], v));
   snap(dark, .93);
   await lookBehind();
-  show(main, 'splash');
-  flow(A, middle(184, 184), 92, .55);
+  // A gift edition opens with the gift, once. Nothing shows Moonwalk's moon before that.
+  const lang = localStorage.getItem('gift opened') ? null : await invoke('gift').catch(() => null);
+  if (lang) useLanguage(lang === 'pt');
+  else { show(main, 'splash'); flow(A, middle(184, 184), 92, .55); }
   const progress = v => $('#splash').style.setProperty('--load', `${v}%`);
   progress(18);
   const jobs = [invoke('start').then(s => { state = s; }), loadMoon(), ...['intro-1', 'intro-2', 'intro-3', 'intro-4', 'intro-5', 'hello-1', 'done', 'stopped', 'confirm', 'offline'].map(load)];
   let done = 0;
   jobs.forEach(j => j.catch(() => {}).then(() => progress(18 + 82 * ++done / jobs.length)));
-  await Promise.all([Promise.allSettled(jobs), wait(1300)]);
-  await wait(350);
+  const loaded = Promise.all([Promise.allSettled(jobs), lang ? 0 : wait(1300)]);
+  if (lang) await unwrap(loaded); else { await loaded; await wait(350); }
   state ||= { settings: { voice: true, met: false }, providers: [], error: 'offline' };
   useLanguage(state.portuguese);
   liveOn(state.settings.side || 'top');
@@ -258,6 +261,47 @@ async function opening() {
   if (state.settings.met && !phone?.intro) return home();
   grow('intro');
   await intro();
+}
+
+/** The gift: tied up until you open it. Goes on once the moon is out and everything has loaded; the moon then flies to its place by itself. */
+function unwrap(loaded) {
+  const view = $('#gift'), canvas = $('#gift canvas'), began = performance.now() + 450;
+  const draw = gift(canvas, $('#dotmoon'), $('#m'));
+  show(main, 'gift');
+  grow('gift');
+  aim(dark, .93, 60, 16);
+  if (phone) { const [, top, , low] = phone.card('gift'); view.style.height = `${low - top}px`; }
+  setTimeout(() => view.classList.add('here'), 1000);
+  return new Promise(go => {
+    let opened = null, ready = false, left = false, last = performance.now();
+    loaded.then(() => { ready = true; });
+    const open = () => {
+      if (opened !== null || performance.now() < began + TIED * 1000 && !calm) return;
+      opened = calm ? LEAVES : 0;
+      localStorage.setItem('gift opened', 'yes');
+      view.classList.add('open');
+    };
+    const key = e => { if (e.key === 'Enter' || e.key === ' ') open(); };
+    $('#unwrap').onclick = canvas.onclick = open;
+    addEventListener('keydown', key);
+    setTimeout(() => view.classList.add('tied'), calm ? 0 : 450 + TIED * 1000);
+    requestAnimationFrame(function step(now) {
+      const by = Math.min(.05, (now - last) / 1000);
+      last = now;
+      if (opened !== null) opened = ready ? opened + by : Math.min(LEAVES, opened + by);
+      if (opened >= LEAVES && ready && !left) {
+        left = true;
+        removeEventListener('keydown', key);
+        if (!state?.user) main.classList.add('landing');
+        go();
+      }
+      const landing = main.classList.contains('landing');
+      if (opened >= LENGTH || left && !landing) { main.classList.remove('landing'); view.classList.remove('here', 'tied'); return; }
+      const box = view.getBoundingClientRect(), to = $('#door .moon').getBoundingClientRect();
+      draw(calm ? 3 : Math.max(0, (now - began) / 1000), opened, landing ? [to.x + to.width / 2 - box.x, to.y + to.height / 2 - box.y, to.width] : [box.width / 2, box.height * .36, 200]);
+      requestAnimationFrame(step);
+    });
+  });
 }
 
 function grow(view) {
@@ -274,11 +318,12 @@ async function arrive() {
   around(...phone.rest(), 0, 0).forEach((v, i) => snap(A.e[i], v));
   snap(dark, .93);
   state = await invoke('start');
+  useLanguage(state.portuguese);
   await loadMoon().catch(() => {});
   show(main, 'bar');
   be('idle', '', .7);
   living = true;
-  for (const clip of ['hello-1', 'done', 'confirm', 'offline']) load(clip).catch(() => {});
+  if (portuguese) rehearse(); else for (const clip of ['hello-1', 'done', 'confirm', 'offline']) load(clip).catch(() => {});
   await invoke('stage', { size: 'home' });
 }
 
@@ -288,7 +333,7 @@ const plain = e => portuguese ? translated(String(e)) : PLAIN[e] || String(e);
 // ---------- English or Portuguese ----------
 
 let refill = () => {}; // writes the sign-in screen's own words again
-/** Portuguese has no recordings, so Moonwalk says each line once, in its own voice, and keeps it on this PC. */
+/** Portuguese has no recordings, so Moonwalk says each line once, in its own voice, and keeps it here. */
 async function record(name) {
   const key = `voice ${LINES[name]}`, kept = localStorage.getItem(key);
   if (kept) return Uint8Array.from(atob(kept), c => c.charCodeAt(0)).buffer;
@@ -297,7 +342,7 @@ async function record(name) {
   return sound;
 }
 function useLanguage(yes) {
-  if (phone || !!yes === portuguese) return;
+  if (!!yes === portuguese) return;
   choose(yes);
   hush();
   recordings(portuguese ? record : null);
@@ -307,11 +352,10 @@ function useLanguage(yes) {
 async function rehearse() {
   if (!portuguese || !state.user || !state.settings.voice) return;
   for (const name of Object.keys(LINES)) {
-    if (state.settings.met && name.startsWith('intro')) continue;
+    if (state.settings.met && name.startsWith('intro') || phone && ['intro-4', 'intro-5', 'stopped'].includes(name)) continue;
     if (!portuguese || !await load(name).then(() => true, () => false)) return;
   }
 }
-if (!phone) document.querySelectorAll('.lang').forEach(l => { l.hidden = false; });
 document.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => {
   const yes = b.dataset.lang === 'pt';
   if (yes === portuguese) return;
@@ -346,7 +390,7 @@ function door() {
     };
     document.querySelectorAll('[data-provider]').forEach(b => b.onclick = async () => {
       const mine = ++asked;
-      if (phone) $('#note').textContent = 'Finish in your browser.';
+      if (phone) $('#note').textContent = t('Finish in your browser.');
       else waitOutside(() => back(t('Still signing in? Finish in your browser, or start again.')));
       try {
         state.user = await invoke('sign_in', { provider: b.dataset.provider });
@@ -467,7 +511,7 @@ async function intro() {
   addEventListener('keydown', esc);
   const pause = ms => Promise.race([wait(ms), skipping]);
   // The recorded lines talk about a mouse and a keyboard, so a phone says its own.
-  const own4 = 'Touch the screen, and I let go.', own5 = 'I live up here. Tap me when you need me.';
+  const own4 = t('Touch the screen, and I let go.'), own5 = t('I live up here. Tap me when you need me.');
   const fresh = new Map(phone && state.settings.voice ? [own4, own5].map(words => [words, invoke('speak', { text: words }).catch(() => null)]) : []);
   const aloud = async words => { const sound = await Promise.race([fresh.get(words), wait(2500)]); sound ? await play(sound) : await wait(2400); };
   // A Portuguese line may still be on its way the first time. The scene goes on without it.
@@ -684,7 +728,7 @@ async function begin(id, words, done, mine) {
   if (listening()) { turn++; stopListening(); }
   if (failed === 'stopped' || failed === 'declined') { hush(); return be('idle', ''); }
   if (failed === 'unheard') { be('island', ''); text.placeholder = t('Sorry, say that again?'); return goButton(); }
-  if (failed === 'grabbed' && phone) return caption('You’ve got it. I’ve stopped.', 1800);
+  if (failed === 'grabbed' && phone) return caption(t('You’ve got it. I’ve stopped.'), 1800);
   if (failed === 'grabbed') { clip('stopped'); return caption(t('You’ve got the mouse. I’ve stopped.'), 2600); }
   if (failed === 'offline') clip('offline');
   if (failed) return caption(plain(failed), 6000, true);
@@ -1016,7 +1060,7 @@ if (phone) phone.join({
   back() { if (dropped) closeDrop(); else if (mode === 'ask') answer(false); else if (mode !== 'idle') closeIsland(); },
   hello() {
     if (state.settings.voice) { play('hello-1').catch(() => {}); wake(); }
-    openIsland(state.user?.name ? `Hey, ${state.user.name}. What now?` : 'Hey. What are we doing?', false);
+    openIsland(state.user?.name ? t('Hey, {}. What now?', state.user.name) : t('Hey. What are we doing?'), false);
   },
 });
 phone && !phone.setup ? arrive() : opening();

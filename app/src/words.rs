@@ -12,12 +12,15 @@ static PORTUGUESE: AtomicBool = AtomicBool::new(false);
 
 pub fn choose(lang: Lang) {
     let yes = match lang {
-        Lang::Windows => is_portuguese(unsafe { GetUserDefaultUILanguage() }),
+        Lang::Windows => gift() || is_portuguese(unsafe { GetUserDefaultUILanguage() }),
         Lang::En => false,
         Lang::Pt => true,
     };
     PORTUGUESE.store(yes, Ordering::Relaxed);
 }
+
+/// Whether this is the edition for friends. The test version can be told to be one.
+pub fn gift() -> bool { cfg!(feature = "gift") || cfg!(feature = "driven") && std::env::var_os("MOONWALK_GIFT").is_some() }
 
 pub fn portuguese() -> bool { PORTUGUESE.load(Ordering::Relaxed) }
 

@@ -1,6 +1,5 @@
 @font-face{font-family:"Hanken Grotesk";font-weight:100 900;font-display:swap;src:url(hanken.woff2) format("woff2")}
 @font-face{font-family:"Hanken Grotesk";font-weight:100 900;font-display:swap;src:url(hanken-ext.woff2) format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA}
-@font-face{font-family:Doto;font-weight:100 900;font-display:swap;src:url(doto.woff2) format("woff2")}
 *{box-sizing:border-box;margin:0}
 :root{--pad:clamp(20px,4.4vw,72px)}
 html{background:#fff;color:#000;font:500 clamp(17px,1.25vw,19px)/1.6 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
@@ -8,7 +7,7 @@ header{position:sticky;z-index:1;top:0;padding:20px var(--pad);display:flex;just
 a,button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px} @media (hover:hover){:is(article a,button):hover{text-decoration-thickness:3px}}
 :focus-visible{outline:2px solid #000;outline-offset:5px;border-radius:2px}
 article{max-width:680px;margin:0 auto;padding:clamp(40px,11vh,120px) 20px 28px}
-h1{font:900 clamp(58px,13vw,132px)/.94 Doto,"Hanken Grotesk",system-ui,sans-serif;font-variation-settings:"ROND" 100;letter-spacing:-.055em;margin-left:-.04em}
+h1{font-size:clamp(54px,11vw,120px);font-weight:600;line-height:.98;letter-spacing:-.045em;margin-left:-.045em}
 .sub{font-size:1.2em;line-height:1.4;margin-top:22px;text-wrap:balance} .date{margin-top:10px;color:#666;font-size:15px}
 section{margin-top:52px} h2{font-size:1.45em;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:14px;text-wrap:balance} p,li{text-wrap:pretty;overflow-wrap:break-word}
 ul{list-style:none;padding:0} li{position:relative;padding-left:26px} li+li{margin-top:10px} li::before{content:"";position:absolute;left:2px;top:.56em;width:9px;height:9px;border-radius:50%;background:#000}

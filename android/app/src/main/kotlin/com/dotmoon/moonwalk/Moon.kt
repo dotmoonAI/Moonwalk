@@ -1,0 +1,197 @@
+package com.dotmoon.moonwalk
+
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.RECORD_AUDIO
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.provider.Settings
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Base64
+import kotlin.coroutines.resume
+
+class MoonwalkApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Moon.wake(this)
+    }
+}
+
+/** Whatever shows the page: the setup screen, or the island over everything. */
+interface Host {
+    val context: Context
+    fun tell(event: JSONObject)
+    fun solid(rects: JSONArray, modal: Boolean) {}
+    suspend fun focus() {}
+    fun unfocus() {}
+    fun keyboard() {}
+    suspend fun behind(width: Int, height: Int): ByteArray? = null
+    /** The opening is over: from here on it lives around the camera. */
+    fun home() {}
+    fun quit() {}
+}
+
+/** Everything the page can ask for. The same words as in the Windows app. */
+object Moon {
+    private lateinit var app: Context
+    private lateinit var file: File
+    private lateinit var settings: JSONObject
+    private lateinit var memory: Memory
+    lateinit var net: Net private set
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val control = Control()
+    private var chat = emptyList<JSONObject>()
+    /** What you said since it last updated its notes. */
+    private val unread = mutableListOf<String>()
+
+    fun wake(context: Context) {
+        app = context
+        file = File(app.filesDir, "settings.json")
+        settings = JSONObject("""{"voice":true,"met":false,"wake":false,"memory":true,"weather":true,"side":"top","mic":""}""")
+        try { JSONObject(file.readText()).let { saved -> saved.keys().forEach { if (settings.has(it)) settings.put(it, saved.get(it)) } } } catch (_: Exception) {}
+        memory = Memory(File(app.filesDir, "memory"))
+        net = Net(BuildConfig.SERVER, BuildConfig.KEY, File(app.filesDir, "session"), ::browse, ::landing)
+    }
+
+    fun on(setting: String) = settings.optBoolean(setting)
+    /** Signed in, allowed and introduced: nothing left to set up. */
+    val ready get() = MoonService.now != null && on("met") && net.saved() != null
+    fun may(permission: String) = app.checkSelfPermission(permission) == PERMISSION_GRANTED
+
+    private fun save() = file.writeText(settings.toString())
+    fun set(name: String, value: Any) {
+        if (!settings.has(name)) throw Problem("unknown setting")
+        if (name == "memory") unread.clear()
+        settings.put(name, value)
+        save()
+    }
+
+    /** Opens the browser as a sheet over Moonwalk. */
+    private fun browse(link: String) {
+        val sheet = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).putExtras(sheet).putExtra("android.support.customtabs.extra.COLOR_SCHEME", 2)
+        try { (SetupActivity.now ?: throw Problem("Open Moonwalk to sign in.")).startActivity(intent) }
+        catch (_: android.content.ActivityNotFoundException) { throw Problem("I need a web browser to sign you in.") }
+    }
+
+    /** The page the browser shows after signing in. Everything it needs travels inside it. */
+    private fun landing(worked: Boolean): ByteArray {
+        fun bytes(name: String) = app.assets.open(name).use { it.readBytes() }
+        fun base64(name: String) = Base64.getEncoder().encodeToString(bytes(name))
+        val back = """<style>#back{position:fixed;inset:auto 0 max(3vh,24px);margin:auto;width:fit-content;padding:14px 26px;border-radius:99px;background:#fff;color:#000;font-weight:600;text-decoration:none}main{bottom:max(16vh,120px)}</style><a id="back" href="moonwalk://back">Back to Moonwalk</a><script>setTimeout(() => { location.href = 'moonwalk://back'; }, 2600)</script>"""
+        return (String(bytes("landing.html")) + back)
+            .replace("/*MOON*/", String(bytes("moon.js")).replace("export ", ""))
+            .replace("{{surface}}", base64("moon.webp"))
+            .replace("{{font}}", base64("hanken-latin.woff2"))
+            .replace("{{state}}", if (worked) "in" else "out")
+            .replace("{{title}}", if (worked) "You’re in." else "That didn’t work.")
+            .replace("{{text}}", if (worked) "Moonwalk is awake. Taking you back." else "Go back to Moonwalk and try again.")
+            .toByteArray()
+    }
+
+    suspend fun invoke(host: Host, name: String, a: JSONObject): Any? = when (name) {
+        "start" -> start(host)
+        "sign_in" -> net.signIn(a.getString("provider")).json()
+        "sign_out" -> { control.stop(Why.Asked); chat = emptyList(); unread.clear(); net.signOut() }
+        "ask" -> ask(host, a)
+        "more" -> if (a.optBoolean("aside")) control.aside(a.getLong("id"), a.getString("text")) else control.hear(a.getLong("id"), a.getString("text"), a.getBoolean("done"))
+        "answer" -> control.answer(a.getBoolean("yes"))
+        "stop" -> control.stop(Why.Asked)
+        "speak" -> net.speak(a.getString("text"))
+        "listen" -> net.listen(Base64.getDecoder().decode(a.getString("bytes64")))
+        "usage" -> net.usage()
+        "set" -> set(a.getString("name"), a.get("value"))
+        "notes" -> memory.read(who()).first.json()
+        "erase" -> { chat = emptyList(); unread.clear(); memory.erase(who()) }
+        "place" -> place()
+        "solid" -> host.solid(a.getJSONArray("rects"), a.optBoolean("modal"))
+        "focus" -> host.focus()
+        "unfocus" -> host.unfocus()
+        "keyboard" -> host.keyboard()
+        "behind" -> host.behind(a.getInt("width"), a.getInt("height")) ?: throw Problem("no picture")
+        "stage" -> if (a.optString("size") == "home") host.home() else Unit
+        "setup" -> host.context.startActivity(Intent(app, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("intro", a.optBoolean("intro")))
+        "allow" -> allow(host, a.getString("what"))
+        "allowed" -> allowed()
+        "quit" -> host.quit()
+        else -> throw Problem("unknown command $name")
+    }
+
+    private fun who() = net.saved()?.email ?: throw Problem(SIGNED_OUT)
+    fun allowed(): JSONObject = JSONObject().put("screen", MoonService.now != null).put("mic", may(RECORD_AUDIO)).put("place", may(ACCESS_COARSE_LOCATION))
+
+    private suspend fun start(host: Host): JSONObject {
+        val all = JSONObject().put("settings", JSONObject(settings.toString())).put("version", BuildConfig.VERSION_NAME).put("allowed", allowed())
+        // The island doesn't wait for the internet to show up.
+        if (host is MoonService) return all.put("user", net.saved()?.json())
+        return try {
+            net.restore()?.let { all.put("user", it.json()) } ?: all.put("providers", JSONArray(net.providers()))
+        } catch (e: Problem) { all.put("providers", JSONArray()).put("error", e.text) }
+    }
+
+    private fun allow(host: Host, what: String) {
+        when (what) {
+            "screen" -> {
+                // Lands on Moonwalk's row, and lights it up where the phone knows how.
+                val us = "${app.packageName}/${MoonService::class.java.name}"
+                val spot = Bundle().apply { putString(":settings:fragment_args_key", us) }
+                host.context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", us).putExtra(":settings:show_fragment_args", spot))
+            }
+            "info" -> host.context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)))
+            "mic", "place" -> host.context.startActivity(Intent(app, AllowActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("what", if (what == "mic") RECORD_AUDIO else ACCESS_COARSE_LOCATION))
+        }
+    }
+
+    private suspend fun ask(host: Host, a: JSONObject): String {
+        val service = MoonService.now ?: throw Problem("I can’t reach the screen. Open Moonwalk and let me in again.")
+        val person = if (on("memory")) net.saved()?.email else null
+        val (notes, since) = person?.let(memory::read) ?: (Notes() to 0)
+        val before = chat
+        val request = Request(a.getLong("id"), a.getString("text"), a.getBoolean("done"), JSONArray(before), notes, a.optJSONObject("around") ?: JSONObject())
+        val (goal, said) = Agent(service.phone, net::think, control, host::tell).run(request)
+        chat = (chat + JSONObject().put("user", goal).put("moonwalk", said)).takeLast(8)
+        // It takes notes now and then, or right away when you tell it something about yourself.
+        if (person != null) {
+            unread += goal
+            if (unread.size >= 4 || Memory.worthNoting(goal)) {
+                val body = JSONObject().put("said", unread.joinToString("\n")).put("before", JSONArray(before.map { it.optString("user") })).put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory))
+                unread.clear()
+                scope.launch { try { note(person, net.remember(body), since) } catch (_: Problem) { /* it will notice again */ } }
+            }
+        }
+        return said
+    }
+
+    private fun note(person: String, answer: JSONObject, since: Int) {
+        if (!on("memory")) return
+        val list = answer.optJSONArray("notes") ?: return
+        memory.edit(person, (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map {
+            Edit(it.optString("file"), if (it.isNull("line")) null else it.optInt("line"), if (it.isNull("text")) null else it.optString("text"))
+        }, since)
+    }
+
+    /** Roughly where the phone is. The page rounds it to about ten kilometres before it goes anywhere. */
+    private suspend fun place(): JSONObject {
+        if (!may(ACCESS_COARSE_LOCATION)) throw Problem("not allowed")
+        val finder = app.getSystemService(LocationManager::class.java)
+        val ways = finder.getProviders(true)
+        val known = ways.mapNotNull { try { finder.getLastKnownLocation(it) } catch (_: SecurityException) { null } }.maxByOrNull { it.time }
+        val spot = known?.takeIf { System.currentTimeMillis() - it.time < 3 * 3_600_000 } ?: withTimeoutOrNull(10_000) {
+            val way = ways.firstOrNull { it == LocationManager.NETWORK_PROVIDER } ?: ways.firstOrNull() ?: return@withTimeoutOrNull null
+            suspendCancellableCoroutine { waiting ->
+                val cancel = CancellationSignal().also { c -> waiting.invokeOnCancellation { c.cancel() } }
+                try { finder.getCurrentLocation(way, cancel, app.mainExecutor) { if (waiting.isActive) waiting.resume(it) } }
+                catch (_: SecurityException) { waiting.resume(null) }
+            }
+        } ?: known ?: throw Problem("no place")
+        return JSONObject().put("lat", spot.latitude).put("lon", spot.longitude)
+    }
+}

@@ -1,0 +1,1 @@
+-keepclassmembers class com.dotmoon.moonwalk.Page$Native { @android.webkit.JavascriptInterface <methods>; }

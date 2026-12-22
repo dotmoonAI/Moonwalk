@@ -238,7 +238,7 @@ fn read_callback(line: &str) -> Option<Result<String, String>> {
 /// The page the browser shows after signing in. Everything it needs travels inside it.
 fn landing(worked: bool) -> String {
     use base64::engine::general_purpose::STANDARD;
-    include_str!("landing.html")
+    include_str!("../ui/landing.html")
         .replace("/*MOON*/", &include_str!("../ui/moon.js").replace("export ", ""))
         .replace("{{surface}}", &STANDARD.encode(include_bytes!("../ui/moon.webp")))
         .replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2")))

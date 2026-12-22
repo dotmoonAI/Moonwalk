@@ -53,14 +53,17 @@ const asked = [new URLSearchParams(location.search).get('lang'), Intl.DateTimeFo
 const $ = q => document.querySelector(q), still = matchMedia('(prefers-reduced-motion: reduce)').matches, put = (q, t) => $(q).setAttribute('transform', t);
 document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : lang; $('h1').textContent = L[0]; $('p').textContent = L[1]; $('.go').textContent = L[2];
 /* DotMoon is the zero. It looks for the page, leans on a 4 that can't take it, and puts it back as if nothing happened. */
-const me = { x: 450, lean: 0, hop: 0, l: [318, 262], r: [582, 262], look: [0, 0], see: [0, 0], fell: 0, wide: 0, dust: 9, mouse: -9999, at: [0, 0] }; let held = false, last = 0;
+const me = { x: 450, lean: 0, hop: 0, l: [318, 262], r: [582, 262], look: [0, 0], see: [0, 0], fell: 0, foot: 878, wide: 0, dust: 9, mouse: -9999, at: [0, 0] }; let held = false, last = 0;
 const ease = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, mix = (a, b, k) => a + (b - a) * k;
 const spend = (ms, f = () => {}, how = ease) => new Promise(done => { let k = 0, was = performance.now(); const go = t => { if (!held) k = Math.min(1, k + Math.max(0, t - was) / ms); was = t; f(how(k)); k < 1 || held ? requestAnimationFrame(go) : done(); }; requestAnimationFrame(go); });
 const to = (ms, goal, how) => { const from = { ...me }; return spend(ms, k => { for (const q in goal) me[q] = Array.isArray(goal[q]) ? goal[q].map((v, i) => mix(from[q][i], v, k)) : mix(from[q], goal[q], k); }, how); };
+// Where the tip of the 4's arm is, however it's lying. That's where DotMoon takes hold of it, and doesn't let go until it stands.
+const tip = () => { const a = me.fell * Math.PI / 180, c = Math.cos(a), n = Math.sin(a), x = -226, y = -98; return [me.foot + x * c - y * n, 362 + x * n + y * c]; };
 function draw(t = 0) {
+  if (me.grip) me.r = tip();
   const dt = Math.min(.04, (t - last) / 1000 || 0); last = t; me.dust += dt; const breath = still ? 0 : .01 * Math.sin(t / 420), blink = !still && !me.wide && t % 3900 < 150 ? Math.sin(t % 3900 / 150 * Math.PI) : 0;
   const box = $('#show').getBoundingClientRect(), dx = me.at[0] - box.left - box.width / 2, dy = me.at[1] - box.top - box.height * .7, d = Math.hypot(dx, dy) || 1, far = Math.min(1, d / 170), goal = held ? [0, -3] : me.free && t - me.mouse < 1500 ? [dx / d * 15 * far, dy / d * 15 * far] : me.look; me.see = me.see.map((v, i) => v + (goal[i] - v) * (still ? 1 : 1 - Math.exp(-dt * 12)));
-  put('#a', 'translate(150 362)'); put('#b', `translate(878 362) rotate(${me.fell}) translate(-128 0)`);
+  put('#a', 'translate(150 362)'); put('#b', `translate(${me.foot} 362) rotate(${me.fell}) translate(-128 0)`);
   put('#zero', `translate(${me.x} ${363 - me.hop}) scale(${1.5 * (1 + breath)} ${1.5 * (1 - breath)}) rotate(${me.lean}) translate(0 -101)`); put('#eyes', `translate(${me.see[0]} ${me.see[1]})`); put('#l', `translate(${me.l[0]} ${me.l[1] - me.hop})`); put('#r', `translate(${me.r[0]} ${me.r[1] - me.hop})`);
   [...$('#eyes').children].forEach((e, i) => { const h = 30 + 10 * me.wide - 26 * blink; e.setAttribute('height', h); e.setAttribute('y', (i ? 61 : 53) - h / 2); });
   const s = me.dust / .4, far2 = 1 - (1 - Math.min(1, s)) ** 3; $('#dust').setAttribute('d', s > 1 ? '' : [-160, -128, -52, -20].map(a => { const c = Math.cos(a * Math.PI / 180), n = Math.sin(a * Math.PI / 180); return `M${800 + c * (30 + 70 * s)} ${346 + n * (30 + 70 * s)}L${800 + c * (34 + 92 * far2)} ${346 + n * (34 + 92 * far2)}`; }).join(''));
@@ -74,9 +77,11 @@ async function life() {
     me.look = [15, 2]; await to(500, { l: [318, 262], r: [530, 196], lean: 7 }); await spend(800);          // and right
     me.look = [2, -10]; await to(500, { r: [582, 262], lean: 0 }); await spend(500);
     me.look = [-10, -8]; await to(620, { x: 474, lean: 11, r: [655, 214] }); await spend(700);                // nothing. It leans on the 4, very relaxed
-    me.look = [15, -4]; me.wide = 1; to(620, { fell: 90 }, t => t < .72 ? (t / .72) ** 3 : 1 - .07 * Math.sin((t - .72) / .28 * Math.PI)).then(() => {}); await spend(440); me.dust = 0; me.look = [15, 8]; await to(260, { hop: 34, lean: -5, x: 446, r: [600, 236] }); await to(200, { hop: 0 });
+    me.look = [15, -4]; me.wide = 1; to(620, { fell: 90, foot: 640 }, t => t < .72 ? (t / .72) ** 3 : 1 - .07 * Math.sin((t - .72) / .28 * Math.PI)).then(() => {}); await spend(440); me.dust = 0; me.look = [15, 8]; await to(260, { hop: 34, lean: -5, x: 446, r: [600, 236] }); await to(200, { hop: 0 });
     await spend(900); me.look = [0, 0]; await spend(900);                                                    // did you see that?
-    me.wide = 0; me.look = [15, 6]; await to(420, { x: 500, lean: 9, r: [676, 312] }); await to(800, { fell: 0, r: [655, 214], x: 474 }); await spend(150); smile(true); await to(420, { x: 450, lean: 0, r: [582, 262] });
+    me.wide = 0; me.look = [14, -8]; await to(520, { x: 494, lean: 13, r: [tip()[0], tip()[1]] }); me.grip = true; await spend(260);
+    me.look = [15, -4]; await to(420, { fell: 76, foot: 672, lean: 5, x: 486 }); await to(260, { fell: 90, foot: 640, lean: 13, x: 494 }, t => t * t); await spend(240);      // heavy
+    me.look = [15, 0]; await to(1000, { fell: 0, foot: 878, lean: 2, x: 480 }); me.grip = false; await spend(150); smile(true); await to(420, { x: 450, lean: 0, r: [582, 262] });
     for (let i = 0; i < 2; i++) { await to(150, { hop: 24 }); await to(150, { hop: 0 }); } await spend(500); smile(false); me.free = true; await spend(5200); me.free = false;
   }
 }

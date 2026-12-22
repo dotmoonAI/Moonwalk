@@ -65,8 +65,14 @@ async function type(text) {
   await press(false, '#text');
   await until('the keyboard is there', () => /mInputShown=true/.test(sh('dumpsys input_method')));
   await wait(1500); // a real finger needs longer too
-  sh(`input text ${text.replaceAll(' ', '%s')}`);
-  await until('it hears the keys', async () => (await ask(false, `document.querySelector('#text').value`)) === text);
+  const there = () => ask(false, `document.querySelector('#text').value`);
+  const put = () => sh(`input text ${text.replaceAll(' ', '%s')}`);
+  put();
+  // The first time, a slow phone says the keyboard is up before it has drawn it, and the first letters are lost.
+  // Someone looking at the screen would wait, so do it again now that it is really there.
+  for (let i = 0; i < 20 && await there() !== text; i++) await wait(500);
+  if (await there() !== text) { console.log(`     (the keyboard was late: "${await there()}")`); for (const _ of await there()) sh('input keyevent 67'); await wait(500); put(); }
+  await until('it hears the keys', async () => (await there()) === text);
 }
 
 const failed = [];

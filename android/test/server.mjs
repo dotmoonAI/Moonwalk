@@ -39,6 +39,8 @@ function answer(line) {
   if (words.startsWith('hello')) return says('Hey hey.');
   if (!last) return does('open', { text: 'Settings' });
   const row = id(line.screen, /Network & internet/);
+  // On a slow phone the old page can still be up right after the tap. One tap is enough.
+  if (last === 'click') return [{ serverContent: { inputTranscription: { text: 'Open settings and then the internet' } } }, ...says('There’s your internet.')];
   return row !== null && line.done.length < 5 ? does('click', { id: row }) : [{ serverContent: { inputTranscription: { text: 'Open settings and then the internet' } } }, ...says('There’s your internet.')];
 }
 function hear(line, m) {

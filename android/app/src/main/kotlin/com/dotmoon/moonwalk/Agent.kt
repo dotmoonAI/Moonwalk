@@ -288,7 +288,10 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
                 "type" -> "Typing"
                 "keys" -> when (step.text) { "back" -> "Going back"; "home" -> "Going home"; "enter" -> "Pressing enter"; else -> "Opening ${step.text}" }
                 "scroll" -> "Scrolling"
-                "open" -> "Opening ${short(step.text.orEmpty().removePrefix("https://").removePrefix("www."))}"
+                "open" -> "Opening " + when (step.text.orEmpty().substringBefore(':', "").lowercase()) {
+                    "sms", "smsto" -> "Messages"; "tel" -> "Phone"; "mailto" -> "Mail"; "geo" -> "Maps"
+                    else -> short(step.text.orEmpty().removePrefix("https://").removePrefix("www."))
+                }
                 "look" -> "Looking"
                 else -> "Waiting"
             }

@@ -118,6 +118,12 @@ class AgentTest {
         }
     }
 
+    @Test fun `says what it opens in plain words`() {
+        val screen = Screen("Home", "launcher", emptyList())
+        for ((link, words) in mapOf("sms:Bea" to "Opening Messages", "tel:112" to "Opening Phone", "https://www.example.com" to "Opening example.com", "Spotify" to "Opening Spotify"))
+            assertEquals(words, Agent.label(Step("open", null, link), screen))
+    }
+
     @Test fun `acts while the plan is still being written`() = runTest {
         val hands = FakeHands(this, "Play")
         val answer = agent(hands) { listOf(say(""), step("open", "Spotify"), step("click", id = 0), end(true)) }.run(request("play"))

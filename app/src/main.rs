@@ -1,0 +1,299 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod agent;
+mod cursor;
+mod desktop;
+mod keys;
+mod net;
+mod safety;
+
+use agent::{Control, Why};
+use desktop::Desktop;
+use net::Net;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Once it lives at the top of the screen, the window is only this big.
+const HOME: (f64, f64) = (760.0, 600.0);
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(default)]
+struct Settings {
+    voice: bool,
+    met: bool,
+}
+impl Default for Settings {
+    fn default() -> Self { Self { voice: true, met: false } }
+}
+
+struct App {
+    net: Arc<Net>,
+    desktop: Desktop,
+    control: Arc<Control>,
+    chat: Mutex<Vec<Value>>,
+    settings: Mutex<Settings>,
+    file: PathBuf,
+    /// Where the glass is, in window pixels. Clicks anywhere else go through.
+    solid: Mutex<Vec<[f64; 4]>>,
+}
+
+type Reply<T> = Result<T, String>;
+
+fn moon(app: &AppHandle) -> Reply<WebviewWindow> {
+    app.get_webview_window("moon").ok_or("no window".into())
+}
+
+#[tauri::command]
+async fn start(state: State<'_, App>) -> Reply<Value> {
+    let settings = state.settings.lock().unwrap().clone();
+    let base = json!({ "settings": settings, "autostart": autostart::on(), "version": env!("CARGO_PKG_VERSION") });
+    let with = |more: Value| {
+        let mut all = base.clone();
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        Ok(all)
+    };
+    match state.net.restore().await {
+        Ok(Some(user)) => with(json!({ "user": user })),
+        Ok(None) => match state.net.providers().await {
+            Ok(providers) => with(json!({ "providers": providers })),
+            Err(error) => with(json!({ "providers": [], "error": error })),
+        },
+        Err(error) => with(json!({ "providers": [], "error": error })),
+    }
+}
+
+#[tauri::command]
+async fn sign_in(app: AppHandle, state: State<'_, App>, provider: String) -> Reply<net::User> {
+    let user = state.net.sign_in(&provider).await?;
+    let _ = moon(&app)?.set_focus();
+    Ok(user)
+}
+
+#[tauri::command]
+async fn sign_out(state: State<'_, App>) -> Reply<()> {
+    state.control.stop(Why::Asked);
+    state.chat.lock().unwrap().clear();
+    state.net.sign_out().await;
+    Ok(())
+}
+
+/// "full" covers the screen for the opening. "home" shrinks to the top, in the same place.
+#[tauri::command]
+async fn stage(app: AppHandle, size: String) -> Reply<()> {
+    let window = moon(&app)?;
+    place(&window, size == "full").map_err(|e| e.to_string())
+}
+
+fn place(window: &WebviewWindow, full: bool) -> tauri::Result<()> {
+    let Some(monitor) = window.primary_monitor()? else { return Ok(()) };
+    let (scale, at, size) = (monitor.scale_factor(), *monitor.position(), *monitor.size());
+    let (w, h) = if full { (size.width as i32, size.height as i32) } else { ((HOME.0 * scale) as i32, (HOME.1 * scale) as i32) };
+    window.set_size(PhysicalSize::new(w as u32, h as u32))?;
+    window.set_position(PhysicalPosition::new(at.x + (size.width as i32 - w) / 2, at.y))
+}
+
+#[tauri::command]
+fn solid(state: State<'_, App>, rects: Vec<[f64; 4]>) {
+    *state.solid.lock().unwrap() = rects;
+}
+
+/// The picture behind the glass, at a quarter of the size: [width, height] then BGRA.
+#[tauri::command]
+async fn behind(app: AppHandle) -> Reply<Response> {
+    let window = moon(&app)?;
+    let (at, size) = (window.outer_position().map_err(|e| e.to_string())?, window.outer_size().map_err(|e| e.to_string())?);
+    let raw = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let r = [at.x, at.y, at.x + size.width as i32, at.y + size.height as i32];
+    let (w, h) = ((size.width / 4) as i32, (size.height / 4) as i32);
+    let pixels = tauri::async_runtime::spawn_blocking(move || {
+        glass::hidden(raw, || desktop::grab(r, w, h))
+    }).await.map_err(|e| e.to_string())?.ok_or("no picture")?;
+    let mut out = Vec::with_capacity(pixels.len() + 8);
+    out.extend((w as u32).to_le_bytes());
+    out.extend((h as u32).to_le_bytes());
+    out.extend(pixels);
+    Ok(Response::new(out))
+}
+
+#[tauri::command]
+fn focus(app: AppHandle) -> Reply<()> {
+    moon(&app)?.set_focus().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn ask(app: AppHandle, state: State<'_, App>, text: String) -> Reply<String> {
+    let goal: String = text.trim().chars().take(4000).collect();
+    let chat = state.chat.lock().unwrap().clone();
+    let events = app.clone();
+    let tell: agent::Say = Arc::new(move |value| { let _ = events.emit_to("moon", "moon", value); });
+    let result = agent::run(goal.clone(), chat, state.desktop.clone(), state.net.clone(), state.control.clone(), tell).await;
+    if let Ok(said) = &result {
+        let mut chat = state.chat.lock().unwrap();
+        chat.push(json!({ "user": goal, "moonwalk": said }));
+        let extra = chat.len().saturating_sub(8);
+        chat.drain(..extra);
+    }
+    result
+}
+
+#[tauri::command]
+fn answer(state: State<'_, App>, yes: bool) { state.control.answer(yes) }
+
+#[tauri::command]
+fn stop(state: State<'_, App>) { state.control.stop(Why::Asked) }
+
+#[tauri::command]
+async fn speak(state: State<'_, App>, text: String) -> Reply<Response> {
+    state.net.speak(&text).await.map(Response::new)
+}
+
+#[tauri::command]
+async fn listen(state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Reply<String> {
+    let tauri::ipc::InvokeBody::Raw(wav) = request.body() else { return Err("no sound".into()) };
+    state.net.listen(wav.clone()).await
+}
+
+#[tauri::command]
+async fn usage(state: State<'_, App>) -> Reply<Value> { state.net.usage().await }
+
+#[tauri::command]
+fn set(state: State<'_, App>, name: String, on: bool) -> Reply<()> {
+    if name == "autostart" {
+        return autostart::set(on);
+    }
+    let mut settings = state.settings.lock().unwrap();
+    match name.as_str() {
+        "voice" => settings.voice = on,
+        "met" => settings.met = on,
+        _ => return Err("unknown setting".into()),
+    }
+    std::fs::write(&state.file, serde_json::to_vec(&*settings).unwrap_or_default()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) { app.exit(0) }
+
+mod glass {
+    use windows::Win32::{Foundation::HWND, Graphics::Dwm::DwmFlush, UI::WindowsAndMessaging::*};
+
+    /// Leaves Moonwalk out of the picture for an instant. The rest of the time it shows up
+    /// in screenshots and recordings like any other app.
+    pub fn hidden<R>(raw: isize, take: impl FnOnce() -> R) -> R {
+        let window = HWND(raw as *mut _);
+        unsafe {
+            let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+            let _ = DwmFlush();
+            let _ = DwmFlush();
+            let result = take();
+            let _ = SetWindowDisplayAffinity(window, WDA_NONE);
+            result
+        }
+    }
+}
+
+mod autostart {
+    use windows::{core::{w, HSTRING}, Win32::{Foundation::ERROR_SUCCESS, System::Registry::*}};
+
+    const PATH: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    const NAME: windows::core::PCWSTR = w!("Moonwalk");
+
+    pub fn on() -> bool {
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, PATH, NAME, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
+    }
+
+    pub fn set(on: bool) -> Result<(), String> {
+        let result = unsafe {
+            if on {
+                let path = std::env::current_exe().map_err(|e| e.to_string())?;
+                let value = HSTRING::from(format!("\"{}\"", path.display()));
+                RegSetKeyValueW(HKEY_CURRENT_USER, PATH, NAME, REG_SZ.0, Some(value.as_ptr() as *const _), (value.len() as u32 + 1) * 2)
+            } else {
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, PATH, NAME)
+            }
+        };
+        if result == ERROR_SUCCESS { Ok(()) } else { Err("Windows didn’t allow that.".into()) }
+    }
+}
+
+/// Lets clicks through wherever there is no glass, and remembers the app the user is in.
+fn watch_pointer(window: WebviewWindow, app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut through = None;
+        loop {
+            desktop::remember_target();
+            let (Ok(at), Ok(size), Ok(scale)) = (window.outer_position(), window.outer_size(), window.scale_factor()) else { return };
+            let p = desktop::mouse();
+            let near = p.x >= at.x && p.y >= at.y && p.x < at.x + size.width as i32 && p.y < at.y + size.height as i32;
+            let (x, y) = ((p.x - at.x) as f64 / scale, (p.y - at.y) as f64 / scale);
+            let touching = near && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
+            if through != Some(!touching) {
+                through = Some(!touching);
+                let _ = window.set_ignore_cursor_events(!touching);
+            }
+            std::thread::sleep(Duration::from_millis(if near { 12 } else { 70 }));
+        }
+    });
+}
+
+fn main() {
+    let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| { let _ = app.emit_to("moon", "moon", json!({ "kind": "summon" })); }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _, event| {
+            if event.state() == ShortcutState::Pressed {
+                desktop::remember_target();
+                let _ = app.emit_to("moon", "moon", json!({ "kind": "summon" }));
+            }
+        }).build())
+        .invoke_handler(tauri::generate_handler![
+            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, stop, speak, listen, usage, set, quit
+        ])
+        .setup(move |app| {
+            let folder = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&folder)?;
+            let file = folder.join("settings.json");
+            let settings = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            app.manage(App {
+                net: Arc::new(Net::new(folder)),
+                desktop: Desktop::new(),
+                control: Arc::default(),
+                chat: Mutex::default(),
+                settings: Mutex::new(settings),
+                file,
+                solid: Mutex::default(),
+            });
+            // Another app may already own the shortcut. Moonwalk still opens from the notch.
+            let shortcut = app.global_shortcut().register(summon).is_ok();
+
+            let window = WebviewWindowBuilder::new(app, "moon", WebviewUrl::App("index.html".into()))
+                .title("Moonwalk")
+                .initialization_script(format!("window.shortcutWorks={shortcut}"))
+                .position(0.0, 0.0)
+                .inner_size(HOME.0, HOME.1)
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .resizable(false)
+                .maximizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .visible(false)
+                // The page is only ever our own files, so the microphone needs no browser prompt.
+                .additional_browser_args("--autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-networking --renderer-process-limit=1")
+                .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
+                .build()?;
+            place(&window, true)?;
+            window.show()?;
+            watch_pointer(window, app.handle().clone());
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("Moonwalk could not start");
+}

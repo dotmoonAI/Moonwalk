@@ -1,0 +1,108 @@
+//! What Moonwalk must ask about first. These rules run on the computer, so they hold
+//! even if the model forgets, or something on screen tries to talk it round.
+
+use crate::desktop::{Element, Step};
+
+const RISKY: &[&str] = &[
+    // English
+    "send", "delete", "remove", "erase", "discard", "buy", "pay", "purchase", "order", "checkout", "subscribe", "submit", "publish",
+    "post", "tweet", "reply", "transfer", "uninstall", "format", "reset", "unsubscribe", "donate", "sign", "authorize", "install",
+    // Portuguese
+    "enviar", "excluir", "apagar", "deletar", "remover", "descartar", "comprar", "pagar", "pedido", "finalizar", "assinar", "publicar",
+    "postar", "responder", "transferir", "desinstalar", "formatar", "redefinir", "autorizar", "instalar",
+];
+const SHELLS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe", "openconsole.exe", "wt.exe", "regedit.exe"];
+
+/// Returns the question to ask, or nothing if the step is fine to just do.
+pub fn question(step: &Step, element: Option<&Element>, process: &str) -> Option<String> {
+    if let Some(ask) = step.ask.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        return Some(ask.chars().take(140).collect());
+    }
+    let action = step.action.as_str();
+    let keys = step.text.as_deref().unwrap_or("").to_lowercase().replace(' ', "");
+    if SHELLS.contains(&process) && matches!(action, "type" | "keys") {
+        return Some("Type into a command window?".into());
+    }
+    if action == "keys" && keys.split('+').any(|k| k == "win") {
+        return Some(format!("Press {keys}?"));
+    }
+    if action == "keys" && matches!(keys.as_str(), "shift+delete" | "shift+del" | "ctrl+enter" | "alt+f4") {
+        return Some(format!("Press {keys}?"));
+    }
+    if action.ends_with("click") {
+        if let Some(e) = element {
+            let risky = e.role != "text" && e.name.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| RISKY.contains(&w));
+            if risky {
+                return Some(format!("Press “{}”?", e.name));
+            }
+        }
+    }
+    None
+}
+
+/// Picks the installed app a spoken name means.
+pub fn best_app(apps: &[(String, String)], wanted: &str) -> Option<(String, String)> {
+    let wanted = wanted.trim().to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    let rank = |name: &str| {
+        let name = name.to_lowercase();
+        if name == wanted { Some(0) }
+        else if name.starts_with(&wanted) { Some(1) }
+        else if name.split_whitespace().any(|w| w == wanted) { Some(2) }
+        else if name.contains(&wanted) { Some(3) }
+        else { None }
+    };
+    apps.iter()
+        .filter(|(name, _)| !name.to_lowercase().contains("uninstall"))
+        .filter_map(|app| rank(&app.0).map(|r| (r, app.0.len(), app)))
+        .min_by_key(|(r, len, _)| (*r, *len))
+        .map(|(_, _, app)| app.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(action: &str, text: &str) -> Step {
+        Step { action: action.into(), text: Some(text.into()), ..Default::default() }
+    }
+    fn button(name: &str) -> Element {
+        Element { role: "button", name: name.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn asks_before_things_you_cannot_undo() {
+        for name in ["Send", "Delete forever", "Pay now", "Enviar", "Excluir conversa"] {
+            assert!(question(&step("click", ""), Some(&button(name)), "app.exe").is_some(), "{name}");
+        }
+        for name in ["Save", "Next", "Sender details", "Settings"] {
+            assert!(question(&step("click", ""), Some(&button(name)), "app.exe").is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn asks_before_command_windows_and_windows_keys() {
+        assert!(question(&step("type", "dir"), None, "powershell.exe").is_some());
+        assert!(question(&step("keys", "Win + R"), None, "notepad.exe").is_some());
+        assert!(question(&step("type", "hi"), None, "notepad.exe").is_none());
+        assert!(question(&step("keys", "ctrl+s"), None, "notepad.exe").is_none());
+    }
+
+    #[test]
+    fn the_model_can_ask_too() {
+        let s = Step { action: "click".into(), ask: Some("Send it to Bea?".into()), ..Default::default() };
+        assert_eq!(question(&s, None, "x").as_deref(), Some("Send it to Bea?"));
+    }
+
+    #[test]
+    fn finds_the_app_you_meant() {
+        let apps: Vec<_> = ["Uninstall Discord", "Discord", "Microsoft Edge", "Notepad++", "Notepad"].iter().map(|n| (n.to_string(), n.to_string())).collect();
+        assert_eq!(best_app(&apps, "discord").unwrap().0, "Discord");
+        assert_eq!(best_app(&apps, "edge").unwrap().0, "Microsoft Edge");
+        assert_eq!(best_app(&apps, "notepad").unwrap().0, "Notepad");
+        assert!(best_app(&apps, "photoshop").is_none());
+        assert!(best_app(&apps, " ").is_none());
+    }
+}

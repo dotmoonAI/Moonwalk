@@ -1,0 +1,23 @@
+# Opens Moonwalk on a real Windows desktop, takes pictures, and checks its size and memory.
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Picture($name) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($image)
+  $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $image.Save("$PSScriptRoot/$name.png")
+}
+function Memory {
+  $all = Get-CimInstance Win32_Process
+  $ids = @($app.Id)
+  do { $n = $ids.Count; $ids = @($all | Where-Object { $_.ProcessId -in $ids -or $_.ParentProcessId -in $ids } | ForEach-Object ProcessId) } while ($ids.Count -gt $n)
+  $parts = Get-Process -Id $ids -ErrorAction SilentlyContinue
+  "{0:n0} MB private across {1} processes; Moonwalk itself {2:n0} MB" -f (($parts | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), $parts.Count, ((Get-Process -Id $app.Id).PrivateMemorySize64 / 1MB)
+}
+"Size: {0:n1} MB" -f ((Get-Item target/release/moonwalk.exe).Length / 1MB)
+$app = Start-Process target/release/moonwalk.exe -PassThru
+Start-Sleep 2; Picture '1-splash'
+Start-Sleep 10; Picture '2-door'
+if ($app.HasExited) { throw "Moonwalk closed itself with code $($app.ExitCode)" }
+"Login screen: $(Memory)"
+Stop-Process $app -Force

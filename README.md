@@ -1,26 +1,74 @@
+<div align="center">
+
+<img src="app/icons/icon.png" width="112" alt="Moonwalk">
+
 # Moonwalk
 
-Moonwalk, by DotMoon: say what you want done, and it does it on your computer with a cursor of its own.
+**Say what you want done. Moonwalk does it on your computer.**
 
-## Windows app
+Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://moonwalk-omega.vercel.app/moonwalk.html) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml)
 
-`app/` is the Moonwalk app: the moon, a text box, and sign-in through Supabase. It can't use the computer yet.
+<img src=".github/images/intro.png" width="760" alt="The Moonwalk intro: a glass window with a glowing moon and the words Hey. I'm Moonwalk.">
 
-```bash
+</div>
+
+> **Early days.** Moonwalk is being built in the open, Windows first. Expect rough edges.
+
+## What it does
+
+- **Lives at the top of your screen.** A small liquid-glass notch that opens when you need it. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd>, or tap it.
+- **Talk or type.** It listens until you pause. No microphone? Just type.
+- **Has its own cursor.** A little crescent does the work, and your mouse stays where you left it whenever the app allows.
+- **Lets go.** Grab the mouse and it stops.
+- **Asks first.** Before it sends, buys, deletes or installs, it needs a yes. It never reads or types passwords.
+
+## How it's fast
+
+Most computer-use agents take a screenshot, guess where a button is, and click there. Moonwalk asks Windows for the real interface: every button, box and link in the window, by name and position, in a single call. It plans several steps at once, presses the control itself, and only takes a picture when an app doesn't describe itself.
+
+The app is written in Rust and draws with the web engine already in Windows, so it ships as one small file.
+
+## What's where
+
+| Folder | What's in it |
+|---|---|
+| [`app/`](app) | The Windows app. `src/` is the Rust core, `ui/` is the interface |
+| [`supabase/`](supabase) | The server: sign-in, weekly usage, and the only place AI and voice keys live |
+| [`docs/`](docs) | The DotMoon and Moonwalk websites |
+
+## Build it
+
+You need Windows 10 or 11 and [Rust](https://rustup.rs).
+
+```powershell
 cd app
-npm install
-npm start      # run it
-npm test       # test the sign-in
-npm run dist   # build dist/Moonwalk.exe
+cargo run --release
+cargo test --release -- --test-threads=1   # opens a small window and drives it
 ```
 
-## Websites
+## Set up the server
 
-Two self-contained pages in `docs/`, with no build step:
+You need a [Supabase](https://supabase.com) project with Google or GitHub sign-in turned on.
 
-- `docs/index.html`: DotMoon, the company
-- `docs/moonwalk.html`: Moonwalk, the product
+```bash
+supabase link --project-ref YOUR_PROJECT
+supabase db push
+supabase functions deploy moonwalk
+supabase secrets set OPENCODE_API_KEY=... FISH_API_KEY=...
+```
+
+Then add `http://127.0.0.1:53682/callback` to **Authentication → URL Configuration → Redirect URLs**.
+
+| Secret | What it's for |
+|---|---|
+| `OPENCODE_API_KEY` | The AI, through [OpenCode](https://opencode.ai) |
+| `FISH_API_KEY` | Speaking and listening, through [Fish Audio](https://fish.audio) |
+| `MODEL` | Optional. Defaults to `muse-ember-1.1-free` |
+| `VOICE_ID`, `VOICE_MODEL` | Optional. Which voice Moonwalk uses |
+| `WEEKLY_LIMIT` | Optional. Defaults to `2000` |
+
+Keys belong in Supabase's secrets, never in this repository.
 
 ## License
 
-© 2026 DotMoon. All rights reserved. This is not open source; see [LICENSE](LICENSE).
+© 2026 DotMoon. All rights reserved. The code is public to read, but it is not open source. See [LICENSE](LICENSE).

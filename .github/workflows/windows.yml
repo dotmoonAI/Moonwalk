@@ -1,35 +1,41 @@
 name: Windows app
 on:
   push:
+    branches: [main]
     paths: ['app/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
+concurrency:
+  group: windows
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/cache@v4
         with:
-          node-version: 22
-      - run: npm ci
-      - run: npm test
-      - run: npm run dist -- --publish never
-      - name: Check that the app opens
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: windows-${{ hashFiles('app/Cargo.lock') }}
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked -- --nocapture --test-threads=1
+      - name: Open it, and measure it
         shell: pwsh
-        run: |
-          Start-Process dist/Moonwalk.exe
-          foreach ($i in 1..45) {
-            Start-Sleep 2
-            if (Get-Process Moonwalk -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Moonwalk') { "Window opened"; exit 0 }
-          }
-          throw 'The Moonwalk window never opened'
+        run: ./tests/open.ps1
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Moonwalk
-          path: app/dist/Moonwalk.exe
-          if-no-files-found: error
+          path: app/target/release/moonwalk.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: app/tests/*.png
+          if-no-files-found: ignore

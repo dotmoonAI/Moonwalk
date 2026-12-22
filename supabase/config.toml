@@ -1,0 +1,5 @@
+project_id = "fylqlenmittrkeksbmyw"
+
+[functions.moonwalk]
+# The function checks who you are itself, with Supabase's current signing keys.
+verify_jwt = false

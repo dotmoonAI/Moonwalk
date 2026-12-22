@@ -79,7 +79,7 @@ class Page(private val host: Host, facts: JSONObject, private val gone: () -> Un
         val body = if (name != "index.html") stream else {
             val page = String(stream.use { it.readBytes() })
                 .replace("<html lang=\"en\">", "<html lang=\"en\" class=\"phone\">")
-                .replace("<link rel=\"stylesheet\" href=\"style.css\">", "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover\"><link rel=\"stylesheet\" href=\"style.css\"><link rel=\"stylesheet\" href=\"phone.css\"><script src=\"phone.js\"></script>")
+                .replace("<link rel=\"stylesheet\" href=\"style.css\">", "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover\"><link rel=\"stylesheet\" href=\"style.css\"><link rel=\"stylesheet\" href=\"phone.css\"><script src=\"phone.js\" defer></script>")
             ByteArrayInputStream(page.toByteArray())
         }
         return WebResourceResponse(kind, if (kind.startsWith("text")) "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to RULES, "Cache-Control" to "no-store"), body)

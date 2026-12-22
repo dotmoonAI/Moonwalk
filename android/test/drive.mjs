@@ -1,0 +1,131 @@
+// Uses the app on an emulator the way a person would: real touches, a real keyboard, real apps underneath.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { seen } from './server.mjs';
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26 });
+const sh = line => String(adb('shell', line)).trim();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const APP = 'com.dotmoon.moonwalk', SERVICE = `${APP}/${APP}.MoonService`;
+mkdirSync('pictures', { recursive: true });
+let n = 0;
+const picture = name => writeFileSync(`pictures/${String(++n).padStart(2, '0')}-${name}.png`, adb('exec-out', 'screencap', '-p'));
+const check = (name, good, extra = '') => { console.log(good ? 'ok  ' : 'FAIL', name, good ? '' : extra); if (!good) throw new Error(name); };
+async function until(name, test, ms = 25_000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) { try { if ((last = await test())) { console.log('ok  ', name); return last; } } catch (e) { last = e.message; } await wait(250); }
+  throw new Error(`${name} never happened (${last})`);
+}
+
+/** Looks inside the page, which only the test build allows. `setup` picks the setup screen or the island. */
+async function ask(setup, code) {
+  adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${sh(`pidof ${APP}`)}`);
+  for (const page of await (await fetch('http://127.0.0.1:9333/json')).json()) {
+    const socket = new WebSocket(page.webSocketDebuggerUrl);
+    try {
+      await new Promise((r, no) => { socket.onopen = r; socket.onerror = no; });
+      const run = expression => new Promise(r => { socket.onmessage = m => r(JSON.parse(m.data).result); socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+      if ((await run('window.PHONE?.setup')).result?.value !== setup) continue;
+      const answer = await run(code);
+      if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description);
+      return answer.result.value;
+    } finally { socket.close(); }
+  }
+  throw new Error('no such page');
+}
+const density = () => Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160;
+async function press(setup, what) {
+  const [x, y] = await ask(setup, `(() => { const b = document.querySelector('${what}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  sh(`input tap ${Math.round(x * density())} ${Math.round(y * density())}`);
+}
+const mode = () => ask(false, `document.querySelector('#bar').dataset.mode`);
+const words = () => ask(false, `document.querySelector('#words').textContent`);
+async function type(text) {
+  if (await mode() !== 'island') { sh(`am start -n ${APP}/.OpenActivity`); await until('the island opens', async () => ['island', 'listening'].includes(await mode())); }
+  await press(false, '#text');
+  await until('the keyboard is there', () => /mInputShown=true/.test(sh('dumpsys input_method')));
+  await wait(400);
+  sh(`input text ${text.replaceAll(' ', '%s')}`);
+  await until('it hears the keys', async () => (await ask(false, `document.querySelector('#text').value`)) === text);
+}
+
+try {
+  sh('cmd overlay enable com.android.internal.display.cutout.emulation.hole');
+  sh('settings put global window_animation_scale 1');
+  sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
+  await wait(3000);
+  sh(`am start -n ${APP}/.OpenActivity`);
+  await until('the door shows', () => ask(true, `document.querySelector('#door.on') && !document.querySelector('[data-provider=google]').hidden`), 60_000);
+  await wait(1500); picture('door');
+
+  await press(true, '[data-provider=google]');
+  await until('the browser opens', () => seen.authorize);
+  await wait(6000); picture('browser');
+  if (!seen.token) { console.log('     (this emulator’s browser didn’t follow, so the test does it)'); const port = new URL(seen.authorize).port; adb('forward', `tcp:${port}`, `tcp:${port}`); check('the sign-in page', (await (await fetch(seen.authorize)).text()).includes('You’re in.')); }
+  await until('signed in', () => ask(true, `!!document.querySelector('#allow.on')`));
+  sh(`am start -a android.intent.action.VIEW -d moonwalk://back`);
+  await wait(1500); picture('allow');
+
+  await press(true, '[data-allow=screen]');
+  await until('Android’s settings open', () => /topResumedActivity.*settings/i.test(sh('dumpsys activity activities')));
+  await wait(1500); picture('switch');
+  sh(`settings put secure enabled_accessibility_services ${SERVICE}`);
+  sh('settings put secure accessibility_enabled 1');
+  await until('it comes back by itself', () => sh('dumpsys activity activities').match(/topResumedActivity.*SetupActivity/));
+  await until('it knows it is allowed', () => ask(true, `!document.querySelector('#onwards').disabled`));
+  await wait(1200); picture('allowed');
+  await press(true, '#onwards');
+  await until('the introduction plays', () => ask(true, `!!document.querySelector('#intro.s3')`), 40_000);
+  await wait(1600); picture('introduction');
+  await press(true, '#skip');
+  await until('it moves in around the camera', async () => (await mode()) === 'island', 30_000);
+  await wait(1200); picture('hello');
+
+  await type('internet please');
+  picture('typed');
+  sh('input keyevent 66');
+  await until('it opens Settings and taps a row', () => seen.think.some(b => b.goal.startsWith('internet') && b.history.length >= 2), 40_000);
+  picture('working');
+  await until('it says so', async () => (await words()).includes('looking at it'));
+  picture('done');
+  const first = seen.think.filter(b => b.goal.startsWith('internet'));
+  check('it knows the day, the time and the battery', /202\d/.test(first[0].time) && /%/.test(first[0].battery), JSON.stringify([first[0].time, first[0].battery]));
+  check('it read the page behind the row', /Internet|Airplane/.test(first.at(-1).screen), first.at(-1).screen.slice(0, 600));
+  check('it leaves itself out', !first.some(b => /Moonwalk/.test(b.screen.split('\n').slice(1).join())), first.at(-1).screen.slice(0, 600));
+  console.log(first.map(b => JSON.stringify(b.history.at(-1)?.results)).join(' '));
+
+  await until('it goes to rest', async () => (await mode()) === 'idle');
+  await wait(1800); picture('rest');
+  await type('search battery'); sh('input keyevent 66');
+  await until('it types into another app', async () => (await words()).includes('Typed it'), 45_000);
+  picture('search');
+
+  await until('it goes to rest', async () => (await mode()) === 'idle');
+  await type('send it'); sh('input keyevent 66');
+  await until('it asks before sending', async () => (await mode()) === 'ask');
+  await wait(900); picture('ask');
+  await press(false, '#yes');
+  await until('it goes on after a yes', async () => (await words()).includes('Sent'));
+
+  await until('it goes to rest', async () => (await mode()) === 'idle');
+  await type('slow one'); sh('input keyevent 66');
+  await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));
+  await wait(900);
+  sh('input tap 500 1500');
+  await until('a touch stops it', async () => (await words()).includes('I’ve stopped'), 5000);
+  picture('stopped');
+
+  await until('it goes to rest', async () => (await mode()) === 'idle');
+  await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
+  sh('input tap 500 2100');
+  await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);
+  check('nothing crashed', !/FATAL EXCEPTION[\s\S]{0,300}moonwalk/.test(String(adb('logcat', '-d', '-b', 'crash'))));
+  console.log('ALL GOOD');
+  process.exit(0);
+} catch (e) {
+  console.log('FAIL', e.message);
+  try { picture('failed'); } catch {}
+  console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1500) })).join('\n'));
+  try { console.log(String(adb('logcat', '-d', '-b', 'crash')).slice(-4000)); console.log(sh(`logcat -d -t 400 | grep -iE "moonwalk|chromium" | tail -60`)); } catch {}
+  process.exit(1);
+}

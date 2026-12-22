@@ -6,7 +6,7 @@
 
 **Say what you want done. Moonwalk does it on your computer.**
 
-Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon.vercel.app/moonwalk) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml)
+Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon.vercel.app/moonwalk) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml) · [Latest Android builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/android.yml)
 
 <img src=".github/images/intro.jpg" width="820" alt="The Moonwalk intro: Moonwalk's own cursor moves a dentist appointment to Friday inside a glass window.">
 
@@ -31,6 +31,17 @@ Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon
 
 <div align="center"><img src=".github/images/usage.jpg" width="560" alt="The Usage tab: a crescent moon showing 23% used."></div>
 
+## On Android
+
+The same Moonwalk, around your phone's front camera. Tap it, say or type what you want, and it opens apps, taps, scrolls and types for you. Touch the screen and it stops. It asks before the same things, and it never touches passwords.
+
+It needs Android's accessibility permission, which is how it sees and taps the screen. After installing the APK:
+
+1. Open Moonwalk, sign in, and tap **See and tap the screen**.
+2. Turn on Moonwalk in the list. If the switch is grey, tap it once, then open Moonwalk's app info, tap the three dots at the top and choose **Allow restricted settings**.
+
+The wake word isn't on Android yet.
+
 ## How it's fast
 
 Most computer-use agents take a screenshot, guess where a button is, and click there. Moonwalk asks Windows for the real interface: every button, box and link in the window, by name and position, in a single call. It plans several steps at once, presses the control itself, and only takes a picture when an app doesn't describe itself.
@@ -44,6 +55,7 @@ The app is written in Rust and draws with the web engine already in Windows, so 
 | Folder | What's in it |
 |---|---|
 | [`app/`](app) | The Windows app. `src/` is the Rust core, `ui/` is the interface |
+| [`android/`](android) | The Android app, in Kotlin. It uses the same interface from `app/ui/` |
 | [`supabase/`](supabase) | The server: sign-in, weekly usage, and the only place AI and voice keys live |
 | [`docs/`](docs) | The DotMoon and Moonwalk websites |
 
@@ -56,6 +68,15 @@ cd app
 cargo run --release
 cargo test --release -- --test-threads=1   # opens a small window and drives it
 ```
+
+For Android you need Java 21 and the Android SDK:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+It signs with the key in `MOONWALK_KEYSTORE` and `MOONWALK_KEYSTORE_PASSWORD`, or with a debug key when there is none.
 
 ## Set up the server
 

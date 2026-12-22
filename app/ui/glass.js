@@ -11,6 +11,8 @@ uniform vec2 size; uniform float dpr, ra, rb, melt, edge, dark, light; uniform v
 uniform vec3 wall;     // the edge of the screen it lives on: which way is in, and where
 uniform vec4 orb;      // the listening moon: centre x, y, radius, how awake it is
 uniform vec4 sound;    // seconds, loudness, turn of the moon, whether it is listening
+uniform vec4 ring;     // the charge around the moon: how full, how much of it is there, a bulge running round it, how far the bar is drawn into it
+uniform vec2 mouth;    // from the moon to where the bar goes in
 
 float box(vec2 p, vec4 e, float r) {
   vec2 h = (e.zw - e.xy) * .5; r = min(r, min(h.x, h.y));
@@ -18,9 +20,25 @@ float box(vec2 p, vec4 e, float r) {
   return min(max(q.x, q.y), 0.) + length(max(q, 0.)) - r;
 }
 float blend(float x, float y, float k) { float h = max(k - abs(x - y), 0.) / k; return min(x, y) - h * h * k * .25; }
+vec2 hoop() { return vec2(orb.z + 12. * ring.y, 3.9 * ring.y); }   // its radius, and half its width
+float charger(vec2 p) {
+  vec2 v = p - orb.xy, h = hoop(); float r = length(v);
+  float far = acos(clamp(dot(v / max(r, .01), mouth), -1., 1.)) / 3.14159265, off = (far - ring.z * 1.1) * 5.;
+  return abs(r - h.x) - h.y - 3.2 * sin(3.14159265 * clamp(ring.z, 0., 1.)) * exp(-off * off);
+}
+// The bar. On its way into the ring it narrows like water going down a drain.
+float bar(vec2 p) {
+  if (min(a.z - a.x, a.w - a.y) < 1.) return 1e4;
+  if (ring.w < .01) return box(p, a, ra);
+  vec2 c = orb.xy + mouth * hoop().x, across = vec2(-mouth.y, mouth.x);
+  float v = dot(p - c, mouth), k = mix(1., mix(.05, 1., pow(clamp((v + 5.) / 125., 0., 1.), 1.7)), ring.w);
+  float one = dot(a.xy - c, mouth), two = dot(a.zw - c, mouth);
+  return -blend(-box(c + mouth * v + across * dot(p - c, across) / k, a, ra) * k, -max(min(one, two) - v, v - max(one, two)), 1. + 26. * ring.w * clamp(abs(one - two) / 50., 0., 1.));
+}
 float shapes(vec2 p) {
-  float d = box(p, a, ra);
+  float d = bar(p);
   if (b.z - b.x > 1.) d = blend(d, box(p, b, rb), melt);
+  if (ring.y > .01) d = blend(d, charger(p), mix(5., 20., ring.w));
   return d;
 }
 float field(vec2 p) { float d = shapes(p); return edge > .01 ? blend(d, dot(p, wall.xy) + wall.z + 2. + (1. - edge) * 26., 22. * edge) : d; }
@@ -38,6 +56,15 @@ float lines(vec2 p, float loud) {
   }
   return bright * exp(-x * x * 5.);
 }
+// How far it is: a white line round the ring, brighter towards its end, with a gleam running along it.
+vec4 charged(vec4 under, vec2 p) {
+  if (ring.y < .01 || ring.x < .002) return under;
+  vec2 v = p - orb.xy, h = hoop(); float turn = fract(atan(v.x, -v.y) / 6.2831853), end = ring.x * 6.2831853, along = turn <= ring.x ? turn / ring.x : step(turn - ring.x, 1. - turn);
+  float d = (turn <= ring.x || ring.x > .998 ? abs(length(v) - h.x) : min(length(v + vec2(0., h.x)), length(v - h.x * vec2(sin(end), -cos(end))))) - h.y * .6;
+  float on = sat(.5 - d * dpr), gleam = along - fract(sound.x * .45) * 1.5 + .25;
+  float ink = min(1., mix(mix(.72, 1., smoothstep(.8, 1., ring.x)), 1., along) + .35 * exp(-gleam * gleam * 60.)), glow = .34 * exp(-max(d - 1.6, 0.) / 5.) * smoothstep(.9, 2.6, d) * sat(ring.y);
+  return vec4(mix(under.rgb, vec3(ink), on) + glow * (1. - under.rgb), mix(under.a, 1., on) + glow * (1. - under.a));
+}
 // What floats over whatever is there: the moon alone, and a soft shadow so it stands out on white.
 vec4 over(vec4 under, vec2 p) {
   if (orb.z < 1.) return under;
@@ -45,7 +72,7 @@ vec4 over(vec4 under, vec2 p) {
   float shade = .42 * smoothstep(R * 1.5, R * .7, length(v - vec2(0., R * .16)));
   under = vec4(under.rgb * (1. - shade), under.a + shade * (1. - under.a));
   vec4 m = moon(v, R, orb.w, sound.z, dpr);
-  return vec4(under.rgb * (1. - m.a) + m.rgb, under.a * (1. - m.a) + m.a);
+  return charged(vec4(under.rgb * (1. - m.a) + m.rgb, under.a * (1. - m.a) + m.a), p);
 }
 vec4 air(vec2 p, float shadow) {
   float hum = orb.z > 1. ? lines(p, sound.y) * sm(.5, 1., orb.w) * (.16 + .7 * sound.y) * sound.w : 0.;
@@ -121,7 +148,7 @@ function texture() {
 
 let at, frosting, picture, halfway, surface;
 if (gl) {
-  at = build(FRAGMENT, ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b', 'orb', 'sound', 'surface', 'wall']);
+  at = build(FRAGMENT, ['size', 'dpr', 'ra', 'rb', 'melt', 'edge', 'dark', 'light', 'a', 'b', 'orb', 'sound', 'surface', 'wall', 'ring', 'mouth']);
   frosting = build(FROST, ['size', 'along', 'swap']);
   [picture, halfway, surface] = [texture(), texture(), gl.createFramebuffer()];
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -175,7 +202,7 @@ export function resize() {
   if (canvas.width !== w || canvas.height !== h) { [canvas.width, canvas.height] = [w, h]; drawn = null; }
 }
 
-export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound }) {
+export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound, ring, mouth }) {
   if (!gl) return;
   const show = b[2] - b[0] > 1;
   const parts = [a];
@@ -202,5 +229,6 @@ export function draw({ a, b, ra, rb, melt, edge, wall, dark, orb, sound }) {
   gl.uniform1f(at.melt, melt); gl.uniform1f(at.edge, edge); gl.uniform1f(at.dark, dark);
   gl.uniform1f(at.light, hasLight);
   gl.uniform3fv(at.wall, wall); gl.uniform4fv(at.orb, orb); gl.uniform4fv(at.sound, sound); gl.uniform1i(at.surface, 1);
+  gl.uniform4fv(at.ring, ring); gl.uniform2fv(at.mouth, mouth);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }

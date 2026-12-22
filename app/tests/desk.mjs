@@ -384,7 +384,9 @@ try {
   await wait(2600);
   if (win) {
     await press_update();
+    await until('the moon charges while it downloads', `document.body.classList.contains('charging')`);
     await until('it leaves a broken download alone', `/broken/.test(${note})`, 60_000);
+    await until('and lets the bar go again', `!document.body.classList.contains('charging') && !!document.querySelector('#bar.on')`);
     check('and stays the way it was', gone === null && readFileSync(mine).length === update.length - 1);
   }
   newer = JSON.parse(JSON.stringify(newer).replace('not this', createHash('sha256').update(update).digest('hex')));

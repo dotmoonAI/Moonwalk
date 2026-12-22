@@ -21,7 +21,10 @@ const A = shape(), B = shape();
 const edge = spring(0), dark = spring(.6);
 // The listening moon. `lift` is how far it sits above the bar; when it is `free` it goes where x and y say.
 const orb = { x: spring(), y: spring(), R: spring(), lift: spring(-20), awake: spring(), free: false, spin: 0 };
-const springs = [...A.e, A.r, ...B.e, B.r, edge, dark, orb.x, orb.y, orb.R, orb.lift, orb.awake];
+// The charge around it while a new version arrives, in hundredths.
+const ring = { part: spring(), on: spring(), gulp: spring(), funnel: spring() };
+let charging = null;
+const springs = [...A.e, A.r, ...B.e, B.r, edge, dark, orb.x, orb.y, orb.R, orb.lift, orb.awake, ...Object.values(ring)];
 
 function aim(s, value, k = 300, c = 27) { s.to = value; s.k = k; s.c = c; if (calm) { s.v = value; s.speed = 0; } wake(); }
 function snap(s, value) { s.v = s.to = value; s.speed = 0; }
@@ -97,10 +100,11 @@ function frame(now) {
 function paint() {
   const a = A.e.map(s => s.v), b = B.e.map(s => s.v);
   if (!orb.free) { snap(orb.x, (a[0] + a[2]) / 2); snap(orb.y, a[1] - orb.lift.v); }
-  const loud = calm ? 0 : level.now.you, R = Math.max(0, orb.R.v) * (1 + loud * .16);
+  const loud = calm ? 0 : level.now.you, R = Math.max(0, orb.R.v) * (1 + loud * (charging ? .07 : .16));
   draw({
     a, b, ra: Math.max(0, A.r.v), rb: Math.max(0, B.r.v), melt: 26, edge: Math.max(0, edge.v), wall: wall(), dark: dark.v,
-    orb: [orb.x.v, orb.y.v, R, Math.min(1, Math.max(0, orb.awake.v))], sound: [calm ? 0 : performance.now() / 1000, loud, orb.spin, orb.free ? 0 : 1],
+    orb: [orb.x.v, orb.y.v, R, Math.min(1, Math.max(0, orb.awake.v))], sound: [calm ? 0 : performance.now() / 1000, loud, orb.spin, orb.free && !(charging && mode === 'listening') ? 0 : 1],
+    ring: [ring.part.v, ring.on.v, ring.gulp.v, ring.funnel.v].map(v => Math.max(0, v / 100)), mouth: wall().slice(0, 2).map(v => -v),
   });
   $('#orb').style.cssText = R > 16 ? `visibility:visible;transform:translate(${orb.x.v - R}px,${orb.y.v - R}px);width:${2 * R}px;height:${2 * R}px` : 'visibility:hidden';
   for (const [el, e, r] of [[main, a, A.r.v], [drop, b, B.r.v]]) {
@@ -115,7 +119,7 @@ function paint() {
 /** Tells Rust where the glass is going, so clicks elsewhere reach the app underneath. */
 function report() {
   const rects = [A, B].map(s => s.e.map(e => Math.round(e.to))).filter(r => r[2] - r[0] > 2);
-  const R = Math.round(orb.R.to);
+  const R = Math.round(orb.R.to + (charging && orb.R.to ? RING - 34 : 0));
   if (R > 2) {
     const [x, y] = orb.free ? [orb.x.to, orb.y.to] : [(A.e[0].to + A.e[2].to) / 2, A.e[1].to - orb.lift.to];
     rects.push(around(x, y, 2 * R, 2 * R).map(Math.round));
@@ -130,15 +134,120 @@ function report() {
 
 /** It rises from behind the bar, and wakes from the logo's crescent into a full moon. */
 function rise() {
+  if (charging) return seat();
   if (orb.free) orb.free = false;
   if (orb.R.to < 1) { snap(orb.lift, -20); snap(orb.awake, 0); }
   aim(orb.lift, 16, 190, 17); aim(orb.R, 33, 190, 17); aim(orb.awake, 1, 26, 10);
   report();
 }
 function sink() {
+  if (charging) return seat();
   if (orb.free) { aim(orb.R, 0, 260, 32); } else { aim(orb.lift, -24, 260, 30); aim(orb.R, 0, 320, 34); }
   aim(orb.awake, 0, 120, 22);
   report();
+}
+
+// ---------- a new version: the moon charges up, and the bar is drawn into its ring ----------
+
+const RING = 50; // from the moon's middle to outside its ring
+/** The moon's place while it charges: over the bar while you talk, beside it while there's something to read, and alone at the edge once the bar is gone. */
+function seat() {
+  const [nx, ny] = wall(), [x, y] = anchor(), [l, top, r, low] = A.e.map(e => e.to), over = mode === 'listening';
+  const deep = charging.empty ? 0 : { top: low, bottom: innerHeight - top, left: r, right: innerWidth - l }[side];
+  const to = over ? [(l + r) / 2, top - 22] : [x + nx * (deep + 14 + RING), y + ny * (deep + 14 + RING)];
+  aim(orb.x, to[0], 130, 15); aim(orb.y, to[1], 130, 15); aim(orb.R, over ? 24 : 34, 170, 17); aim(orb.awake, 1, 30, 11);
+  $('#orb').ariaLabel = t(over ? 'Stop listening' : 'Updating…');
+  report();
+  return to;
+}
+/** Where the bar goes in: the point of the ring that faces it. */
+const mouth = ([x, y]) => { const [nx, ny] = wall(); return [x - nx * (RING - 4), y - ny * (RING - 4)]; };
+
+/** The bar is drawn into the ring: its near end first, narrowing, then all of it. The ring swallows, and settles where the bar was. */
+async function drawIn() {
+  if (charging.empty) return seat();
+  const mine = ++charging.turn, gone = () => charging?.turn !== mine, [nx, ny] = wall(), i = ny ? 1 : 0, first = nx + ny > 0 ? i + 2 : i, last = (first + 2) % 4;
+  const at = mouth(seat());
+  aim(dark, .55, 90, 19);
+  show(main, ''); // it looks the way it did until it's gone
+  if (!calm) await wait(ring.on.v < 50 ? 620 : 240);
+  if (gone()) return;
+  aim(edge, 0, 200, 26);
+  aim(ring.funnel, 100, 130, 20);
+  aim(A.e[first], at[i], 260, 27);
+  if (!calm) await wait(200);
+  if (gone()) return;
+  aim(A.e[last], at[i], 78, 14);
+  for (const e of [1 - i, 3 - i]) aim(A.e[e], at[1 - i] + (e > 1 ? 7 : -7), 66, 15);
+  if (!calm) await wait(330);
+  if (gone()) return;
+  if (!calm) { snap(ring.gulp, 0); aim(ring.gulp, 100, 14, 7.4); [orb.x, orb.y][i].speed += (nx + ny) * 190; }
+  if (!calm) await wait(120);
+  if (gone()) return;
+  charging.empty = true;
+  bar.dataset.mode = 'idle';
+  $('#words').textContent = '';
+  bar.classList.remove('reply', 'thinking');
+  const rest = mouth(seat());
+  around(...rest, 0, 0).forEach((v, e) => snap(A.e[e], v));
+  snap(A.r, 0);
+  report();
+}
+
+/** News of the download, from 0 to 1. The first of it starts the charge. */
+function charge(part) {
+  if (!charging) startCharging();
+  charging.part = part;
+  if (charging.ready) aim(ring.part, part * 100, 26, 11);
+}
+async function startCharging() {
+  const mine = charging = { part: 0, turn: 0, empty: false, ready: false }, from = moonAt();
+  document.body.classList.add('charging');
+  if (mode === 'listening') orb.free = true;
+  else { orb.free = true; snap(orb.x, from[0]); snap(orb.y, from[1]); snap(orb.R, 8.5); snap(orb.awake, 0); }
+  for (const s of Object.values(ring)) snap(s, 0);
+  closeDrop();
+  lookBehind();
+  if (mode === 'idle' || mode === 'island' && !text.value) be('idle', ''); else seat();
+  if (!calm) await wait(330);
+  if (charging !== mine) return;
+  aim(ring.on, 100, 130, 14);
+  if (!calm) await wait(620);
+  if (charging !== mine) return;
+  mine.ready = true;
+  charge(mine.part);
+}
+/** It arrived. Once you're done with whatever you're doing, the ring closes into the moon, and the moon goes to make room for the new one. */
+async function charged() {
+  charge(1);
+  for (let idle = 0; ring.part.v < 99.5 || !charging.empty || mode !== 'idle' || working || talking(); idle++) {
+    if (mode !== 'island' || text.value) idle = 0;
+    if (idle > 25) closeIsland();
+    await wait(250);
+  }
+  living = false;
+  const [nx, ny] = wall();
+  if (!calm) { snap(ring.gulp, 0); aim(ring.gulp, 100, 14, 7.4); }
+  await wait(calm ? 300 : 620);
+  aim(ring.on, 0, 170, 20);
+  await wait(130);
+  orb.R.speed += calm ? 0 : 230; wake();
+  await wait(520);
+  aim(orb.awake, 0, 60, 16);
+  await wait(560);
+  aim(orb.R, 0, 90, 18);
+  aim(orb.x, orb.x.to - nx * 150, 70, 12); aim(orb.y, orb.y.to - ny * 150, 70, 12);
+  await wait(420);
+}
+/** It didn't work out: the ring lets the bar go again. */
+function uncharge() {
+  charging = null;
+  living = true;
+  document.body.classList.remove('charging');
+  $('#orb').ariaLabel = t('Stop listening');
+  aim(ring.on, 0, 150, 22); aim(ring.funnel, 0, 90, 18); aim(ring.part, 0, 120, 22);
+  show(main, 'bar');
+  be(mode);
 }
 
 // ---------- the waves: Moonwalk on the left, you on the right ----------
@@ -149,7 +258,7 @@ level.now = { moon: 0, you: 0 };
 function waves() {
   const now = level.now = level();
   const live = talking() || hearing();
-  if (!calm) orb.spin += .003 + now.you * .012;
+  if (!calm) orb.spin += (charging ? .014 : .003) + now.you * .012;
   if (++beat % 2 === 0) for (const who of ['moon', 'you']) { past[who].unshift(now[who]); past[who].pop(); }
   const calmYet = !live && past.moon.every(v => v < .02) && past.you.every(v => v < .02);
   const pen = $('#wave').getContext('2d');
@@ -202,10 +311,12 @@ let mode = 'idle', size = MODES.idle;
 function be(next, words, pace = 1) {
   mode = next;
   const m = size = phone ? phone.mode(next) : MODES[next];
+  if (charging && next === 'idle') { needsYou(false); attend(false); return drawIn(); }
   if (words !== undefined) { $('#words').textContent = words; bar.classList.toggle('reply', !!words); }
   bar.dataset.mode = next;
   bar.style.setProperty('--row', `${m.row}px`);
   if (next !== 'ask' && next !== 'words') needsYou(false);
+  if (charging) { charging.turn++; charging.empty = false; show(main, 'bar'); aim(ring.funnel, 0, 80, 17); }
   const said = $('#words'), extras = $('#yesno');
   // Measure at the final width, whatever width the glass has right now.
   bar.style.width = `${m.w}px`;
@@ -856,6 +967,7 @@ on('moon', ({ payload: p }) => {
   if (phone?.heard(p)) return;
   if (p.kind === 'summon') return summon();
   if (p.kind === 'named') { if (living && mode !== 'listening') working ? invoke('stop') : openIsland(); return; }
+  if (p.kind === 'charge') return charge(p.part);
   if (p.kind === 'news') { news.push(translated(p.text)); return tellNews(); }
   if (!working) return;
   if (p.kind === 'heard') { if (mode === 'listening') murmur(p.text, true); return; }
@@ -916,7 +1028,7 @@ text.oninput = () => {
   hush();
   goButton();
 };
-$('#orb').addEventListener('click', () => { if (mode === 'listening' && living) closeIsland(); });
+$('#orb').addEventListener('click', () => { if (!living) return; if (mode === 'listening') closeIsland(); else if (charging && mode === 'idle') summon(); });
 addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !living) return;
   if (dropped) return closeDrop();
@@ -965,6 +1077,7 @@ async function closeDrop() {
 }
 
 $('#moon').onclick = async () => {
+  if (charging) return;
   if (dropped) return closeDrop();
   if (mode === 'island') letGo();
   dropped = 'pill';
@@ -1251,10 +1364,13 @@ $('#update').onclick = async () => {
     await lookForNewest(true);
     if (!newest) { note.textContent = t('Already the newest'); await wait(2400); return showVersion(); }
     note.textContent = t('Updating…');
-    await invoke('update');
-    // Windows is opening the new one by now. Elsewhere it is on its way as a download.
-    note.textContent = t('Open the download');
-  } catch (e) { note.textContent = String(e) === 'offline' ? t('No internet') : plain(e); }
+    // On Windows the new one is in place now. Elsewhere it is on its way as a download.
+    if (await invoke('update')) { await charged(); await invoke('reopen'); }
+    else note.textContent = t('Open the download');
+  } catch (e) {
+    note.textContent = String(e) === 'offline' ? t('No internet') : plain(e);
+    if (charging) { uncharge(); if (mode === 'idle') caption(note.textContent, 4500); }
+  }
   finally { $('#update').disabled = false; }
 };
 

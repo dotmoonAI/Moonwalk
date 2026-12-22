@@ -75,6 +75,8 @@ struct App {
     unread: Mutex<Vec<String>>,
     /// Where the glass is in the bar's window, and in the box's, in window pixels. Clicks anywhere else go through.
     solid: [Mutex<Vec<[f64; 4]>>; 2],
+    /// The version that takes over once you're ready.
+    next: Mutex<Option<PathBuf>>,
 }
 
 type Reply<T> = Result<T, String>;
@@ -470,23 +472,33 @@ async fn voice(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Reque
 #[tauri::command]
 async fn newest(state: State<'_, App>) -> Reply<Option<String>> { Ok(state.net.newer().await?.map(|n| n.version)) }
 
-/// Windows swaps the app and opens it again. Elsewhere the computer's own installer takes over from the download.
+/// Windows swaps the app, and says yes: it can be opened again. Elsewhere the computer's own installer takes over from the download.
 #[tauri::command]
-async fn update(app: AppHandle, state: State<'_, App>) -> Reply<()> {
-    let Some(new) = state.net.newer().await? else { return Ok(()) };
+async fn update(app: AppHandle, state: State<'_, App>) -> Reply<bool> {
+    let Some(new) = state.net.newer().await? else { return Ok(false) };
     #[cfg(windows)]
     {
-        let file = state.net.download(&new).await?;
+        let file = state.net.download(&new, |part| { let _ = app.emit_to("moon", "moon", json!({ "kind": "charge", "part": part })); }).await?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        // Once it runs, the old one goes by another name, so ask for the name now.
+        *state.next.lock().unwrap() = Some(exe.clone());
         update::swap(&exe, &file)?;
-        std::process::Command::new(&exe).arg("--updated").spawn().map_err(|e| e.to_string())?;
-        app.exit(0);
+        Ok(true)
     }
     #[cfg(not(windows))]
     {
         let _ = app;
         os::shell_open(&format!("{}/{}", update::from(), new.file))?;
+        Ok(false)
     }
+}
+
+/// Makes room for the version that was just put in place.
+#[tauri::command]
+fn reopen(app: AppHandle, state: State<'_, App>) -> Reply<()> {
+    let Some(exe) = state.next.lock().unwrap().clone() else { return Ok(()) };
+    std::process::Command::new(exe).arg("--updated").spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
     Ok(())
 }
 
@@ -568,7 +580,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, words, spot, call, voice, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, quit
+            gift, start, sign_in, sign_out, stage, solid, words, spot, call, voice, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, reopen, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -592,6 +604,7 @@ fn main() {
                 unread: Mutex::default(),
                 watches: Arc::default(),
                 solid: Default::default(),
+                next: Mutex::default(),
             });
             // Another app may already own the shortcut. Moonwalk still opens from the notch.
             let shortcut = app.global_shortcut().register(summon).is_ok();

@@ -132,13 +132,13 @@ impl Net {
         Ok(update::newer(&list, env!("CARGO_PKG_VERSION")))
     }
 
-    /// Downloads it, and makes sure it is the one that was announced.
+    /// Downloads it, telling how far it is from 0 to 1, and makes sure it is the one that was announced.
     #[cfg(windows)]
-    pub async fn download(&self, new: &update::Newer) -> Result<Vec<u8>, String> {
-        let file = self.http.get(format!("{}/{}", update::from(), new.file)).timeout(Duration::from_secs(900)).send().await.and_then(|r| r.error_for_status()).map_err(|_| OFFLINE)?.bytes().await.map_err(|_| OFFLINE)?;
+    pub async fn download(&self, new: &update::Newer, tell: impl Fn(f64)) -> Result<Vec<u8>, String> {
+        let file = fetch(&self.http, &format!("{}/{}", update::from(), new.file), tell).await?;
         let is: String = Sha256::digest(&file).iter().map(|b| format!("{b:02x}")).collect();
         if is != new.sha256 { return Err("That download arrived broken, so I left it. Try again.".into()) }
-        Ok(file.into())
+        Ok(file)
     }
 
     pub async fn sign_in(&self, provider: &str) -> Result<User, String> {
@@ -315,6 +315,22 @@ fn landing(worked: bool) -> String {
         .replace("{{by}}", by)
 }
 
+/// Fetches a file, telling how far it is from 0 to 1.
+#[cfg(any(windows, test))]
+async fn fetch(http: &reqwest::Client, address: &str, tell: impl Fn(f64)) -> Result<Vec<u8>, String> {
+    tell(0.);
+    let mut answer = http.get(address).timeout(Duration::from_secs(900)).send().await.and_then(|r| r.error_for_status()).map_err(|_| OFFLINE)?;
+    // Not every server says how much is coming.
+    let all = answer.content_length().unwrap_or(16_000_000).max(1) as f64;
+    let (mut file, mut told) = (Vec::new(), 0.);
+    while let Some(more) = answer.chunk().await.map_err(|_| OFFLINE)? {
+        file.extend_from_slice(&more);
+        let part = (file.len() as f64 / all).min(1.);
+        if part - told >= 0.01 || part == 1. && told < 1. { told = part; tell(part) }
+    }
+    Ok(file)
+}
+
 async fn wait_for_code(listener: TcpListener) -> Result<String, String> {
     loop {
         let Ok((mut stream, _)) = listener.accept().await else { continue };
@@ -346,6 +362,26 @@ fn keep_private(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn tells_how_far_a_download_is() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let door = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (file, address) = (vec![7u8; 300_000], format!("http://{}/", door.local_addr().unwrap()));
+        let sent = file.clone();
+        tokio::spawn(async move {
+            while let Ok((mut line, _)) = door.accept().await {
+                let _ = line.read(&mut [0; 2048]).await;
+                let _ = line.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", sent.len()).as_bytes()).await;
+                for piece in sent.chunks(30_000) { let _ = line.write_all(piece).await; }
+            }
+        });
+        let told = Mutex::new(Vec::new());
+        let got = fetch(&reqwest::Client::new(), &address, |part| told.lock().unwrap().push(part)).await.unwrap();
+        let told = told.into_inner().unwrap();
+        assert_eq!(got, file);
+        assert!(told[0] == 0. && told.last() == Some(&1.) && told.windows(2).all(|w| w[0] < w[1]) && told.len() > 2, "{told:?}");
+    }
+
     use super::*;
 
     #[tokio::test]

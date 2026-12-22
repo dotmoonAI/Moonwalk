@@ -6,7 +6,7 @@
 
 **Say what you want done. Moonwalk does it on your computer.**
 
-Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://moonwalk-omega.vercel.app/moonwalk.html) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml)
+Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon.vercel.app/moonwalk) · [Latest Windows builds](https://github.com/ThatMaxwell/Moonwalk/actions/workflows/windows.yml)
 
 <img src=".github/images/intro.jpg" width="820" alt="The Moonwalk intro: Moonwalk's own cursor moves a dentist appointment to Friday inside a glass window.">
 

@@ -594,13 +594,18 @@ pub fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) -> Result<(
 pub fn prepare() {}
 
 /// It has no place in the Dock, stays on every desktop, and floats above full-screen apps too.
+/// The box with its words.
+pub fn float(window: &WebviewWindow) { if let Ok(raw) = window.ns_window() { over_all(unsafe { &*raw.cast::<NSWindow>() }) } }
+fn over_all(own: &NSWindow) {
+    own.setLevel(OVER_ALL - 1);
+    own.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle);
+    own.setAcceptsMouseMovedEvents(true);
+}
 pub fn ready(window: &WebviewWindow) {
     let (Some(main), Ok(raw)) = (MainThreadMarker::new(), window.ns_window()) else { return };
     NSApplication::sharedApplication(main).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let own: &NSWindow = unsafe { &*raw.cast::<NSWindow>() };
-    own.setLevel(OVER_ALL - 1);
-    own.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle);
-    own.setAcceptsMouseMovedEvents(true);
+    over_all(own);
     OWN.store(own.windowNumber() as isize, Ordering::Relaxed);
     #[cfg(feature = "driven")]
     let _ = window.with_webview(|view| unsafe {

@@ -1,7 +1,7 @@
-//! Hears "Hey Moonwalk". It runs on this computer alone: no sound is saved or sent anywhere.
+//! Hears "Hey Moonwalk", and whether somebody is talking at all. It runs on this computer alone: no sound is saved or sent anywhere.
 
-use sherpa_onnx::{KeywordSpotter, KeywordSpotterConfig, OnlineStream};
-use std::{collections::VecDeque, path::Path};
+use sherpa_onnx::{KeywordSpotter, KeywordSpotterConfig, OnlineStream, VadModelConfig, VoiceActivityDetector};
+use std::{collections::VecDeque, path::{Path, PathBuf}};
 
 const FILES: [(&str, &[u8]); 4] = [
     ("encoder.onnx", include_bytes!("../ear/encoder.onnx")),
@@ -29,14 +29,7 @@ pub struct Ear {
 
 impl Ear {
     pub fn new(folder: &Path) -> Result<Self, String> {
-        let folder = folder.join("ear");
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        for (name, bytes) in FILES {
-            let file = folder.join(name);
-            if std::fs::metadata(&file).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
-                std::fs::write(file, bytes).map_err(|e| e.to_string())?;
-            }
-        }
+        let folder = unpack(folder, &FILES)?;
         let path = |name| Some(folder.join(name).to_string_lossy().into_owned());
         let mut config = KeywordSpotterConfig { keywords_buf: Some(NAME.into()), ..Default::default() };
         config.model_config.transducer.encoder = path("encoder.onnx");
@@ -50,7 +43,7 @@ impl Ear {
 
     /// Takes a tenth of a second of 16-bit sound, and says whether it just heard its name.
     pub fn hear(&mut self, bytes: &[u8]) -> bool {
-        let sound: Vec<f32> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+        let sound = numbers(bytes);
         let loud = (sound.iter().map(|x| x * x).sum::<f32>() / sound.len().max(1) as f32).sqrt();
         self.room = loud.max(1e-4).min(self.room * 1.03);
         let talking = loud > HUSH.max(self.room * 2.5);
@@ -83,6 +76,44 @@ impl Ear {
     }
 }
 
+fn numbers(bytes: &[u8]) -> Vec<f32> { bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect() }
+/// The engine only reads files, so they are put next to the app's own.
+fn unpack(folder: &Path, files: &[(&str, &[u8])]) -> Result<PathBuf, String> {
+    let folder = folder.join("ear");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for (name, bytes) in files {
+        let file = folder.join(name);
+        if std::fs::metadata(&file).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
+            std::fs::write(file, bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(folder)
+}
+
+/// Tells a voice from a door, a keyboard or a fan, so nothing else ever leaves this computer.
+pub struct Voices(VoiceActivityDetector);
+
+impl Voices {
+    pub fn new(folder: &Path) -> Result<Self, String> {
+        let folder = unpack(folder, &[("voice.onnx", include_bytes!("../ear/voice.onnx"))])?;
+        let mut config = VadModelConfig { sample_rate: RATE, num_threads: 1, ..Default::default() };
+        config.silero_vad.model = Some(folder.join("voice.onnx").to_string_lossy().into_owned());
+        config.silero_vad.threshold = 0.5;
+        config.silero_vad.min_silence_duration = 0.1;
+        config.silero_vad.min_speech_duration = 0.1;
+        config.silero_vad.window_size = 512;
+        config.silero_vad.max_speech_duration = 60.0;
+        VoiceActivityDetector::create(&config, 30.0).map(Self).ok_or("The part that hears voices didn’t load.".into())
+    }
+    /// Takes the next piece of 16-bit sound, and says whether somebody is talking.
+    pub fn hear(&mut self, bytes: &[u8]) -> bool {
+        self.0.accept_waveform(&numbers(bytes));
+        // It collects what was said, which nobody here needs.
+        self.0.clear();
+        self.0.detected()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +133,22 @@ mod tests {
             assert_eq!(heard, right as usize, "{file}");
             for _ in 0..23 { ear.hear(&[0; 3200]); }
         }
+    }
+
+    #[test]
+    fn knows_a_voice_from_a_noise() {
+        let mut voices = Voices::new(&std::env::temp_dir().join("moonwalk-ear")).unwrap();
+        let mut heard = |sound: &[u8]| { let n = sound.chunks(2048).filter(|c| voices.hear(c)).count(); for _ in 0..20 { voices.hear(&[0; 2048]); } n as f32 * 0.064 };
+        for file in ["hey-moonwalk", "something-else"] {
+            let started = Instant::now();
+            let long = heard(&std::fs::read(format!("tests/sounds/{file}.raw")).unwrap());
+            println!("{file}: heard {long:.1} s of voice in {:?}", started.elapsed());
+            assert!(long > 0.7, "{file}");
+        }
+        let mut dice = 1u32;
+        let mut make = |f: &dyn Fn(f32, u32) -> f32| (0..48_000u32).flat_map(|i| { dice ^= dice << 13; dice ^= dice >> 17; dice ^= dice << 5; ((f(i as f32 / 16_000.0, dice >> 17) * 20_000.0) as i16).to_le_bytes() }).collect::<Vec<u8>>();
+        let noise = |n: u32| n as f32 / 16_384.0 - 1.0;
+        let long = [make(&|_, n| noise(n) * 0.2), make(&|_, n| noise(n) * 0.02), make(&|t, n| if t % 0.2 < 0.008 { noise(n) } else { 0.0 }), make(&|t, _| if t % 1.0 < 0.15 { (t * 1000.0 * std::f32::consts::TAU).sin() } else { 0.0 })].map(|s| heard(&s));
+        assert_eq!(long, [0.0; 4], "a loud fan, a quiet one, a keyboard, a beep");
     }
 }

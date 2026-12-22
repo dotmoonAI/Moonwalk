@@ -69,7 +69,8 @@ const PORTUGUESE = {
   // settings
   Options: 'Opções', Usage: 'Uso', 'Moonwalk settings': 'Ajustes do Moonwalk',
   Language: 'Idioma',
-  'Speak out loud': 'Falar em voz alta',
+  'Live Speaking': 'Falar ao vivo', 'Always listening': 'Sempre ouvindo',
+  'Want to just talk, without calling me first? Whenever somebody speaks, I’d send what they say and what’s on your screen to the AI, to see if it’s for me.': 'Quer só falar, sem me chamar antes? Sempre que alguém falar, eu mando o que a pessoa disse e o que está na sua tela pra IA, pra ver se é comigo.',
   'Answer to “Hey Moonwalk”': 'Atender “Hey Moonwalk”',
   'Open at startup': 'Abrir ao ligar',
   Memory: 'Memória', On: 'Ligada', Off: 'Desligada',
@@ -141,7 +142,7 @@ const PORTUGUESE = {
   'That took too many steps, so I stopped. Try a smaller piece of it.': 'Eram passos demais, então parei. Tente uma parte menor.',
   'I lost my train of thought. Try again.': 'Perdi o fio da meada. Tente de novo.',
   'Moonwalk lost its hands. Restart it.': 'O Moonwalk perdeu as mãos. Abra ele de novo.',
-  'The wake word didn’t load.': 'O “Hey Moonwalk” não carregou.',
+  'The wake word didn’t load.': 'O “Hey Moonwalk” não carregou.', 'The part that hears voices didn’t load.': 'A parte que ouve vozes não carregou.',
   'That setting can’t be that.': 'Esse ajuste não pode ser assim.',
   'The computer didn’t allow that.': 'O computador não deixou.',
   'My brain isn’t plugged in yet. The Moonwalk server still needs setting up.': 'Meu cérebro ainda não está ligado. Falta configurar o servidor do Moonwalk.',

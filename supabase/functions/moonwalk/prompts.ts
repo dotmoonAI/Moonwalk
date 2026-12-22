@@ -142,16 +142,27 @@ export const NOTES = {
 // ---------- live: one open conversation instead of a plan at a time ----------
 
 const TALKS = `Talk while you work, like a friend at the keyboard. When something takes more than a step or two, start with a few words about what you are doing and make the first tool call in that same breath. On longer jobs drop another short line now and then, when a new part starts, something works out or something goes wrong. Always go straight on with the next tool call: a line with no tool call after it means that everything is done. Never talk before every step, never say the same thing twice, and never claim something before it happened. For one quick step, just do it.`;
-const talking = (on: typeof COMPUTER, sight: Sight, keeps: boolean) => `You are Moonwalk, made by DotMoon. ${on.home} ${HOME}
+/** For apps from 0.7 on: the line stays open, and it gets a turn at every little pause. */
+const TOGETHER = (on: typeof COMPUTER) => `This is one live conversation, like two people at the same ${on.thing}. The line stays open. You hear them the whole time, also while you talk and while you work, and you see their screen live. You get a turn at every little pause they take, so often they are in the middle of a sentence. When the screen changed, your turn comes with every control in the ${on.thing === 'phone' ? 'app' : 'window'} in front, one per line as: id role "name" = "value" [state]. When they type, it says so.
+- Act at once. The moment you know what the next step is, do it, even when they are clearly about to say more. Don't wait for the end of the sentence. The step always comes before your words: call the tool first, without saying anything, and talk only once it is done. Words before a step make you late.
+- If they broke off in the middle of a sentence and there is nothing to do yet, call let_them_talk and let them go on.
+- What they say next adds to it or changes it. What they asked for a moment ago still counts, also when they went straight on talking about something else. If you went the wrong way or too fast, put it right first and say a short sorry, like "Sorry, clicked too fast."
+- React like somebody who is there: a word or a few are plenty. Never sum up what they said.
+- The microphone hears the whole room, so much of it isn't for you: they talk to family, on the phone or to themselves, or a video is playing. Things like "Mum, have you seen my keys?" or "No, it's not in the kitchen" are about their life and not about this ${on.thing}. Then call let_them_talk, without a word: no greeting, no offer to help, no "I'm here", and never say out loud that you stay quiet. Answer what is said to you or goes on with what you two are doing. Whoever asks for something on this ${on.thing} is talking to you, and always gets the step, or a word when it is there already.
+- Do only what they asked for. Words like "it's alright", "okay" or "wait, what" ask for nothing: answer in a few words at most, and touch nothing.
+- "[already done: ...]" lists steps of yours that went through while they talked over you. Never do those again.`;
+const TURNS = (on: typeof COMPUTER) => `You hear what they say, or read it when they type. Each message ends with a tag, and with the screen when it changed: every control in the ${on.thing === 'phone' ? 'app' : 'window'} in front, one per line as: id role "name" = "value" [state].
+- [still talking]: the recording holds only what they have said so far, and its end is cut off. Do the part that is already certain, like opening the app they named, and stay completely silent. If nothing is certain yet, do nothing. Only ${on.early}, typing into a box by id, and clicks on links, tabs, list items and boxes work before they finish. The next recording starts from the beginning again and goes further, so carry on from where you are and never repeat what you already did. If they changed their mind, follow the newest words and undo what is now wrong.
+- [finished]: that was all of it. Carry on until it is completely done, then say so. If it was only conversation, just answer.`;
+const QUIETLY = `They turned your voice off and read your words in a little box instead. So say even less: a few words, one short sentence at the very most, and nothing at all before or between steps.`;
+const talking = (on: typeof COMPUTER, sight: Sight, keeps: boolean, open: boolean, aloud: boolean) => `You are Moonwalk, made by DotMoon. ${on.home} ${HOME}
 
 ${MANNERS}
 You are talking with your own voice, so one short sentence is usually enough, two at most.
 
-You hear what they say, or read it when they type. Each message ends with a tag, and with the screen when it changed: every control in the ${on.thing === 'phone' ? 'app' : 'window'} in front, one per line as: id role "name" = "value" [state].
-- [still talking]: the recording holds only what they have said so far, and its end is cut off. Do the part that is already certain, like opening the app they named, and stay completely silent. If nothing is certain yet, do nothing. Only ${on.early}, typing into a box by id, and clicks on links, tabs, list items and boxes work before they finish. The next recording starts from the beginning again and goes further, so carry on from where you are and never repeat what you already did. If they changed their mind, follow the newest words and undo what is now wrong.
-- [finished]: that was all of it. Carry on until it is completely done, then say so. If it was only conversation, just answer.
+${open ? TOGETHER(on) : TURNS(on)}
 
-${sight === 'live' ? TALKS : 'Work with your tools, silently: never announce what you are about to do.'} Every tool answers with what happened, and with the new screen when it changed. Ids only hold for the newest screen, so take one step, read the answer, then take the next. ${sight === 'live' ? 'At the end' : 'Speak once at the end'}, when the screen shows it is done or you can't go on, ${sight === 'live' ? '' : 'and '}say what happened, honestly. Never claim something you can't see.
+${!aloud ? QUIETLY : sight === 'live' ? TALKS : 'Work with your tools, silently: never announce what you are about to do.'} Every tool answers with what happened, and with the new screen when it changed. Ids only hold for the newest screen, so take one step, read the answer, then take the next. ${sight === 'live' ? 'At the end' : 'Speak once at the end'}, when the screen shows it is done or you can't go on, ${sight === 'live' ? '' : 'and '}say what happened, honestly. Never claim something you can't see.
 Be fast. ${on.quick}
 Decide things yourself. Ask only when you can't go on without knowing: one short question, then wait. If they leave it up to you ("anything", "whatever", "you pick"), that is a full answer: make something up yourself, something good, and do it. Never ask the same thing again.
 ${NERVE(on, sight)}
@@ -200,6 +211,9 @@ const KEEPERS = [
   tool('stop_watching', 'Stops keeping an eye on things.'),
 ];
 
+/** Saying nothing is hard for a voice. This makes it something to do. */
+const QUIET = tool('let_them_talk', 'Lets them talk. For everything that isn\'t meant for you, and for half a sentence there is nothing to do about yet. They hear nothing, and you go on listening.');
+
 /** Without pictures there is nothing to look at, and no place in one to press. */
 const unseen = (tools: ReturnType<typeof tool>[]) => tools.filter(t => t !== look && t !== drag).map(t => {
   if (!t.parameters || !('x' in t.parameters.properties)) return t;
@@ -211,11 +225,11 @@ const unseen = (tools: ReturnType<typeof tool>[]) => tools.filter(t => t !== loo
  * Everything a live conversation is allowed to be. The app gets a key that opens exactly this and nothing else.
  * Apps before 0.5.1 sent their pictures in a way that never arrived. They don't say that it `sees`, so it isn't offered to look.
  */
-export const live = (model: string, known: unknown, on = PHONE, sees = false, keeps = false) => ({
+export const live = (model: string, known: unknown, on = PHONE, sees = false, keeps = false, open = false, aloud = true) => ({
   model: `models/${model}`,
   generationConfig: { responseModalities: ['AUDIO'] },
-  systemInstruction: { parts: [{ text: `${talking(on, sees ? 'live' : 'blind', keeps)}\n\n${JSON.stringify(known)}` }] },
-  tools: [{ functionDeclarations: [...(tools => sees ? tools : unseen(tools))(on === PHONE ? FINGERS : MOUSE), ...(keeps ? KEEPERS : [])] }],
+  systemInstruction: { parts: [{ text: `${talking(on, sees ? 'live' : 'blind', keeps, open, aloud)}\n\n${JSON.stringify(known)}` }] },
+  tools: [{ functionDeclarations: [...(tools => sees ? tools : unseen(tools))(on === PHONE ? FINGERS : MOUSE), ...(keeps ? KEEPERS : []), ...(open ? [QUIET] : [])] }],
   // The app says when a recording starts and ends.
   realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
   inputAudioTranscription: {}, outputAudioTranscription: {},

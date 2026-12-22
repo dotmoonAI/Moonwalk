@@ -92,6 +92,8 @@ object Moon {
     fun set(name: String, value: Any) {
         if (!settings.has(name)) throw Problem("unknown setting")
         if (name == "memory") { unread.clear(); hangUp() }
+        // The next conversation starts knowing whether anybody hears it.
+        if (name == "voice") hangUp()
         settings.put(name, value)
         save()
     }
@@ -139,7 +141,7 @@ object Moon {
         "answer" -> control.answer(a.getBoolean("yes"))
         "stop" -> control.stop(Why.Asked)
         "warm" -> warm(host, a)
-        "hear" -> hear(a)
+        "talk" -> talk(a)
         "speak" -> net.speak(a.getString("text"))
         "listen" -> net.listen(Base64.getDecoder().decode(a.getString("bytes64")))
         "usage" -> net.usage()
@@ -220,7 +222,7 @@ object Moon {
         val service = MoonService.now ?: return
         if (System.currentTimeMillis() > skipUntil) skip = 0
         val notes = if (on("memory")) net.saved()?.email?.let { memory.read(it).first } ?: Notes() else Notes()
-        val body = JSONObject().put("sees", true).put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory)).put("chat", JSONArray(chat)).put("routines", JSONArray(routines())).put("watching", JSONArray(watches.all()))
+        val body = JSONObject().put("sees", true).put("open", true).put("aloud", on("voice")).put("soul", JSONArray(notes.soul)).put("memory", JSONArray(notes.memory)).put("chat", JSONArray(chat)).put("routines", JSONArray(routines())).put("watching", JSONArray(watches.all()))
         a.optJSONObject("around")?.let { around -> around.keys().forEach { body.put(it, around.get(it)) } }
         opening = scope.async {
             var new: Live? = null
@@ -238,24 +240,31 @@ object Moon {
     }
     private fun failed() { skip++; skipUntil = System.currentTimeMillis() + 60_000 }
 
-    /** What the microphone hears, piece by piece. */
-    private fun hear(a: JSONObject) {
-        val id = a.getLong("id")
-        val now = talk?.takeIf { it.id == id } ?: Talk(id).also { talk = it }
-        a.optString("bytes64").takeIf { it.isNotEmpty() }?.let { now.hear(Base64.getDecoder().decode(it), a.optBoolean("speech")) }
-        if (a.optBoolean("breath")) now.breathe()
-        if (a.optBoolean("end")) now.end()
+    /** What you are saying under this number. An older one is over. */
+    private fun talk(id: Long): Talk {
+        val now = talk
+        return if (now?.id == id) now else Talk(id).also { if (now != null && now.id > id) it.shut() else talk = it }
+    }
+    /** What the microphone hears, piece by piece, and what you type in between. Says whether it was in time. */
+    private fun talk(a: JSONObject): Boolean {
+        val now = talk(a.getLong("id"))
+        var taken = true
+        a.optString("bytes64").takeIf { it.isNotEmpty() }?.let { taken = now.hear(Base64.getDecoder().decode(it), a.optBoolean("speech")) }
+        if (a.optBoolean("breath")) taken = now.breathe() && taken
+        if (a.optBoolean("end")) taken = now.end() && taken
+        a.optString("text").takeIf { it.isNotBlank() }?.let { taken = now.write(it) && taken }
+        return taken
     }
 
     /** Does it over the live line. Null when there is none; `history` then holds what got done before it broke off. */
-    private suspend fun talkLive(host: Host, hands: Hands, a: JSONObject, talk: Talk?, typed: String?, history: JSONArray) = control.during(hands) {
+    private suspend fun talkLive(host: Host, hands: Hands, a: JSONObject, talk: Talk, history: JSONArray) = control.during(hands) {
         // The one before this has to let go of the line first.
         turn.withLock {
             repeat(LIVE_MODELS) {
                 warm(host, a)
                 val line = withTimeoutOrNull(5_000) { opening?.await() } ?: return@withLock null
                 later?.cancel()
-                try { return@withLock line.run(talk, typed) }
+                try { return@withLock line.run(talk) }
                 catch (e: Gone) {
                     failed()
                     for (i in 0 until e.history.length()) history.put(e.history.get(i))
@@ -271,7 +280,8 @@ object Moon {
     private suspend fun write(talk: Talk) {
         while (true) {
             val news = talk.news.value
-            if (talk.ended) {
+            if (talk.still) {
+                talk.shut()
                 val words = net.listen(talk.wav())
                 if (words.isEmpty()) throw Problem("unheard")
                 return control.hear(talk.id, words, true)
@@ -284,22 +294,25 @@ object Moon {
         }
     }
 
-    private suspend fun ask(host: Host, a: JSONObject): String {
+    private suspend fun ask(host: Host, a: JSONObject): JSONObject {
         val service = MoonService.now ?: throw Problem("I can’t reach the screen. Open Moonwalk and let me in again.")
         val person = if (on("memory")) net.saved()?.email else null
         val (notes, since) = person?.let(memory::read) ?: (Notes() to 0)
         val before = chat
         val id = a.getLong("id")
         val typed = a.optString("text").takeIf { it.isNotBlank() }
-        val said = if (typed == null) talk?.takeIf { it.id == id } ?: throw Problem("unheard") else null
+        val talk = talk(id)
+        typed?.let(talk::write)
         control.takeDid()
         control.asked = typed.orEmpty()
-        val (goal, answer) = try { work(host, service, a, id, said, typed, before, notes) } catch (e: Problem) {
+        val (goal, answer, acted) = try { work(host, service, a, talk, typed, before, notes) } catch (e: Problem) {
             // Stopped halfway, it still has to know what to undo.
             val did = control.takeDid()
             if (did.isNotEmpty()) keep(control.asked, "(I was stopped before I was done.)", did)
             throw e
         }
+        // Somebody was talking, but not to Moonwalk. That is none of its business, so nothing of it is kept.
+        if (typed == null && !acted && answer.isEmpty()) return JSONObject().put("said", "").put("silent", true)
         keep(goal, answer, control.takeDid())
         // It takes notes now and then, or right away when you tell it something about yourself.
         if (person != null) {
@@ -310,7 +323,7 @@ object Moon {
                 scope.launch { try { note(person, net.remember(body), since) } catch (_: Problem) { /* it will notice again */ } }
             }
         }
-        return answer
+        return JSONObject().put("said", answer)
     }
 
     /** Adds to the conversation so far. Only the newest work is kept in detail, because that is what "undo that" is about. */
@@ -320,13 +333,16 @@ object Moon {
         chat = (chat + turn).takeLast(8)
     }
 
-    private suspend fun work(host: Host, service: MoonService, a: JSONObject, id: Long, said: Talk?, typed: String?, before: List<JSONObject>, notes: Notes): Pair<String, String> {
+    private suspend fun work(host: Host, service: MoonService, a: JSONObject, talk: Talk, typed: String?, before: List<JSONObject>, notes: Notes): Done {
         val history = JSONArray()
-        return talkLive(host, service.phone, a, said, typed, history) ?: coroutineScope {
-            val writer = said?.let { launch { write(it) } }
-            val words = if (typed != null) Words(id, typed, true) else control.during(service.phone) { control.words.first { it.id == id && it.text.isNotEmpty() } }
-            val request = Request(id, words.text, words.done, JSONArray(before), notes, a.optJSONObject("around") ?: JSONObject(), history, routines(), watches.all())
-            Agent(service.phone, net::think, control, ::own, host::tell).run(request).also { writer?.cancel() }
+        talkLive(host, service.phone, a, talk, history)?.let { return it }
+        return coroutineScope {
+            val writer = if (typed == null) launch { write(talk) } else null.also { talk.shut() }
+            val words = if (typed != null) Words(talk.id, typed, true) else control.during(service.phone) { control.words.first { it.id == talk.id && it.text.isNotEmpty() } }
+            val request = Request(talk.id, words.text, words.done, JSONArray(before), notes, a.optJSONObject("around") ?: JSONObject(), history, routines(), watches.all())
+            val (asked, said) = Agent(service.phone, net::think, control, ::own, host::tell).run(request)
+            writer?.cancel()
+            Done(asked, said, true)
         }
     }
 

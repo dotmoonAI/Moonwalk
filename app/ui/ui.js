@@ -1,7 +1,7 @@
 import { CARD, FullMoon } from './full.js';
 import { draw, loadMoon, resize, setBehind } from './glass.js';
 import { gift, LEAVES, LENGTH, TIED } from './gift.js';
-import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
+import { attend, converse, hearing, hush, level, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 import { choose, LINES, portuguese, t, translated } from './words.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -212,6 +212,7 @@ function be(next, words, pace = 1) {
   flow(A, place, floating && h > m.row ? 30 : m.r, pace);
   main.classList.toggle('hung', !floating && !phone);
   if (phone && next !== 'island' && next !== 'listening') invoke('unfocus');
+  attend(next === 'listening');
   next === 'listening' ? rise() : sink();
   aim(edge, floating || phone ? 0 : 1, 260, 32);
   aim(dark, next === 'idle' || next === 'status' ? .93 : .5, 90, 19);
@@ -446,7 +447,7 @@ async function landed() {
 async function goodbye() {
   living = false;
   turn++;
-  hush(); stopListening(); stopWaiting(); waitForName(null);
+  hush(); closeEars(); stopWaiting(); waitForName(null);
   closeDrop();
   show(main, '');
   const from = [(A.e[0].to + A.e[2].to) / 2, (A.e[1].to + A.e[3].to) / 2], [nx, ny] = wall();
@@ -583,6 +584,8 @@ async function home() {
   if (phone) return; // from here on the island is its own window
   living = true;
   outside = false;
+  if (!state.settings.voice) box('', true);
+  if (typeof state.settings.free !== 'boolean') await askToListen();
   guard();
   if (!window.shortcutWorks) return caption(t('Another app is using Ctrl + Shift + Space, so tap me instead.'), 4500);
   if (state.settings.voice) { play('hello-1').catch(() => {}); wake(); }
@@ -598,7 +601,7 @@ let turn = 0; // whichever request or recording is newest wins
 let working = false;
 let byHand = false; // whether you typed the last request or said it
 
-function goButton() { $('#go').dataset.is = text.value.trim() ? 'send' : listening() ? 'halt' : 'mic'; $('#go').ariaLabel = t({ send: 'Send', halt: 'Stop listening', mic: 'Talk' }[$('#go').dataset.is]); }
+function goButton() { $('#go').dataset.is = text.value.trim() ? 'send' : mode === 'listening' ? 'halt' : 'mic'; $('#go').ariaLabel = t({ send: 'Send', halt: 'Stop listening', mic: 'Talk' }[$('#go').dataset.is]); }
 
 async function openIsland(hint = t('What do you want done?'), hear = true) {
   closeDrop();
@@ -611,10 +614,10 @@ async function openIsland(hint = t('What do you want done?'), hear = true) {
 }
 
 let request = 0; // the one being worked on
-/** Drops whatever is going on: the recording, and the work it started. */
+let asked = Promise.resolve(); // it, until its very end
+/** Drops whatever is going on. */
 function letGo() {
   turn++;
-  stopListening();
   if (!working) return;
   working = false;
   invoke('more', { id: request, text: '', done: true });
@@ -635,46 +638,81 @@ const clock = () => phone ? {} : { time: new Date().toLocaleString('en-GB', { we
 /** Opens the line to its live voice early, so it is there by the time you are done. */
 const warm = () => invoke('warm', clock()).catch(() => {});
 
-/** Passes on what the microphone hears, piece by piece and in order. */
-let passing = Promise.resolve();
-function pass(id, { bytes, ...more }) {
-  if (phone) return invoke('hear', { id, ...more, ...(bytes && { bytes }) });
+// ---------- one long conversation ----------
+
+/** Hears you without being called. A phone only does while you two are talking. */
+const always = () => !phone && living && state.settings.free === true;
+let ears = null, joining = null;
+let passing = Promise.resolve(), deaf = 0;
+/** Voices that turned out to be about something else, one after the other. After a few it stops passing them on for a while. */
+let ignored = 0, resting = 0;
+const rests = () => always() && performance.now() < resting && mode !== 'listening';
+
+/** What you say goes to whatever it is working on, and starts something new when there is nothing. All in order. */
+const pass = more => { passing = passing.then(() => give(more)).catch(() => {}); };
+async function give({ bytes, ...more }) {
   if (bytes) more.bytes64 = btoa(String.fromCharCode(...bytes));
-  return passing = passing.then(() => invoke('talk', { id, ...more })).catch(() => {});
+  if (working && request !== deaf) {
+    if (await invoke('talk', { id: request, ...more })) return;
+    // It was just finishing. If it goes on without a live line instead, it can't listen as well.
+    const id = request;
+    await Promise.race([asked, wait(1200)]);
+    if (working && request === id) deaf = id;
+  }
+  if (working || !more.speech) return;
+  byHand = false;
+  begin(Date.now(), '');
+  await invoke('talk', { id: request, ...more });
+}
+const hears = {
+  start() {
+    hears.off = rests();
+    if (hears.off) return;
+    if (talking()) hush(); // you have the word
+    clearTimeout(closing);
+    if (!working) warm();
+    wake();
+  },
+  sound(bytes, speech) { if (!hears.off) pass({ bytes, speech }); },
+  breath() { if (!hears.off) pass({ breath: true }); },
+  still() {
+    if (hears.off) return;
+    pass({ end: true });
+    if (mode === 'listening') { aim(orb.awake, 0, 40, 13); passing.then(() => { if (mode === 'listening') working ? thinking() : be('idle', ''); }); }
+    letEars();
+  },
+};
+async function openEars() {
+  if (ears) return;
+  joining ||= converse(hears, phone ? null : bytes => invoke('voice', bytes)).then(e => { ears = e; });
+  try { await joining; } finally { joining = null; }
+}
+function closeEars() { clearTimeout(closing); ears = null; stopListening(); }
+let closing = 0;
+/** You can just go on talking for a while. After that it only keeps listening if you want it to. */
+function letEars() {
+  clearTimeout(closing);
+  if (!always()) closing = setTimeout(() => { working || mode !== 'idle' ? letEars() : closeEars(); }, 8000);
 }
 
-/** Listens, and passes it on while you talk, so it can hear you, and act, before you are done. A question it just asked stays in sight. */
+/** Your turn to talk. A question it just asked stays in sight. */
 async function hearYou(question = '') {
-  const mine = ++turn, id = Date.now();
-  let warmed = false;
+  const mine = ++turn;
   hush();
   const type = hint => { text.placeholder = question ? t('Your answer') : hint; be('island', question); goButton(); if (question) giveUp(mine); };
   if (phone && !phone.allowed.mic) { type(t('What do you want done?')); return phone.typing(); }
   text.placeholder = t('Listening');
   be('listening', question);
+  ignored = resting = 0;
   if (!phone) text.focus(); // typing always works, even now
-  const act = () => { if (mine !== turn || working) return; byHand = false; text.blur(); if (phone) invoke('unfocus'); begin(id, '', mine); };
-  const flow = (bytes, speech) => {
-    if (mine !== turn) return;
-    if (!warmed) { warmed = true; warm(); }
-    pass(id, { bytes, speech });
-  };
-  let recording;
-  try {
-    const promise = listen(async () => { if (mine === turn) { pass(id, { breath: true }); act(); } }, flow);
-    goButton();
-    recording = await promise;
-  } catch {
-    if (mine === turn) { letGo(); type(t('No microphone. Type to me instead.')); phone?.typing(); }
+  try { await openEars(); } catch {
+    if (mine === turn) { type(t('No microphone. Type to me instead.')); phone?.typing(); }
     return;
   }
   if (mine !== turn) return;
-  if (!recording) return type(t('What do you want done?'));
-  pass(id, { end: true });
-  act();
   goButton();
-  aim(orb.awake, 0, 40, 13);
-  if (mode === 'listening') thinking();
+  await wait(9000);
+  if (mine === turn && mode === 'listening' && !ears?.going) type(t('What do you want done?'));
 }
 
 function thinking() {
@@ -683,38 +721,63 @@ function thinking() {
   be('status', '');
 }
 
-function send(words) {
-  letGo();
+/** Something you typed. While it is at work that joins in, and otherwise it starts something. */
+async function send(words) {
   hush();
   text.value = '';
   text.blur();
+  const id = request;
   thinking();
-  return begin(Date.now(), words, turn);
+  if (working && request !== deaf && await invoke('talk', { id, text: words }).catch(() => false)) return;
+  if (id !== request) return;
+  letGo();
+  begin(Date.now(), words);
 }
 
-/** Works on a request to its end. Without words it is what you are saying, and the rest of it follows. */
-async function begin(id, words, mine) {
+/** Works on something until it is done and you are quiet. Without words it is what you are saying, and the rest of it follows. */
+async function begin(id, words) {
+  const mine = ++turn, before = asked;
   request = id;
   working = true;
-  let said, failed;
-  try { said = await invoke('ask', { id, text: words, done: !!words, ...clock() }); } catch (e) { failed = String(e); }
-  if (mine !== turn) return;
+  live = 0;
+  let answer, failed;
+  asked = before.then(() => invoke('ask', { id, text: words, ...clock() })).then(a => { answer = a; }, e => { failed = String(e); });
+  await asked;
+  if (request !== id || !working) return;
   working = false;
   bar.classList.remove('thinking');
-  if (listening()) { turn++; stopListening(); }
+  letEars();
+  const showing = mode === 'listening' || mode === 'island';
+  // That was about something else, so it stays out of it.
+  if (answer?.silent || failed === 'unheard' && !showing) {
+    if (failed !== 'unheard' && ++ignored > 3) resting = performance.now() + Math.min(180, 20 * 3 ** (ignored - 4)) * 1000;
+    if (!showing && mode !== 'idle') be('idle', '');
+    return;
+  }
+  ignored = 0;
+  if (mine !== turn && showing) return; // you opened it again for something new
   if (failed === 'stopped' || failed === 'declined') { hush(); return be('idle', ''); }
   if (failed === 'unheard') { be('island', ''); text.placeholder = t('Sorry, say that again?'); return goButton(); }
   if (failed === 'grabbed' && phone) return caption(t('You’ve got it. I’ve stopped.'), 1800);
   if (failed === 'grabbed') { clip('stopped'); return caption(t('You’ve got the mouse. I’ve stopped.'), 2600); }
+  // Nobody called it, so it says this once and not after every word somebody says.
+  if (failed && !byHand && always()) resting = performance.now() + 600_000;
   if (failed === 'offline') clip('offline');
   if (failed) return caption(plain(failed), 6000, true);
-  const aloud = live === mine; // you heard it already
+  let { said } = answer;
+  const aloud = !!live; // you heard it already
   if (aloud) saying = poured();
   if (!said) { clip('done'); said = t('Done.'); }
   // A question waits for your answer instead of closing on you.
   const asks = /\?[^\p{L}\p{N}]*$/u.test(said);
-  await caption(said, asks ? 900 : aloud ? 2200 : 1400 + said.length * 45, false, asks);
+  if (!boxed()) return caption(said, asks ? 900 : aloud ? 2200 : 1400 + said.length * 45, false, asks);
+  box(said, !asks);
+  if (asks) await yourTurn(''); else if (mode !== 'idle') be('idle', '');
 }
+
+/** With Live Speaking off, its words go to a little box you can put anywhere. */
+const boxed = () => !phone && !state.settings.voice;
+const box = (words, over = false) => invoke('words', { text: words, over }).catch(() => {});
 
 /** Your turn, the way you talked to it last: by voice or by hand. */
 async function yourTurn(question) {
@@ -743,9 +806,10 @@ function speak(words) {
   saying = invoke('speak', { text: words }).then(b => { if (mine === turn) { wake(); return play(b); } }).catch(() => {});
 }
 
-let live = 0; // the turn it is answering in its own voice
+let live = 0; // whether you heard its own voice in this one
 /** Its words, growing while it says them. */
 async function sayingNow(words) {
+  if (boxed()) return box(words);
   const mine = turn;
   bar.classList.remove('thinking');
   if (mode !== 'words') {
@@ -776,7 +840,7 @@ async function caption(words, least, needs = false, asks = false) {
   if (mine === turn && mode === 'words') be('idle', '');
 }
 
-function closeIsland() { letGo(); text.blur(); be('idle', ''); }
+function closeIsland() { letGo(); text.blur(); if (!always()) closeEars(); be('idle', ''); if (boxed()) box('', true); }
 
 function summon() {
   if (!living) return;
@@ -787,18 +851,18 @@ function summon() {
 on('moon', ({ payload: p }) => {
   if (phone?.heard(p)) return;
   if (p.kind === 'summon') return summon();
-  if (p.kind === 'named') { if (living && !listening()) working ? invoke('stop') : openIsland(); return; }
+  if (p.kind === 'named') { if (living && mode !== 'listening') working ? invoke('stop') : openIsland(); return; }
   if (p.kind === 'news') { news.push(translated(p.text)); return tellNews(); }
   if (!working) return;
   if (p.kind === 'heard') { if (mode === 'listening') murmur(p.text, true); return; }
-  if (p.kind === 'sound') { if (state.settings.voice) { live = turn; pour(Uint8Array.from(atob(p.bytes64), c => c.charCodeAt(0))); wake(); } return; }
-  if (p.kind === 'saying') return sayingNow(p.text);
+  if (p.kind === 'sound') { if (state.settings.voice) { live = 1; pour(Uint8Array.from(atob(p.bytes64), c => c.charCodeAt(0))); wake(); } return; }
+  if (p.kind === 'saying') return p.held && !boxed() ? undefined : sayingNow(p.text);
   // Still listening: it only says what it is up to.
   if (mode === 'listening') { if (p.kind === 'doing') murmur(translated(p.text)); return; }
   if (p.kind === 'thinking') bar.classList.add('thinking');
   // While it talks, its words stay, with what it is doing above them.
-  if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = translated(p.text); if (mode !== 'status' && !(mode === 'words' && talking())) be('status', ''); }
-  if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
+  if (p.kind === 'doing') { closeDrop(); bar.classList.remove('thinking'); $('#status').textContent = translated(p.text); if (mode !== 'status' && !(mode === 'words' && talking())) be('status', ''); }
+  if (p.kind === 'say') { speak(p.text); boxed() ? box(p.text) : $('#status').textContent = p.text; }
   if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = t('Your call'); clip('confirm'); lookBehind().then(() => { be('ask', translated(p.text)); needsYou(true); if (!phone) { invoke('focus'); $('#no').focus(); } }); }
 });
 
@@ -811,12 +875,25 @@ async function tellNews() {
     if (!living || mode !== 'idle' || working || dropped) { await wait(700); continue; }
     const words = news.shift();
     speak(words);
-    await caption(words, 15000);
+    if (boxed()) { box(words, true); await wait(1500); } else await caption(words, 15000);
   }
   tellNews.busy = false;
 }
 
-const answer = yes => { invoke('answer', { yes }); $('#status').textContent = t(yes ? 'On it' : 'Leaving it'); be('status', ''); };
+/** A question of its own, before there is any work. */
+let asking = null;
+async function askToListen() {
+  await lookBehind();
+  $('#status').textContent = t('Your call');
+  be('ask', t('Want to just talk, without calling me first? Whenever somebody speaks, I’d send what they say and what’s on your screen to the AI, to see if it’s for me.'));
+  needsYou(true);
+  const yes = await new Promise(done => { asking = done; });
+  asking = null;
+  state.settings.free = yes;
+  await invoke('set', { name: 'free', value: yes }).catch(() => {});
+}
+
+const answer = yes => { if (asking) return asking(yes); invoke('answer', { yes }); $('#status').textContent = t(yes ? 'On it' : 'Leaving it'); be('status', ''); };
 $('#yes').onclick = () => answer(true);
 $('#no').onclick = () => answer(false);
 $('#open').onclick = summon;
@@ -824,13 +901,14 @@ $('#row').onsubmit = e => {
   e.preventDefault();
   if (mode !== 'island' && mode !== 'listening') return;
   if (text.value.trim()) { byHand = true; send(text.value.trim()); }
-  else if (listening()) stopListening(true);
+  else if (mode === 'listening' && ears?.going) ears.still();
+  else if (mode === 'listening') { text.placeholder = t('What do you want done?'); be('island', ''); goButton(); }
   else hearYou();
 };
 // Start typing and it makes room.
 text.oninput = () => {
   if (text.value.length === 1) warm();
-  if (mode === 'listening') { letGo(); text.placeholder = t('What do you want done?'); be('island'); }
+  if (mode === 'listening') { turn++; text.placeholder = t('What do you want done?'); be('island'); }
   hush();
   goButton();
 };
@@ -1003,18 +1081,23 @@ document.querySelectorAll('[role=switch]').forEach(s => s.onclick = async () => 
   s.ariaChecked = String(value);
   try { await invoke('set', { name, value }); } catch { return switches(); }
   name === 'autostart' ? state.autostart = value : state.settings[name] = value;
-  if (name === 'voice') value ? rehearse() : hush();
-  if (name === 'wake') await guard();
+  if (name === 'voice') { hush(); if (value) rehearse(); }
+  if (name === 'wake' || name === 'free') await guard();
   switches();
 });
 
-/** Listens for "Hey Moonwalk", if you asked it to. */
+/** Listens for any voice, or only for "Hey Moonwalk", if you asked it to. */
 async function guard() {
-  const wanted = living && state.settings.wake;
-  $('#wake-note').textContent = '';
-  try { await waitForName(wanted ? sound => invoke('hear', sound).catch(() => {}) : null); }
+  const all = always(), name = living && state.settings.wake;
+  $('#wake-note').textContent = $('#free-note').textContent = '';
+  if (!all) closeEars();
+  try { if (all) await openEars(); } catch { $('#free-note').textContent = t('No microphone'); }
+  // While it passes everything on it doesn't need its name.
+  try { await waitForName(name ? sound => invoke('hear', sound).catch(() => {}) : null, () => ears && !rests()); }
   catch { $('#wake-note').textContent = t('No microphone'); }
 }
+// Plugged in a microphone? Then it can listen after all.
+navigator.mediaDevices?.addEventListener('devicechange', () => { if (always() && !ears) guard(); });
 
 $('#mic-row').onclick = async () => {
   // The system only tells their names once a microphone has been opened.
@@ -1109,6 +1192,7 @@ async function moveTo(where) {
   await wait(900);
   await invoke('stage', { size: 'home' });
   living = true;
+  guard();
   if (where === 'bottom') caption(t('The bottom? Bold.'), 1700);
 }
 document.querySelectorAll('button[data-side]').forEach(b => { b.onclick = () => moveTo(b.dataset.side); });
@@ -1142,12 +1226,12 @@ $('#quit').onclick = goodbye;
 
 // ---------- updates ----------
 
-let newest, asked = 0;
+let newest, looked = 0;
 /** Looks for a newer Moonwalk, at most once an hour unless you ask. */
 async function lookForNewest(now) {
-  if (!now && Date.now() - asked < 3600e3) return;
-  asked = Date.now();
-  try { newest = await invoke('newest'); } catch (e) { asked = 0; if (now) throw e; }
+  if (!now && Date.now() - looked < 3600e3) return;
+  looked = Date.now();
+  try { newest = await invoke('newest'); } catch (e) { looked = 0; if (now) throw e; }
   showVersion();
 }
 const showVersion = () => {

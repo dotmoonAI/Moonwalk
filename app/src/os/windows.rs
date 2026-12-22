@@ -536,13 +536,13 @@ pub fn middle() -> i32 { unsafe { GetSystemMetrics(SM_CXSCREEN) / 2 } }
 /// The picture behind the glass. Leaves Moonwalk out of it for an instant. The rest of the time it
 /// shows up in screenshots and recordings like any other app.
 pub fn grab_behind(raw: isize, r: [i32; 4], width: i32, height: i32) -> Option<Vec<u8>> {
-    let window = hwnd(raw);
+    let own = [raw, BOX.load(std::sync::atomic::Ordering::Relaxed)].into_iter().filter(|w| exists(*w)).map(hwnd).collect::<Vec<_>>();
     unsafe {
-        let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+        for window in &own { let _ = SetWindowDisplayAffinity(*window, WDA_EXCLUDEFROMCAPTURE); }
         let _ = DwmFlush();
         let _ = DwmFlush();
         let result = grab(r, width, height);
-        let _ = SetWindowDisplayAffinity(window, WDA_NONE);
+        for window in &own { let _ = SetWindowDisplayAffinity(*window, WDA_NONE); }
         result
     }
 }
@@ -558,6 +558,9 @@ pub fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) -> Result<(
 /// Windows needs no setting up.
 pub fn prepare() {}
 pub fn ready(_: &WebviewWindow) {}
+/// The box with its words. It never takes the keyboard from the app you are in, and it isn't in the pictures the model gets.
+pub fn float(window: &WebviewWindow) { BOX.store(raw(window), std::sync::atomic::Ordering::Relaxed) }
+static BOX: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 pub fn cut(_: &WebviewWindow, _: &[[f64; 4]], _: bool) {}
 /// Whether Moonwalk may see and use other apps. Windows lets every app.
 pub fn allowed() -> Result<(), String> { Ok(()) }

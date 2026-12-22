@@ -324,7 +324,7 @@ const answer = (instructions: string, content: Part[], name: string, schema: unk
  * for half an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
  */
 async function live(request: Request) {
-  const { soul, memory, chat, time, battery, place, skip, device, sees, routines, watching } = await fields(request, 200_000);
+  const { soul, memory, chat, time, battery, place, skip, device, sees, routines, watching, open, aloud } = await fields(request, 200_000);
   const model = LIVE_MODELS[Number(skip) || 0];
   if (!googleKey || !model) throw new Problem(503, 'I can’t talk live right now.');
   // Phones came first, and don't say what they are.
@@ -332,7 +332,7 @@ async function live(request: Request) {
   const setup = conversation(model, {
     now: { time: short(time), battery: short(battery), weather: await weather(place) }, soul: lines(soul), memory: lines(memory),
     ...kept(routines, watching), earlier: before(chat), speak: asked(before(chat).map(c => c.user)),
-  }, on, sees === true, Array.isArray(routines));
+  }, on, sees === true, Array.isArray(routines), open === true, aloud !== false);
   const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const response = await outside('voice', 'https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
     method: 'POST', headers: { 'x-goog-api-key': googleKey, 'content-type': 'application/json' },

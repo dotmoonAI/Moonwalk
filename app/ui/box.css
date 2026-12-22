@@ -1,0 +1,15 @@
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;src:url(hanken-latin.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;src:url(hanken-latin-ext.woff2) format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA}
+*{box-sizing:border-box;margin:0}
+html{color-scheme:dark;color:#fff;font:500 17px/1.38 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;cursor:default}
+body{height:100vh;overflow:hidden;background:transparent}
+/* The moon stays where you put it, and the box opens from it, towards where there is room. */
+#box{position:absolute;left:calc(50% - 24px);top:calc(50% - 24px);width:48px;height:48px;border-radius:24px;background:#0c0c0e;box-shadow:inset 0 0 0 1px #ffffff24;overflow:hidden;transition:width .42s var(--out),height .42s var(--out);--out:cubic-bezier(.2,1.15,.3,1)}
+#box.left{left:auto;right:calc(50% - 24px)} #box.up{top:auto;bottom:calc(50% - 24px)}
+#moon{position:absolute;left:0;top:0;width:48px;height:48px;border:0;padding:0;background:none;outline:0;display:grid;place-items:center;cursor:grab;touch-action:none} .left #moon{left:auto;right:0} .up #moon{top:auto;bottom:0}
+#moon svg{width:20px;height:20px;fill:#fff;transition:scale .3s var(--out)} #moon:hover svg{scale:1.12} .held #moon{cursor:grabbing} .held #moon svg{scale:.9} #moon:focus-visible svg{outline:2px solid #fff;outline-offset:4px;border-radius:50%}
+#said{position:absolute;left:48px;top:0;width:max-content;max-width:312px;max-height:240px;overflow:auto;padding:12px 20px 13px 2px;overflow-wrap:anywhere;user-select:text;cursor:text;opacity:0;transition:opacity .16s} .left #said{left:auto;right:48px;padding:12px 2px 13px 20px} .up #said{top:auto;bottom:0}
+#said::-webkit-scrollbar{width:0}
+.open #said{opacity:1;transition:opacity .25s .08s}
+#said span{animation:come .32s ease-out backwards} @keyframes come{from{opacity:0;filter:blur(5px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}

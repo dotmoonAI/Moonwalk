@@ -1,7 +1,7 @@
 /* The phone's layout. Everything else is in style.css, shared with Windows. */
 html{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html.setup{background:#000 url(sunset.jpg) 50% 50%/cover}
-.setup #finger,#mic-row,#p-options>.line,[data-set=autostart],[data-set=wake],#see,#keys,.setup #orb{display:none!important}
+.setup #finger,#mic-row,#p-options>.line,[data-set=autostart],[data-set=free],[data-set=wake],#see,#keys,.setup #orb{display:none!important}
 
 /* the little island: the camera sits in the middle of it */
 #moon::after{content:"";position:absolute;inset:-10px}

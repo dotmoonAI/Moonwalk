@@ -1,7 +1,7 @@
 // A pretend Moonwalk server for the emulator: it signs anyone in, and answers with plans made from the real screen it is sent.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-export const seen = { think: [], authorize: null, token: 0, live: [] };
+export const seen = { think: [], authorize: null, token: 0, live: [], pictures: 0 };
 /** Whether it can talk live. When it can't, the app has to manage without. */
 export const live = { on: true, lines: new Set() };
 const json = (r, data, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(data)); };
@@ -34,28 +34,32 @@ const says = text => [
 const does = (name, args) => [{ toolCall: { functionCalls: [{ id: `${Math.random()}`, name, args }] } }];
 /** What it does when it is its turn, from what it last read. */
 function answer(line) {
-  const words = line.text.match(/They typed: (.*)/)?.[1] ?? (line.sound ? 'a voice' : ''), last = line.done.at(-1);
-  if (line.tag === 'still talking') return last ? [{ serverContent: { turnComplete: true } }] : [{ serverContent: { inputTranscription: { text: 'Open settings and' } } }, ...does('open', { text: 'Settings' })];
-  if (words.startsWith('hello')) return says('Hey hey.');
+  if (/\[check\]/.test(line.text)) return [{ serverContent: { turnComplete: true } }];
+  if (/They typed: hello/.test(line.text)) return says('Hey hey.');
+  const last = line.done.at(-1), row = id(line.screen, /Network & internet/);
+  // While you are still talking it opens the app, and then waits for the rest.
+  if (line.turns === 1 && line.sound) return last ? undefined : [{ serverContent: { inputTranscription: { text: 'Open settings' } } }, ...does('open', { text: 'Settings' })];
   if (!last) return does('open', { text: 'Settings' });
-  const row = id(line.screen, /Network & internet/);
   // On a slow phone the old page can still be up right after the tap. One tap is enough.
-  if (last === 'click') return [{ serverContent: { inputTranscription: { text: 'Open settings and then the internet' } } }, ...says('There’s your internet.')];
-  return row !== null && line.done.length < 5 ? does('click', { id: row }) : [{ serverContent: { inputTranscription: { text: 'Open settings and then the internet' } } }, ...says('There’s your internet.')];
+  if (last !== 'click' && row !== null && line.done.length < 5) return does('click', { id: row });
+  line.over = true;
+  return says('There’s your internet.');
 }
 function hear(line, m) {
   if (m.setup) return [{ setupComplete: {} }];
   const input = m.realtimeInput;
-  if (input?.activityStart) { if (line.tag === 'finished') line.done = []; line.sound = 0; line.text = ''; }
+  if (input?.activityStart) { if (line.over) { line.done = []; line.turns = 0; line.over = false; } line.turns++; line.sound = 0; line.text = ''; }
   if (input?.audio) line.sound += Buffer.from(input.audio.data, 'base64').length;
-  if (input?.text) { line.text = input.text; line.tag = input.text.match(/\[(.*?)\]/)[1]; if (input.text.includes('Window: ')) line.screen = input.text.slice(input.text.indexOf('Window: ')); }
-  if (input?.activityEnd) { seen.live.push({ tag: line.tag, text: line.text, sound: line.sound }); return answer(line); }
-  for (const f of m.toolResponse?.functionResponses ?? []) { line.done.push(f.name); seen.live.push({ did: f.name, result: f.response.result }); if (f.response.screen) line.screen = f.response.screen; return answer(line); }
+  if (input?.video) seen.pictures++;
+  if (input?.text) { line.text = input.text; if (input.text.includes('Window: ')) line.screen = input.text.slice(input.text.indexOf('Window: ')); }
+  if (input?.activityEnd) { seen.live.push({ text: line.text, sound: line.sound }); return answer(line); }
+  for (const f of m.toolResponse?.functionResponses ?? []) { line.done.push(f.name); seen.live.push({ did: f.name, result: f.response.result }); if (f.response.screen) line.screen = f.response.screen; }
+  if (m.toolResponse) return answer(line);
 }
 /** Just enough of a WebSocket. */
 function connect(q, socket) {
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`);
-  const line = { done: [], text: '', tag: '', screen: '', sound: 0 };
+  const line = { done: [], text: '', screen: '', sound: 0, turns: 0, over: false };
   const send = (data, kind = 2) => { const b = Buffer.from(data), h = b.length < 126 ? Buffer.from([128 | kind, b.length]) : b.length < 65536 ? Buffer.from([128 | kind, 126, b.length >> 8, b.length & 255]) : (() => { const x = Buffer.alloc(10); x[0] = 128 | kind; x[1] = 127; x.writeBigUInt64BE(BigInt(b.length), 2); return x; })(); socket.write(Buffer.concat([h, b])); };
   let all = Buffer.alloc(0);
   live.lines.add(socket);

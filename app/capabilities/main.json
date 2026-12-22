@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2/capability",
   "identifier": "main",
-  "windows": ["moon"],
+  "windows": ["moon", "words"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

@@ -70,19 +70,19 @@ pub fn target() -> isize {
 // ---------- letting go when the user grabs the mouse ----------
 
 static OURS: AtomicBool = AtomicBool::new(false);
-/// Whether clicks go through Moonwalk's own window right now.
-static THROUGH: AtomicBool = AtomicBool::new(true);
+/// Whether clicks go through Moonwalk's own two windows right now: the bar, and the box with its words.
+static THROUGH: [AtomicBool; 2] = [const { AtomicBool::new(true) }; 2];
 static BAR: AtomicIsize = AtomicIsize::new(0);
 
 /// Whether it is using the real mouse this moment.
 pub fn busy() -> bool { OURS.load(Ordering::Relaxed) }
-pub fn see_through(yes: bool) { THROUGH.store(yes, Ordering::Relaxed) }
+pub fn see_through(window: usize, yes: bool) { THROUGH[window].store(yes, Ordering::Relaxed) }
 pub fn set_bar(window: isize) { BAR.store(window, Ordering::Relaxed) }
 /// Takes the real mouse, once Moonwalk's own window is out of its way.
 fn take_mouse() {
     OURS.store(true, Ordering::Relaxed);
     let started = Instant::now();
-    while !THROUGH.load(Ordering::Relaxed) && started.elapsed() < Duration::from_millis(120) { thread::sleep(Duration::from_millis(4)) }
+    while !THROUGH.iter().all(|t| t.load(Ordering::Relaxed)) && started.elapsed() < Duration::from_millis(120) { thread::sleep(Duration::from_millis(4)) }
 }
 
 /// Watches the real mouse while Moonwalk works. Calls `grabbed` once if the user moves it.
@@ -208,17 +208,17 @@ impl Worker {
         snap
     }
 
-    /// Waits until the screen stops changing, so the next look is worth having.
+    /// Waits until the screen stops changing, so the next look is worth having. Most things show at once.
+    /// When nothing changed at all, the app may only be slow, so that gets a little longer.
     pub fn settle(&mut self) -> Snapshot {
-        let started = Instant::now();
+        let same = |a: &Snapshot, b: &Snapshot| a.title == b.title && a.elements.len() == b.elements.len()
+            && a.elements.iter().zip(&b.elements).all(|(a, b)| a.name == b.name && a.value == b.value && a.rect == b.rect);
+        let (started, old) = (Instant::now(), self.last.clone());
         let mut before = self.look();
         while started.elapsed() < Duration::from_millis(1500) {
-            thread::sleep(Duration::from_millis(70));
+            thread::sleep(Duration::from_millis(35));
             let now = self.look();
-            let same = now.title == before.title
-                && now.elements.len() == before.elements.len()
-                && now.elements.iter().zip(&before.elements).all(|(a, b)| a.name == b.name && a.value == b.value && a.rect == b.rect);
-            if same && !now.elements.is_empty() {
+            if same(&now, &before) && !now.elements.is_empty() && (!same(&now, &old) || started.elapsed() > Duration::from_millis(180)) {
                 return now;
             }
             before = now;
@@ -388,7 +388,7 @@ impl Worker {
             }
             "open" => self.open(said),
             "wait" => {
-                thread::sleep(Duration::from_millis(800));
+                thread::sleep(Duration::from_millis(500));
                 Ok("waited".into())
             }
             other => Err(format!("unknown action {other}")),
@@ -457,7 +457,7 @@ impl Worker {
         os::launch(&id)?;
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(6) && matches!(os::front(), now if now == before || now == 0) {
-            thread::sleep(Duration::from_millis(40));
+            thread::sleep(Duration::from_millis(15));
         }
         remember_target();
         Ok(format!("opened {name}"))

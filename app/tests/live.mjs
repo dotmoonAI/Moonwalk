@@ -25,23 +25,29 @@ const tasks = {
   watch: line => line.done.length ? says('I’ll tell you.') : does('tell_me_when', { text: 'Zoe is in the form' }),
   rename: line => line.done.length ? says('Renamed.') : does('type', { id: id(line.screen, /"Name"/), text: 'Zoe' }),
   slow: line => line.done.length < 12 ? does('wait') : says('Done waiting.'),
-  // The test's microphone only beeps, so this is what the beeps mean.
-  voice: line => line.tag === 'still talking' ? (line.done.length ? [heard('Scroll'), over] : [heard('Scroll'), ...does('scroll', { text: 'down' })]) : [heard('Scroll down please'), ...says('Scrolled.')],
+  // The test's microphone only beeps, so this is what the beeps mean: "Scroll", while still talking, "down please", and then a word to somebody else.
+  voice(line) {
+    if (line.turns === 1) return line.done.length ? undefined : [heard('Scroll'), ...does('scroll', { text: 'down' })];
+    if (line.turns === 2) return [heard('down please'), ...says('Scrolled.')];
+    return [heard('Mum, dinner?'), over];
+  },
 };
 function hear(line, m) {
   if (m.setup) return [{ setupComplete: {} }];
   const input = m.realtimeInput;
-  if (input?.activityStart) { if (line.tag === 'finished') line.done = []; line.sound = 0; line.text = ''; }
+  if (input?.activityStart) { line.done = []; line.sound = 0; line.text = ''; }
   if (input?.audio) line.sound += Buffer.from(input.audio.data, 'base64').length;
-  if (input?.text) { line.text = input.text; line.tag = input.text.match(/\[(finished|still talking)\]/)[1]; if (input.text.includes('Window: ')) line.screen = input.text; }
-  if (input?.activityEnd) seen.push({ tag: line.tag, text: line.text, sound: line.sound });
+  if (input?.video) line.pictures++;
+  if (input?.text) { line.text = input.text; if (input.text.includes('Window: ')) line.screen = input.text; }
+  if (input?.activityEnd) { if (line.sound) line.turns++; seen.push({ text: line.text, sound: line.sound, pictures: line.pictures }); }
   for (const f of m.toolResponse?.functionResponses ?? []) { line.done.push(f.name); if (f.response.screen) line.screen = f.response.screen; seen.push({ did: f.name, ...f.response }); }
+  if (/\[check\]/.test(line.text) && input?.activityEnd) return [over];
   if (input?.activityEnd || m.toolResponse) return tasks[line.text.match(/They typed: (\w+)/)?.[1].toLowerCase() ?? 'voice'](line);
 }
 /** Just enough of a WebSocket. */
 export function connect(q, socket) {
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`);
-  const line = { done: [], text: '', tag: '', screen: '', sound: 0 };
+  const line = { done: [], text: '', screen: '', sound: 0, turns: 0, pictures: 0 };
   const send = (data, kind = 2) => { const b = Buffer.from(data), h = b.length < 126 ? Buffer.from([128 | kind, b.length]) : b.length < 65536 ? Buffer.from([128 | kind, 126, b.length >> 8, b.length & 255]) : (() => { const x = Buffer.alloc(10); x[0] = 128 | kind; x[1] = 127; x.writeBigUInt64BE(BigInt(b.length), 2); return x; })(); socket.write(Buffer.concat([h, b])); };
   let all = Buffer.alloc(0);
   socket.on('error', () => {}).on('data', async d => {

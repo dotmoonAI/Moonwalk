@@ -205,6 +205,10 @@ impl Net {
     /// Opens a live conversation. The server sets it up and says where it is. After that this computer talks to it directly.
     pub async fn live(&self, about: &Value) -> Result<Live, String> {
         let door: Value = self.call("live", |r| r.json(about)).await?.json().await.map_err(|_| OFFLINE)?;
+        Self::line(door).await
+    }
+    /// Goes through the door the server opened.
+    pub async fn line(door: Value) -> Result<Live, String> {
         // One that was set up for a phone would look for buttons a computer doesn't have.
         if door["device"] != "computer" { return Err(OFFLINE.into()) }
         let url = door["url"].as_str().unwrap_or_default().to_string();

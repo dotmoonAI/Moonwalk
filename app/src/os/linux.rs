@@ -896,6 +896,8 @@ pub fn prepare() {
     if Path::new("/proc/driver/nvidia/version").exists() || x().is_some_and(|x| !x.blends()) { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") }
 }
 
+/// The box with its words is like any other window that stays on top.
+pub fn float(_: &WebviewWindow) {}
 pub fn ready(window: &WebviewWindow) {
     let _ = window.with_webview(|view| {
         use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
@@ -919,6 +921,7 @@ fn touch(window: &WebviewWindow, solid: &[[f64; 4]]) {
         let region = gtk::cairo::Region::create();
         for r in solid { let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32)); }
         surface.input_shape_combine_region(&region, 0, 0);
+        surface.display().flush();
     });
 }
 
@@ -927,9 +930,9 @@ fn touch(window: &WebviewWindow, solid: &[[f64; 4]]) {
 pub fn cut(window: &WebviewWindow, solid: &[[f64; 4]], full: bool) {
     use std::sync::Mutex;
     struct Now { blends: bool, looked: Option<Instant>, glass: Vec<[f64; 4]>, before: Vec<[f64; 4]>, moved: Instant, cut: Option<Vec<[f64; 4]>> }
-    static NOW: Mutex<Option<Now>> = Mutex::new(None);
+    static NOW: Mutex<std::collections::BTreeMap<String, Now>> = Mutex::new(std::collections::BTreeMap::new());
     let mut now = NOW.lock().unwrap();
-    let now = now.get_or_insert_with(|| Now { blends: true, looked: None, glass: vec![], before: vec![], moved: Instant::now(), cut: None });
+    let now = now.entry(window.label().into()).or_insert_with(|| Now { blends: true, looked: None, glass: vec![], before: vec![], moved: Instant::now(), cut: None });
     if now.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
         now.blends = x().is_none_or(|x| x.blends());
         now.looked = Some(Instant::now());
@@ -948,27 +951,34 @@ pub fn cut(window: &WebviewWindow, solid: &[[f64; 4]], full: bool) {
     });
     if want == now.cut { return }
     now.cut = want.clone();
-    let of = window.clone();
-    let _ = window.run_on_main_thread(move || {
-        use gtk::prelude::*;
-        let Some(surface) = of.gtk_window().ok().and_then(|w| w.window()) else { return };
-        let Some(glass) = want else { return surface.shape_combine_region(None, 0, 0) };
-        let (wide, high) = (surface.width() as f64, surface.height() as f64);
-        let region = gtk::cairo::Region::create();
-        for r in glass {
-            let (w, h) = (r[2] - r[0], r[3] - r[1]);
-            // the moon is round, and the bar and its panel have soft corners, except along the screen's edge
-            let round = if (w - h).abs() < 2.0 { w / 2.0 } else { (h / 2.0).min(24.0) };
-            for row in 0..h.ceil() as i32 {
-                let y = row as f64 + 0.5;
-                let from = |edge: f64, at_edge: bool| if at_edge || edge > round { 0.0 } else { round - (round * round - (round - edge).powi(2)).max(0.0).sqrt() };
-                let inset = |side: bool| from(y, r[1] <= 1.0 || side).max(from(h - y, r[3] >= high - 1.0 || side));
-                let (left, right) = (r[0] + inset(r[0] <= 1.0), r[2] - inset(r[2] >= wide - 1.0));
-                let _ = region.union_rectangle(&gtk::cairo::RectangleInt::new(left.round() as i32, r[1] as i32 + row, (right - left).round() as i32, 1));
-            }
+    // GTK has a way to do this too, but it keeps some of the shapes to itself.
+    let (Some(x), Some(own), Ok(size)) = (x(), number(window), window.inner_size()) else { now.cut = None; return };
+    let _ = match want {
+        None => x.conn.shape_mask(SO::SET, SK::BOUNDING, own, 0, 0, NONE),
+        Some(glass) => x.conn.shape_rectangles(SO::SET, SK::BOUNDING, ClipOrdering::UNSORTED, own, 0, 0, &outline(&glass, size.width as f64, size.height as f64)),
+    };
+    let _ = x.conn.flush();
+}
+/// The glass in rows. The moon is round, and the bar and its panel have soft corners, except along the screen's edge.
+fn outline(glass: &[[f64; 4]], wide: f64, high: f64) -> Vec<Rectangle> {
+    let mut rows = vec![];
+    for r in glass {
+        let (w, h) = (r[2] - r[0], r[3] - r[1]);
+        let round = if (w - h).abs() < 2.0 { w / 2.0 } else { (h / 2.0).min(24.0) };
+        for row in 0..h.ceil() as i32 {
+            let y = row as f64 + 0.5;
+            let from = |edge: f64, at_edge: bool| if at_edge || edge > round { 0.0 } else { round - (round * round - (round - edge).powi(2)).max(0.0).sqrt() };
+            let inset = |side: bool| from(y, r[1] <= 1.0 || side).max(from(h - y, r[3] >= high - 1.0 || side));
+            let (left, right) = (r[0] + inset(r[0] <= 1.0), r[2] - inset(r[2] >= wide - 1.0));
+            rows.push(Rectangle { x: left.round() as i16, y: (r[1] as i32 + row) as i16, width: (right - left).round().max(0.0) as u16, height: 1 });
         }
-        surface.shape_combine_region(Some(&region), 0, 0);
-    });
+    }
+    rows
+}
+/// The number X knows Moonwalk's window by.
+fn number(window: &WebviewWindow) -> Option<Window> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match window.window_handle().ok()?.as_raw() { RawWindowHandle::Xlib(w) => Some(w.window as Window), _ => None }
 }
 
 /// Whether Moonwalk may see and use other apps.

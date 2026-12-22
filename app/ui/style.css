@@ -103,7 +103,7 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 #yesno button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;transition:scale .2s var(--ease)} #yesno button:active{scale:.97} #yes{background:#fff!important;color:#000}
 
 /* the drop */
-:is(#p-options,#p-memory)>.by{display:block;text-align:center;padding-top:8px;color:#ffffff66;font-size:12.5px} #p-options span{white-space:nowrap} #wake-note{margin-left:auto}
+:is(#p-options,#p-memory)>.by{display:block;text-align:center;padding-top:8px;color:#ffffff66;font-size:12.5px} #p-options span{white-space:nowrap} :is(#wake-note,#free-note){margin-left:auto}
 #sides{display:flex;gap:2px;margin-right:-6px} #sides button{padding:6px;border-radius:11px;color:#ffffff80;transition:background .2s,color .2s} #sides button:hover{color:#fff} #sides [aria-checked=true]{color:#fff;background:#ffffff24}
 #sides svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7} #sides .at{fill:currentColor;stroke:none}
 #mics{max-height:230px;overflow:auto} #mics button{display:block;width:100%;height:46px;padding:0 12px 0 36px;border-radius:16px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}

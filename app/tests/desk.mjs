@@ -2,7 +2,7 @@
 //   node tests/desk.mjs target/debug/moonwalk [gift]
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -119,7 +119,9 @@ const mode = `document.querySelector('#bar').dataset.mode`, words = `document.qu
 // ---------- the test ----------
 
 const home = mkdtempSync(join(tmpdir(), 'moonwalk-'));
-const env = { ...process.env, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, MOONWALK_UPDATES: `http://127.0.0.1:${server.address().port}/updates`, HOME: home };
+const talking = join(home, 'talking'); // while this file is there, somebody is talking
+const talk = async (ms, then = 0) => { writeFileSync(talking, ''); await wait(ms); rmSync(talking); await wait(then); };
+const env = { ...process.env, MOONWALK_TALKING: talking, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, MOONWALK_UPDATES: `http://127.0.0.1:${server.address().port}/updates`, HOME: home };
 if (edition) env.MOONWALK_GIFT = '1'; else delete env.MOONWALK_GIFT;
 if (!byPage) { // a browser that only follows the way back
   writeFileSync(join(home, 'xdg-open'), '#!/bin/sh\nexec curl -sL --noproxy "*" "$1" -o /dev/null\n');
@@ -164,6 +166,9 @@ try {
   await wait(3000); picture('intro');
   await press('#skip');
   await until('it lives on the edge', `!!document.querySelector('#bar.on')`);
+  await until('it asks whether it may always listen', `${mode} === 'ask' && /just talk/.test(${words})`);
+  await wait(700); picture('listen');
+  await press('#no');
   await until('it greets you', `/Max/.test(document.querySelector('#text').placeholder)`);
   await wait(900); picture('home');
   const size = await run('return [innerWidth, innerHeight, screen.width]');
@@ -198,7 +203,8 @@ try {
 
   if (!byPage) {
     await say('slow down');
-    await wait(1500);
+    for (const end = Date.now() + 20_000; !live.some(l => l.did === 'wait') && Date.now() < end;) await wait(50);
+    await wait(300);
     for (let i = 0; i < 12; i++) { x('mousemove_relative', '--', '9', '6'); await wait(16); }
     await until('it lets go when you take the mouse', `${mode} !== 'status'`, 4000);
     picture('grabbed');
@@ -206,15 +212,59 @@ try {
 
   // Your voice, while you are still talking. The pretend microphone beeps.
   await run(`document.querySelector('#open').click()`);
-  await until('it hears a voice, and starts right away', `/Scroll/.test(document.querySelector('#text').placeholder)`);
-  await wait(1500);
-  await run(`document.querySelector('#row').requestSubmit()`); // done talking
-  await until('it hears a voice, and answers in its own', `/Scrolled/.test(${words})`, 50_000);
+  await until('it listens', `${mode} === 'listening'`);
+  await wait(600);
+  await talk(900, 330); // a little pause
+  writeFileSync(talking, ''); // and on you go
+  for (const end = Date.now() + 8000; !live.some(l => l.did === 'scroll') && Date.now() < end;) await wait(20);
+  check('it scrolls while you are still talking', live.some(l => l.did === 'scroll'), JSON.stringify(live.slice(-3)).slice(0, 900));
+  picture('talking');
+  await wait(700); rmSync(talking);
+  await until('it answers in its own voice', `/Scrolled/.test(${words})`);
   const voice = live.filter(l => l.sound);
-  // If it already heard everything at your last breath, that answer counts and there is no other turn.
-  check('the sound reached it', voice.length && voice.at(-1).sound > 48_000 && voice.every((v, i) => !i || v.sound > voice[i - 1].sound) && voice.slice(0, -1).every(v => v.tag === 'still talking'), JSON.stringify(voice));
-  console.log('     ', voice.map(v => `${v.tag}: ${v.sound / 32000}s`).join(', '));
+  check('it only got what was new, and saw the screen', voice.length === 2 && voice.every(v => v.sound > 16_000 && v.sound < 100_000) && voice.at(-1).pictures > 0, JSON.stringify(voice));
+  console.log('     ', voice.map(v => `${v.sound / 32000}s`).join(', '));
   await until('and rests', `${mode} === 'idle'`);
+
+  // Without being called, once it may. What isn't meant for it doesn't bother you.
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(700);
+  await run(`document.querySelector('[data-set=free]').click()`); await wait(300);
+  picture('always listening');
+  await run(`document.querySelector('#moon').click()`); await wait(600);
+  await run(`window.modes = []; new MutationObserver(() => window.modes.push(document.querySelector('#bar').dataset.mode)).observe(document.querySelector('#bar'), { attributeFilter: ['data-mode'] })`);
+  await talk(900, 1500);
+  for (const end = Date.now() + 8000; live.filter(l => l.sound).length < 3 && Date.now() < end;) await wait(50);
+  check('it hears you without being called', live.filter(l => l.sound).length === 3);
+  await wait(1200);
+  check('and stays out of what is not meant for it', (await run('return window.modes.join()')) === '', await run('return window.modes.join()'));
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(700);
+  await run(`document.querySelector('[data-set=free]').click()`); await wait(300);
+
+  // Without its voice, the words go to a box you can put anywhere.
+  await run(`document.querySelector('[data-set=voice]').click()`); await wait(300);
+  await run(`document.querySelector('#moon').click()`); await wait(1500);
+  picture('box resting');
+  await say('greet Buzz');
+  await until('it does it without its voice', `${mode} !== 'idle'`);
+  for (const end = Date.now() + 20_000; !live.slice(-1)[0]?.screen?.match(/Hello Buzz true/i) && Date.now() < end;) await wait(50);
+  for (const ms of [150, 350, 900, 1500]) { await wait(ms); picture(`box talking ${ms}`); }
+  if (!byPage) {
+    const box = () => x('search', '--name', 'words$', 'getwindowgeometry').match(/Position: (-?\d+),(-?\d+)[^]*Geometry: (\d+)x(\d+)/).slice(1).map(Number), [bx, by, bw, bh] = box();
+    await wait(4500);
+    x('mousemove', String(bx + bw / 2), String(by + bh / 2)); await wait(150); x('mousedown', '1');
+    for (let i = 1; i <= 20; i++) { x('mousemove', String(bx + bw / 2 - i * 30), String(by + bh / 2 - i * 15)); await wait(16); }
+    x('mouseup', '1'); await wait(500);
+    const now = box();
+    check('you can drag it anywhere', Math.abs(now[0] - (bx - 600)) < 4 && Math.abs(now[1] - (by - 300)) < 4, `${[bx, by]} to ${now}`);
+    picture('box dragged');
+  } else await wait(4500);
+  await until('and that is done too', `${mode} === 'idle'`);
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(700);
+  await run(`document.querySelector('[data-set=voice]').click()`); await wait(300);
+  await run(`document.querySelector('#moon').click()`); await wait(700);
 
   // A routine: taught in words, then there in the settings, and one tap runs it.
   await say('learn this');
@@ -253,7 +303,7 @@ try {
   await run(`document.querySelector('#full-row').click()`);
   await until('Full Moon rises', `!!document.querySelector('#full.on.lit')`, 8000);
   await wait(1700); picture('full moon');
-  check('and really moves', await run(`const c = document.querySelector('#full canvas'), g = c.getContext('webgl2'), at = () => { const p = new Uint8Array(4 * 80 * 80); g.readPixels(c.width / 2 - 40, c.height * .66 - 40, 80, 80, g.RGBA, g.UNSIGNED_BYTE, p); return p; }; return await new Promise(done => requestAnimationFrame(() => { const p = at(); done(p.some(x => x > 90)); }))`));
+  check('and really moves', await run(`const c = document.querySelector('#full canvas'), g = c.getContext('webgl2'), at = () => { const p = new Uint8Array(4 * 80 * 80); g.readPixels(c.width / 2 - 40, c.height * .66 - 40, 80, 80, g.RGBA, g.UNSIGNED_BYTE, p); return p; }; for (let i = 0; i < 240; i++) if (await new Promise(done => requestAnimationFrame(() => done(at().some(x => x > 90))))) return true; return false`));
   await run(`document.querySelector('#full-moon').click()`); await wait(300);
   await run(`document.querySelector('#full-back').click()`);
   await until('and sets, back to the options', `!!document.querySelector('#panel.on') && !document.querySelector('#drop.away')`, 6000);

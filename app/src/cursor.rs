@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const TRAVEL: Duration = Duration::from_millis(170);
+const TRAVEL: Duration = Duration::from_millis(110);
 /// How big its picture is, on a screen that isn't scaled.
 pub const SIZE: i32 = 84;
 

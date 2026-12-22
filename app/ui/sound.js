@@ -81,8 +81,7 @@ export async function poured() {
 }
 export const hush = () => { const old = voice; voice = null; try { old?.stop(); } catch {} };
 export const talking = () => !!voice;
-export const listening = () => !!mic;
-export const hearing = () => !!(mic || trying);
+export const hearing = () => !!(trying || mic && (shown || mic.going));
 
 const buffer = new Float32Array(512);
 export function level() {
@@ -154,54 +153,67 @@ export function useMicrophone(name) {
 
 const loudness = data => { let sum = 0; for (const x of data) sum += x * x; return Math.sqrt(sum / data.length); };
 
+/** So long a pause is a chance for it to do or say something. */
+const BREATH = .16;
+/** So long means you are done, for now. */
+const STILL = .7;
+/** Going on and on without a pause? Then it gets its turn anyway. */
+const LONGEST = 5;
+/** You are looking at it while it listens, so the waves show every sound. */
+let shown = false;
+export const attend = yes => { shown = yes; };
+
 /**
- * Listens until you pause. Resolves with whether you said anything.
- * `flow` gets the sound while you speak, a tenth of a second at a time. Nothing is kept here.
- * `breath` is called at each small pause, or every couple of seconds.
+ * Keeps the microphone open for as long as you two are talking, and says what happens. `on` has:
+ * start: somebody begins to talk. sound: everything from just before that until it has been still for a while, piece by piece.
+ * breath: a little pause. still: a long one.
+ * `tell` says whether a piece of sound has a voice in it. Without it, how loud it is decides.
  */
-export function listen(breath, flow) {
+export async function converse(on, tell) {
   stopListening();
-  return new Promise((done, fail) => {
-    const parts = [];
-    let sent = 0, busy = false, loud = false;
-    const pass = () => { if (parts.length) flow(new Uint8Array(samples(parts.splice(0), rate).buffer), loud); loud = false; };
-    let noise = .004, heard = 0, quiet = 0, total = 0, rate = RATE;
-    const me = mic = {
-      rms: 0,
-      end(keep) {
-        if (mic !== me) return;
-        mic = null;
-        leave(me);
-        const said = keep && heard > .25;
-        if (said) pass();
-        done(said);
-      },
-      hear(data, hz) {
-        rate = hz;
-        const time = data.length / rate, rms = loudness(data);
-        me.rms = Math.max(rms, me.rms * .5);
-        const speech = rms > Math.max(.012, noise * 3);
-        if (!speech) noise += (rms - noise) * .15;
-        total += time;
-        if (speech) { heard += time; quiet = 0; } else quiet += time;
-        parts.push(data);
-        // keep half a second from before you started
-        if (heard < .1 && parts.length * time > .6) parts.shift();
-        loud ||= speech;
-        if (heard >= .1 && parts.length * time >= .1) pass();
-        const fresh = heard - sent;
-        if (!busy && heard > .4 && (fresh > 1.8 || (fresh > .2 && quiet > .28))) {
-          sent = heard;
-          busy = true;
-          breath().finally(() => { busy = false; });
-        }
-        if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) me.end(true);
-      },
-    };
-    join(me).then(f => parts.unshift(...f.recent), e => { if (mic === me) mic = null; fail(e); });
-  });
+  let noise = .004, echo = .01, going = false, parts = [], held = 0, before = [], run = 0, quiet = 0, since = 0, breathed = true, queue = Promise.resolve();
+  const still = () => { if (!going) return; if (!breathed) on.breath(); going = me.going = false; run = 0; on.still(); };
+  const me = mic = {
+    rms: 0, going: false, still,
+    end() { if (mic !== me) return; still(); mic = null; leave(me); },
+    hear(data, hz) {
+      me.rms = Math.max(loudness(data), me.rms * .5);
+      parts.push(data);
+      held += data.length / hz;
+      if (held < .06) return;
+      const time = held, loud = loudness(parts.map(loudness)), bytes = new Uint8Array(samples(parts, hz).buffer);
+      parts = []; held = 0;
+      queue = queue.then(() => piece(bytes, time, loud)).catch(() => {});
+    },
+  };
+  async function piece(bytes, time, loud) {
+    if (mic !== me) return;
+    const louder = loud > Math.max(.012, noise * 3);
+    let speech = tell ? await tell(bytes).catch(() => louder) : louder;
+    if (mic !== me) return;
+    if (!speech) noise += (loud - noise) * .1;
+    // While it talks, a little of its own voice comes back through the microphone. Yours has to stand out.
+    if (voice && !going) { speech &&= loud > Math.max(.02, echo * 2.2); echo += (loud - echo) * .12; }
+    if (!going) {
+      before.push(bytes);
+      if (before.length > 9) before.shift();
+      run = speech ? run + time : 0;
+      if (run < (voice ? .25 : tell ? .05 : .12)) return;
+      going = me.going = true; breathed = false; quiet = since = 0;
+      on.start();
+      for (const earlier of before.splice(0)) on.sound(earlier, true);
+      return;
+    }
+    since += time;
+    if (speech) { quiet = 0; breathed = false; } else quiet += time;
+    on.sound(bytes, speech);
+    if (!breathed && (quiet >= (tell ? BREATH : BREATH + .1) || since > LONGEST)) { breathed = true; since = 0; on.breath(); }
+    if (quiet >= STILL) still();
+  }
+  try { parts.unshift(...(await join(me)).recent); } catch (e) { if (mic === me) mic = null; throw e; }
+  return me;
 }
-export const stopListening = (keep = false) => mic?.end(keep);
+export const stopListening = () => mic?.end();
 
 /** Shows how loud a microphone is, without recording anything. */
 let trying = null;
@@ -215,14 +227,14 @@ export async function tryMicrophone(on) {
 
 /** Waits for "Hey Moonwalk". `check` gets a tenth of a second at a time, and it never leaves this computer. */
 let guard = null;
-export async function waitForName(check) {
+export async function waitForName(check, busy = () => mic) {
   if (guard) leave(guard);
   guard = null;
   if (!check) return;
   let held = [], count = 0;
   const me = guard = {
     hear(data, rate) {
-      if (voice || mic) { held = []; count = 0; return; } // it doesn't answer to itself
+      if (voice || busy()) { held = []; count = 0; return; } // it doesn't answer to itself
       held.push(data);
       count += data.length;
       if (count >= rate / 10) { check(new Uint8Array(samples(held, rate).buffer)); held = []; count = 0; }

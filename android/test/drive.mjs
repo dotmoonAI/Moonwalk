@@ -55,7 +55,7 @@ const words = () => ask(false, `document.querySelector('#words').textContent`);
 /** Keeps what the page is told and what it says, to explain a failure. */
 const listen = () => ask(false, `if (!window.heard) { window.heard = []; const was = phoneEvent, reply = phoneReply;
   phoneEvent = e => { heard.push(JSON.stringify(e)); was(e); };
-  phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string') heard.push(worked + ' ' + value); reply(id, worked, value); };
+  phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string' || value?.said) heard.push(worked + ' ' + (value?.said ?? value)); reply(id, worked, value); };
   addEventListener('focusin', e => heard.push('focus ' + (e.target.id || e.target.tagName)));
   addEventListener('blur', () => heard.push('the window lost focus'));
   for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu']) document.addEventListener(what, e => heard.push(what + ' ' + (e.target.id || e.target.tagName)), true);
@@ -155,6 +155,7 @@ try {
     await until('it opens Settings, taps a row and says so', async () => (await ask(false, `heard.some(h => h.includes('There’s your internet.'))`)), 40_000);
     picture('live');
     check('it did the steps', String(seen.live.filter(x => x.did).map(x => x.did)) === 'open,click', JSON.stringify(seen.live).slice(0, 1500));
+    check('it sees the screen too', seen.pictures > 0);
     check('nobody else had to think', !seen.think.length);
     check('it knows the time and the battery', /202\d/.test(seen.door.time) && /%/.test(seen.door.battery), JSON.stringify(seen.door));
     check('the voice reached the page', await ask(false, `heard.some(h => h.includes('"kind":"sound"'))`));
@@ -163,14 +164,14 @@ try {
     sh('input keyevent 3'); sh('am force-stop com.android.settings'); await wait(1500);
     seen.live.length = 0;
     // There is no microphone here, so the page hands over a recording the way it does with a real one.
-    const say = more => ask(false, `__TAURI__.core.invoke('hear', { id: 9e12, ${more} }); 0`);
+    const say = more => ask(false, `__TAURI__.core.invoke('talk', { id: 9e12, ${more} }); 0`);
     await say(`bytes: new Uint8Array(32000), speech: true`); await say(`breath: true`);
-    await ask(false, `window.result = null; __TAURI__.core.invoke('ask', { id: 9e12, text: '', done: false }).then(r => { result = r; }, e => { result = 'failed: ' + e; }); 0`);
+    await ask(false, `window.result = null; __TAURI__.core.invoke('ask', { id: 9e12, text: '' }).then(r => { result = r.said; }, e => { result = 'failed: ' + e; }); 0`);
     await until('it opens Settings before the end', () => /topResumedActivity.*settings/i.test(sh('dumpsys activity activities')), 15_000);
-    check('it is waiting for the rest', !seen.live.some(x => x.tag === 'finished'), JSON.stringify(seen.live).slice(0, 800));
+    check('it is waiting for the rest', seen.live.filter(x => 'sound' in x).length === 1, JSON.stringify(seen.live).slice(0, 800));
     await say(`bytes: new Uint8Array(16000), speech: true`); await say(`end: true`);
     await until('it finishes', () => ask(false, `result === 'There’s your internet.'`), 20_000);
-    check('it heard all of it, from the start', seen.live.find(x => x.tag === 'finished')?.sound === 48000, JSON.stringify(seen.live).slice(0, 800));
+    check('it heard every word once', String(seen.live.filter(x => 'sound' in x).map(x => x.sound)) === '32000,16000', JSON.stringify(seen.live).slice(0, 800));
     sh('input keyevent 3'); sh('am force-stop com.android.settings'); await wait(1500);
   });
   // From here on there is no live line, so the app has to manage without.

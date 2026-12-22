@@ -28,6 +28,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 /// Once it lives on an edge of the screen, the window is only this big.
 const HOME: (f64, f64) = (760.0, 700.0);
+/// The box with its words sits in the middle of a window this big, so it can open towards any side.
+const BOX: (f64, f64) = (760.0, 560.0);
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,7 +38,12 @@ enum Side { #[default] Top, Left, Right, Bottom }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct Settings {
+    /// Live Speaking: it talks out loud. Without it, its words show up in a little box.
     voice: bool,
+    /// Hears you without being called. Nothing until you were asked.
+    free: Option<bool>,
+    /// Where you put the box with its words: the middle of its moon, in pixels.
+    spot: Option<(i32, i32)>,
     met: bool,
     /// Answers to "Hey Moonwalk". Off until you ask for it, because it keeps the microphone open.
     wake: bool,
@@ -49,7 +56,7 @@ struct Settings {
     mic: String,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, lang: words::Lang::System, mic: String::new() } }
+    fn default() -> Self { Self { voice: true, free: None, spot: None, met: false, wake: false, memory: true, side: Side::Top, lang: words::Lang::System, mic: String::new() } }
 }
 
 struct App {
@@ -61,12 +68,13 @@ struct App {
     settings: Mutex<Settings>,
     file: PathBuf,
     ear: Mutex<Option<ear::Ear>>,
+    voices: Mutex<Option<ear::Voices>>,
     memory: Arc<memory::Memory>,
     watches: Arc<watch::Watches>,
     /// What you said since it last updated its notes.
     unread: Mutex<Vec<String>>,
-    /// Where the glass is, in window pixels. Clicks anywhere else go through.
-    solid: Mutex<Vec<[f64; 4]>>,
+    /// Where the glass is in the bar's window, and in the box's, in window pixels. Clicks anywhere else go through.
+    solid: [Mutex<Vec<[f64; 4]>>; 2],
 }
 
 type Reply<T> = Result<T, String>;
@@ -142,9 +150,76 @@ fn place(window: &WebviewWindow, full: bool, side: Side) -> Result<(), Box<dyn s
 }
 
 #[tauri::command]
-fn solid(state: State<'_, App>, rects: Vec<[f64; 4]>) {
-    *state.solid.lock().unwrap() = rects;
+fn solid(window: WebviewWindow, state: State<'_, App>, rects: Vec<[f64; 4]>) {
+    *state.solid[(window.label() != "moon") as usize].lock().unwrap() = rects;
 }
+
+// ---------- the box with its words, for when it doesn't talk ----------
+
+/// Shows what it says. The box is there from the moment you turn its voice off, and opens while there is something to read.
+#[tauri::command]
+async fn words(app: AppHandle, text: String, over: bool) -> Reply<()> {
+    open_box(&app)?;
+    app.emit_to("words", "words", json!({ "text": text, "over": over })).map_err(|e| e.to_string())
+}
+
+fn open_box(app: &AppHandle) -> Reply<()> {
+    if app.get_webview_window("words").is_some() { return Ok(()) }
+    let make = || -> Result<(), Box<dyn std::error::Error>> {
+        let window = WebviewWindowBuilder::new(app, "words", WebviewUrl::App("box.html".into()))
+            .title("Moonwalk words").inner_size(BOX.0, BOX.1).visible(false)
+            .transparent(true).decorations(false).shadow(false).resizable(false).maximizable(false)
+            .always_on_top(true).skip_taskbar(true).focused(false).focusable(false)
+            .additional_browser_args(&browser_args())
+            .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
+            .build()?;
+        os::float(&window);
+        put_box(&window, app.state::<App>().settings.lock().unwrap().spot)?;
+        window.show()?;
+        watch_pointer(window, app.clone());
+        Ok(())
+    };
+    make().map_err(|e| e.to_string())
+}
+fn close_box(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("words") { let _ = window.destroy(); }
+    app.state::<App>().solid[1].lock().unwrap().clear();
+    desktop::see_through(1, true);
+}
+
+/// Puts the moon of the box at this spot, or as near as the screens allow. Says where that is, and which way there is room.
+fn put_box(window: &WebviewWindow, spot: Option<(i32, i32)>) -> Result<Value, Box<dyn std::error::Error>> {
+    let all = window.available_monitors()?;
+    let home = window.primary_monitor()?.or(all.first().cloned()).ok_or("no screen")?;
+    let area = |m: &tauri::Monitor| { let a = m.work_area(); [a.position.x, a.position.y, a.position.x + a.size.width as i32, a.position.y + a.size.height as i32] };
+    let on = |m: &&tauri::Monitor| spot.is_some_and(|(x, y)| { let a = area(m); x >= a[0] && x < a[2] && y >= a[1] && y < a[3] });
+    let screen = all.iter().find(on).cloned().unwrap_or(home);
+    let (a, scale) = (area(&screen), screen.scale_factor());
+    let edge = (38.0 * scale) as i32;
+    let (x, y) = spot.unwrap_or((a[2] - edge, a[3] - edge));
+    let (x, y) = (x.clamp(a[0] + edge, (a[2] - edge).max(a[0] + edge)), y.clamp(a[1] + edge, (a[3] - edge).max(a[1] + edge)));
+    let (w, h) = ((BOX.0 * scale) as i32, (BOX.1 * scale) as i32);
+    os::place(window, x - w / 2, y - h / 2, w, h)?;
+    Ok(json!({ "x": x, "y": y, "left": x > (a[0] + a[2]) / 2, "up": y > (a[1] + a[3]) / 2 }))
+}
+
+/// Where the box is. With a spot it goes there, and stays there from then on once you let go of it.
+#[tauri::command]
+async fn spot(window: WebviewWindow, state: State<'_, App>, to: Option<(i32, i32)>, keep: bool) -> Reply<Value> {
+    let to = to.or(state.settings.lock().unwrap().spot);
+    let at = put_box(&window, to).map_err(|e| e.to_string())?;
+    if keep {
+        let mut settings = state.settings.lock().unwrap();
+        settings.spot = Some((at["x"].as_i64().unwrap_or(0) as i32, at["y"].as_i64().unwrap_or(0) as i32));
+        save(&state.file, &settings)?;
+    }
+    Ok(at)
+}
+fn save(file: &std::path::Path, settings: &Settings) -> Reply<()> { std::fs::write(file, serde_json::to_vec(settings).unwrap_or_default()).map_err(|e| e.to_string()) }
+
+/// A tap on the moon of the box is a tap on Moonwalk.
+#[tauri::command]
+fn call(app: AppHandle) { desktop::remember_target(); let _ = app.emit_to("moon", "moon", json!({ "kind": "summon" })); }
 
 /// The picture behind the glass, at a quarter of the size: [width, height] then BGRA.
 #[tauri::command]
@@ -200,36 +275,43 @@ fn own(app: &AppHandle, who: Option<String>, chat: Vec<Value>, tell: agent::Say)
 #[tauri::command]
 async fn warm(state: State<'_, App>, time: String) -> Reply<()> {
     let (_, notes, _, kept) = known(&state).await;
-    let chat = state.chat.lock().unwrap().clone();
-    state.lines.warm(&state.net, &agent::about(&notes, &kept, &chat, &time)).await;
+    let (chat, aloud) = (state.chat.lock().unwrap().clone(), state.settings.lock().unwrap().voice);
+    state.lines.warm(&state.net, &agent::about(&notes, &kept, &chat, &time, aloud)).await;
     Ok(())
 }
 
-/// What the microphone hears, piece by piece, while you talk.
+/// What the microphone hears, piece by piece, while you talk, or a line you typed in the middle of it.
+/// Says whether it still belongs to that request. If not, it is about something new.
 #[tauri::command]
-fn talk(state: State<'_, App>, id: u64, bytes64: Option<String>, speech: Option<bool>, breath: Option<bool>, end: Option<bool>) {
+fn talk(state: State<'_, App>, id: u64, bytes64: Option<String>, speech: Option<bool>, breath: Option<bool>, end: Option<bool>, text: Option<String>) -> bool {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let talk = state.lines.talk(id);
-    if let Some(sound) = bytes64.and_then(|b| STANDARD.decode(b).ok()) { talk.hear(&sound, speech == Some(true)) }
-    if breath == Some(true) { talk.breathe() }
-    if end == Some(true) { talk.end() }
+    let mut taken = true;
+    if let Some(sound) = bytes64.and_then(|b| STANDARD.decode(b).ok()) { taken &= talk.hear(&sound, speech == Some(true)) }
+    if let Some(line) = text { taken &= talk.write(line.trim()) }
+    if breath == Some(true) { taken &= talk.breathe() }
+    if end == Some(true) { taken &= talk.end() }
+    taken
 }
 
 /// Starts on what you typed. Without any text it is what you are saying, which can still be going on.
 #[tauri::command]
-async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time: String) -> Reply<String> {
+async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time: String) -> Reply<Value> {
     os::allowed()?;
-    let chat = state.chat.lock().unwrap().clone();
+    let (chat, aloud) = (state.chat.lock().unwrap().clone(), state.settings.lock().unwrap().voice);
     let (who, notes, when, kept) = known(&state).await;
     let events = app.clone();
     let tell: agent::Say = Arc::new(move |value| { let _ = events.emit_to("moon", "moon", value); });
-    let talk = text.is_empty().then(|| state.lines.talk(id));
+    let (talk, typed) = (state.lines.talk(id), !text.is_empty());
+    if typed { talk.write(&text); }
     let own = own(&app, state.net.who().await.ok(), chat.clone(), tell.clone());
-    let request = agent::Request { id, text, talk, time, chat: chat.clone(), notes: notes.clone(), kept, own };
+    let request = agent::Request { id, text, talk, time, chat: chat.clone(), notes: notes.clone(), kept, own, aloud };
     let result = agent::run(request, state.desktop.clone(), state.net.clone(), state.lines.clone(), state.control.clone(), tell).await;
     let did = state.control.take_did();
     let (goal, said) = match result {
-        Ok(done) => { remember_turn(&state, &done.0, &done.1, did.steps); done }
+        // Somebody was talking, but not to Moonwalk. That is none of its business, so nothing of it is kept.
+        Ok(done) if !typed && !done.acted && done.said.is_empty() => return Ok(json!({ "said": "", "silent": true })),
+        Ok(done) => { remember_turn(&state, &done.words, &done.said, did.steps); (done.words, done.said) }
         Err(why) => {
             // Stopped halfway, it still has to know what to undo.
             if !did.steps.is_empty() { remember_turn(&state, &did.asked, "(I was stopped before I was done.)", did.steps) }
@@ -253,7 +335,7 @@ async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time:
             }
         });
     }
-    Ok(said)
+    Ok(json!({ "said": said }))
 }
 
 /// Adds to the conversation so far. Only the newest work is kept in detail, because that is what "undo that" is about.
@@ -336,12 +418,17 @@ async fn set(app: AppHandle, state: State<'_, App>, name: String, value: Value) 
     if name == "wake" {
         open_ear(&app, value == true).await?;
     }
+    if name == "voice" {
+        // The next conversation starts knowing whether anybody hears it.
+        state.lines.hang_up().await;
+        if value == true { close_box(&app) } else { open_box(&app)? }
+    }
     let mut settings = state.settings.lock().unwrap();
     let mut all = serde_json::to_value(&*settings).map_err(|e| e.to_string())?;
     *all.get_mut(&name).ok_or("unknown setting")? = value;
     *settings = serde_json::from_value(all).map_err(|_| "That setting can’t be that.")?;
     words::choose(settings.lang);
-    std::fs::write(&state.file, serde_json::to_vec(&*settings).unwrap_or_default()).map_err(|e| e.to_string())
+    save(&state.file, &settings)
 }
 
 /// Loads the wake word, or lets go of its memory.
@@ -364,6 +451,18 @@ async fn hear(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Reques
         let _ = app.emit_to("moon", "moon", json!({ "kind": "named" }));
     }
     Ok(())
+}
+
+/// Whether somebody is talking in this piece of sound. It is only looked at here, and then forgotten.
+#[tauri::command]
+async fn voice(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Reply<bool> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else { return Err("no sound".into()) };
+    // The tests' microphone only beeps. This file is there while somebody "talks".
+    #[cfg(feature = "driven")]
+    if let Some(file) = std::env::var_os("MOONWALK_TALKING") { let _ = (&app, &state, sound); return Ok(std::path::Path::new(&file).exists()) }
+    let mut voices = state.voices.lock().unwrap();
+    if voices.is_none() { *voices = Some(ear::Voices::new(&app.path().app_local_data_dir().map_err(|e| e.to_string())?)?) }
+    Ok(voices.as_mut().is_some_and(|v| v.hear(sound)))
 }
 
 /// The version that is newer than this one, if there is one.
@@ -396,6 +495,7 @@ fn quit(app: AppHandle) { app.exit(0) }
 /// Lets clicks through wherever there is no glass, and remembers the app the user is in.
 fn watch_pointer(window: WebviewWindow, app: AppHandle) {
     std::thread::spawn(move || {
+        let which = (window.label() != "moon") as usize;
         let mut through = None;
         loop {
             desktop::remember_target();
@@ -404,13 +504,13 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             let near = p.0 >= at.x && p.1 >= at.y && p.0 < at.x + size.width as i32 && p.1 < at.y + size.height as i32;
             let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
             // Moonwalk's own clicks go to what is under it.
-            let touching = near && !desktop::busy() && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
-            os::cut(&window, &app.state::<App>().solid.lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
+            let touching = near && !desktop::busy() && app.state::<App>().solid[which].lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
+            os::cut(&window, &app.state::<App>().solid[which].lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
             // Linux knows the shape of the glass, so there is nothing to switch.
             if !cfg!(target_os = "linux") && through != Some(!touching) {
                 through = Some(!touching);
                 let _ = window.set_ignore_cursor_events(!touching);
-                desktop::see_through(!touching);
+                desktop::see_through(which, !touching);
             }
             std::thread::sleep(Duration::from_millis(if near { 12 } else { 70 }));
         }
@@ -465,7 +565,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, quit
+            gift, start, sign_in, sign_out, stage, solid, words, spot, call, voice, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -484,10 +584,11 @@ fn main() {
                 settings: Mutex::new(settings),
                 file,
                 ear: Mutex::default(),
+                voices: Mutex::default(),
                 memory: Arc::new(memory::Memory::new(memories)),
                 unread: Mutex::default(),
                 watches: Arc::default(),
-                solid: Mutex::default(),
+                solid: Default::default(),
             });
             // Another app may already own the shortcut. Moonwalk still opens from the notch.
             let shortcut = app.global_shortcut().register(summon).is_ok();

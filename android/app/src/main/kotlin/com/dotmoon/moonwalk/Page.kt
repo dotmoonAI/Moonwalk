@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.webkit.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -32,7 +33,7 @@ class Page(private val host: Host, facts: JSONObject, private val gone: () -> Un
                 val result = when (value) {
                     null, is Unit -> "null"
                     is ByteArray -> JSONObject().put("bytes64", Base64.getEncoder().encodeToString(value)).toString()
-                    is JSONObject -> value.toString()
+                    is JSONObject, is JSONArray -> value.toString()
                     else -> JSONObject.quote(value.toString())
                 }
                 evaluateJavascript("phoneReply($id,$worked,$result)", null)

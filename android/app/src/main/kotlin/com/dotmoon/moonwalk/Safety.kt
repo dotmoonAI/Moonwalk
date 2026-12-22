@@ -40,13 +40,21 @@ object Safety {
         return if (words(title).any { it in risky }) "Press “$title”?" else null
     }
 
+    /** These settle something. They wait until you are done talking. */
+    private val final = setOf(
+        "ok", "yes", "confirm", "close", "quit", "exit", "save", "apply", "accept", "allow", "agree", "continue", "finish", "done", "call", "replace", "overwrite", "move", "archive", "restart", "shut", "log",
+        "like", "follow", "unfollow", "subscribe", "unsubscribe", "join", "leave", "share", "reply", "comment", "react", "vote", "book", "reserve", "order", "install", "uninstall", "reset", "sign", "decline", "reject", "block", "report", "start", "stop", "end", "record",
+        "sim", "confirmar", "fechar", "sair", "salvar", "guardar", "aplicar", "aceitar", "permitir", "concordo", "concordar", "continuar", "concluir", "concluído", "ligar", "substituir", "mover", "arquivar", "reiniciar", "desligar",
+        "curtir", "seguir", "inscrever", "participar", "compartilhar", "partilhar", "responder", "comentar", "reagir", "votar", "reservar", "pedir", "instalar", "desinstalar", "redefinir", "assinar", "recusar", "rejeitar", "bloquear", "denunciar", "iniciar", "parar", "encerrar", "gravar",
+    )
+
     /**
-     * What it may already do while you are still talking: go places and fill boxes it can fill again.
-     * Nothing that presses a button, or needs a question first.
+     * What it may already do while you are still talking: go places, press what is easy to take back, and fill boxes it can fill again.
+     * Nothing that settles something, uses keys, has no name to judge it by, or needs a question first.
      */
     fun early(step: Step, element: Element?, app: String) = question(step, element, app) == null && when (step.action) {
         "open", "scroll", "look", "wait" -> true
-        "click" -> element?.role in setOf("link", "tab", "listitem", "edit")
+        "click" -> element != null && (element.role in setOf("edit", "combobox") || element.name.isNotBlank() && words(element.name).none { it in final })
         "type" -> element != null
         else -> false
     }

@@ -3,7 +3,7 @@
 use crate::{
     os,
     desktop::{self, Desktop, Shot, Snapshot, Step},
-    live::{self, Hands, Lines, Talk},
+    live::{self, Done, Hands, Lines, Talk},
     memory::Notes,
     net::Net,
     safety,
@@ -188,13 +188,16 @@ pub struct Request {
     pub id: u64,
     /// What they typed, or nothing when they say it.
     pub text: String,
-    pub talk: Option<Arc<Talk>>,
+    /// What they say or type, also while it is at work.
+    pub talk: Arc<Talk>,
     /// The time where they are, in words.
     pub time: String,
     pub chat: Vec<Value>,
     pub notes: Notes,
     pub kept: Kept,
     pub own: Own,
+    /// Whether it talks out loud.
+    pub aloud: bool,
 }
 
 /// What they taught it, and what it is keeping an eye on.
@@ -202,8 +205,8 @@ pub struct Request {
 pub struct Kept { pub routines: Vec<String>, pub watching: Vec<String> }
 
 /// What a new live conversation should know.
-pub fn about(notes: &Notes, kept: &Kept, chat: &[Value], time: &str) -> Value {
-    json!({ "device": "computer", "sees": true, "routines": kept.routines, "watching": kept.watching, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
+pub fn about(notes: &Notes, kept: &Kept, chat: &[Value], time: &str, aloud: bool) -> Value {
+    json!({ "device": "computer", "sees": true, "open": true, "aloud": aloud, "routines": kept.routines, "watching": kept.watching, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
 }
 
 /// The real eyes and hands, for the live line.
@@ -227,10 +230,10 @@ impl Hands for Body<'_> {
 }
 
 /// Runs one request to the end. `tell` sends updates to the interface. Returns everything they asked, and the answer.
-pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<Lines>, control: Arc<Control>, tell: Say) -> Result<(String, String), String> {
+pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<Lines>, control: Arc<Control>, tell: Say) -> Result<Done, String> {
     control.take_did();
     control.asked(&request.text);
-    let words = control.begin(request.id, &request.text, request.talk.is_none());
+    let words = control.begin(request.id, &request.text, !request.text.is_empty());
     let (wake, halted, why) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Why::Asked)));
     if let Some(old) = control.stop.lock().unwrap().replace((wake.clone(), halted.clone(), why.clone())) {
         old.1.store(true, Ordering::Relaxed);
@@ -243,20 +246,22 @@ pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<L
     let everything = async {
         let body = Body { desktop: &desktop, control: &control, halted: &halted, working: &working, own: &request.own };
         let (talk, mut history) = (request.talk.clone(), vec![]);
-        let about = about(&request.notes, &request.kept, &request.chat, &request.time);
-        if let Some(done) = lines.run(&body, &net, &about, &control, &tell, talk.as_deref(), &request.text, &mut history).await? { return Ok(done) }
+        let about = about(&request.notes, &request.kept, &request.chat, &request.time, request.aloud);
+        if let Some(done) = lines.run(&body, &net, &about, &control, &tell, &talk, &mut history).await? { return Ok(done) }
         // No line, or it broke off. The next one has to hear about this first, so it starts fresh.
         body.working(false);
+        let text = request.text.is_empty();
         let writing = async {
-            if let Some(talk) = &talk { live::write(talk, &net, &control).await? }
+            if text { live::write(&talk, &net, &control).await? } else { talk.shut() }
             std::future::pending::<Result<(), String>>().await
         };
         let done = tokio::select! {
             r = work(request, history, words, &desktop, &net, &control, &tell, &halted, &working) => r,
             Err(e) = writing => Err(e),
         };
+        talk.shut();
         lines.hang_up().await;
-        done
+        done.map(|(words, said)| Done { words, said, acted: true })
     };
     let result = tokio::select! {
         r = everything => r,

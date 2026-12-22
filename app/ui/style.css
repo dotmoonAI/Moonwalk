@@ -92,19 +92,21 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 #yesno button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;transition:scale .2s var(--ease)} #yesno button:active{scale:.97} #yes{background:#fff!important;color:#000}
 
 /* the drop */
-#p-options>.by{display:block;text-align:center;padding-top:8px;color:#ffffff66;font-size:12.5px} #p-options span{white-space:nowrap} #wake-note{margin-left:auto}
+:is(#p-options,#p-memory)>.by{display:block;text-align:center;padding-top:8px;color:#ffffff66;font-size:12.5px} #p-options span{white-space:nowrap} #wake-note{margin-left:auto}
 #sides{display:flex;gap:2px;margin-right:-6px} #sides button{padding:6px;border-radius:11px;color:#ffffff80;transition:background .2s,color .2s} #sides button:hover{color:#fff} #sides [aria-checked=true]{color:#fff;background:#ffffff24}
 #sides svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7} #sides .at{fill:currentColor;stroke:none}
 #mics{max-height:230px;overflow:auto} #mics button{display:block;width:100%;height:46px;padding:0 12px 0 36px;border-radius:16px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
 #mics button::before{content:"";position:absolute;left:12px;top:17px;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.7px #ffffff80} #mics [aria-checked=true]::before{background:#fff}
 #meter{display:block;width:260px;height:34px;margin:12px auto 4px} #mic-note{text-align:center;color:var(--soft);font-size:14px}
+#notes{max-height:220px;overflow:auto;margin:4px 0 10px;padding:4px 14px;border-radius:18px;background:#ffffff12;user-select:text;font-size:15px;line-height:1.35} #notes p{padding:7px 0} #notes p+p{border-top:1px solid #ffffff14} #notes.empty{padding:16px 14px;text-align:center;color:var(--soft)}
+.pair{display:flex;gap:8px} .pair button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;font-size:15px;transition:background .25s,color .25s} .pair button:disabled{opacity:.4} #erase.sure{background:#fff;color:#000}
 #options{inset:0;font-weight:600}
 #panel{left:0;top:0;width:340px;padding:18px 16px 14px}
 nav{display:flex;gap:18px;padding:0 10px 12px}
 nav button{font-size:27px;font-weight:600;letter-spacing:-.03em;color:#ffffff70;transition:color .3s} nav button[aria-selected=true]{color:#fff}
 [role=tabpanel]{transition:opacity .25s,filter .35s,translate .45s var(--ease)}
-[role=tabpanel][inert]{position:absolute;left:16px;right:16px;opacity:0;filter:blur(12px)} #p-options[inert]{translate:-40px 0} #p-usage[inert],#p-mic[inert]{translate:40px 0}
-#p-options>:is(button,.line){display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:46px;padding:0 12px;border-radius:16px;text-align:left;transition:background .2s} #p-options>button:hover,#mics button:hover{background:#ffffff14}
+[role=tabpanel][inert]{position:absolute;left:16px;right:16px;opacity:0;filter:blur(12px)} #p-options[inert]{translate:-40px 0} #p-usage[inert],#p-mic[inert],#p-memory[inert]{translate:40px 0}
+:is(#p-options,#p-memory)>:is(button,.line){display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:46px;padding:0 12px;border-radius:16px;text-align:left;transition:background .2s} #p-options>button:hover,#mics button:hover{background:#ffffff14}
 #p-options small{font-size:13px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [role=switch] i{flex:none;width:44px;height:26px;border-radius:13px;background:#ffffff2b;transition:background .3s;position:relative}
 [role=switch] i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:left .4s var(--ease),width .25s,background .3s} [role=switch]:active i::after{width:26px}

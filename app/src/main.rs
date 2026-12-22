@@ -5,6 +5,7 @@ mod cursor;
 mod desktop;
 mod ear;
 mod keys;
+mod memory;
 mod net;
 mod safety;
 
@@ -35,12 +36,14 @@ struct Settings {
     met: bool,
     /// Answers to "Hey Moonwalk". Off until you ask for it, because it keeps the microphone open.
     wake: bool,
+    /// Keeps notes about you on this computer.
+    memory: bool,
     side: Side,
     /// The microphone's name. Empty means the one Windows uses.
     mic: String,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { voice: true, met: false, wake: false, side: Side::Top, mic: String::new() } }
+    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, mic: String::new() } }
 }
 
 struct App {
@@ -51,6 +54,9 @@ struct App {
     settings: Mutex<Settings>,
     file: PathBuf,
     ear: Mutex<Option<ear::Ear>>,
+    memory: Arc<memory::Memory>,
+    /// What you said since it last updated its notes.
+    unread: Mutex<Vec<String>>,
     /// Where the glass is, in window pixels. Clicks anywhere else go through.
     solid: Mutex<Vec<[f64; 4]>>,
 }
@@ -91,6 +97,7 @@ async fn sign_in(app: AppHandle, state: State<'_, App>, provider: String) -> Rep
 async fn sign_out(state: State<'_, App>) -> Reply<()> {
     state.control.stop(Why::Asked);
     state.chat.lock().unwrap().clear();
+    state.unread.lock().unwrap().clear();
     state.net.sign_out().await;
     Ok(())
 }
@@ -148,20 +155,66 @@ fn focus(app: AppHandle) -> Reply<()> {
     moon(&app)?.set_focus().map_err(|e| e.to_string())
 }
 
+/// Starts on a request. Unless it is `done`, more words are still coming through `more`.
 #[tauri::command]
-async fn ask(app: AppHandle, state: State<'_, App>, text: String) -> Reply<String> {
-    let goal: String = text.trim().chars().take(4000).collect();
+async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, done: bool) -> Reply<String> {
     let chat = state.chat.lock().unwrap().clone();
+    let remembers = state.settings.lock().unwrap().memory;
+    let who = if remembers { state.net.who().await.ok() } else { None };
+    let (notes, when) = who.as_ref().map(|w| state.memory.read(w)).unwrap_or_default();
     let events = app.clone();
     let tell: agent::Say = Arc::new(move |value| { let _ = events.emit_to("moon", "moon", value); });
-    let result = agent::run(goal.clone(), chat, state.desktop.clone(), state.net.clone(), state.control.clone(), tell).await;
-    if let Ok(said) = &result {
+    let request = agent::Request { id, text, done, chat: chat.clone(), notes: notes.clone() };
+    let (goal, said) = agent::run(request, state.desktop.clone(), state.net.clone(), state.control.clone(), tell).await?;
+    {
         let mut chat = state.chat.lock().unwrap();
         chat.push(json!({ "user": goal, "moonwalk": said }));
         let extra = chat.len().saturating_sub(8);
         chat.drain(..extra);
     }
-    result
+    // It takes notes now and then, or right away when you tell it something about yourself.
+    let said_lately = who.is_some().then(|| {
+        let mut unread = state.unread.lock().unwrap();
+        unread.push(goal.clone());
+        (unread.len() >= 4 || memory::worth_noting(&goal)).then(|| std::mem::take(&mut *unread).join("\n"))
+    }).flatten();
+    if let (Some(who), Some(goal)) = (who, said_lately) {
+        let (net, memory) = (state.net.clone(), state.memory.clone());
+        tauri::async_runtime::spawn(async move {
+            let before: Vec<_> = chat.iter().map(|c| c["user"].clone()).collect();
+            let body = json!({ "said": goal, "before": before, "soul": notes.soul, "memory": notes.memory });
+            let Ok(mut answer) = net.remember(&body).await else { return };
+            if app.state::<App>().settings.lock().unwrap().memory {
+                let _ = memory.edit(&who, serde_json::from_value(answer["notes"].take()).unwrap_or_default(), when);
+            }
+        });
+    }
+    Ok(said)
+}
+
+/// Everything said so far, while the user is still talking. No words means never mind.
+#[tauri::command]
+fn more(state: State<'_, App>, id: u64, text: String, done: bool) { state.control.hear(id, &text, done) }
+
+#[tauri::command]
+async fn notes(state: State<'_, App>) -> Reply<memory::Notes> {
+    Ok(state.memory.read(&state.net.who().await?).0)
+}
+
+/// Shows the two files, so you can read or change them yourself.
+#[tauri::command]
+async fn open_notes(state: State<'_, App>) -> Reply<()> {
+    let folder = state.memory.folder(&state.net.who().await?);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    desktop::shell_open(&folder.to_string_lossy())
+}
+
+/// Forgets the files and the last few requests.
+#[tauri::command]
+async fn erase(state: State<'_, App>) -> Reply<()> {
+    state.chat.lock().unwrap().clear();
+    state.unread.lock().unwrap().clear();
+    state.memory.erase(&state.net.who().await?)
 }
 
 #[tauri::command]
@@ -188,6 +241,9 @@ async fn usage(state: State<'_, App>) -> Reply<Value> { state.net.usage().await 
 async fn set(app: AppHandle, state: State<'_, App>, name: String, value: Value) -> Reply<()> {
     if name == "autostart" {
         return autostart::set(value == true);
+    }
+    if name == "memory" {
+        state.unread.lock().unwrap().clear();
     }
     if name == "wake" {
         open_ear(&app, value == true).await?;
@@ -297,7 +353,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, stop, speak, listen, usage, set, hear, quit
+            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, listen, usage, set, hear, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -305,6 +361,7 @@ fn main() {
             let file = folder.join("settings.json");
             let settings: Settings = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
             let (side, wake) = (settings.side, settings.wake);
+            let memories = folder.join("memory");
             app.manage(App {
                 net: Arc::new(Net::new(folder)),
                 desktop: Desktop::new(),
@@ -313,6 +370,8 @@ fn main() {
                 settings: Mutex::new(settings),
                 file,
                 ear: Mutex::default(),
+                memory: Arc::new(memory::Memory::new(memories)),
+                unread: Mutex::default(),
                 solid: Mutex::default(),
             });
             // Another app may already own the shortcut. Moonwalk still opens from the notch.

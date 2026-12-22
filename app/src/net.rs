@@ -184,6 +184,16 @@ impl Net {
         self.call("think", |r| r.json(body)).await?.json().await.map_err(|_| "The answer got lost on the way.".into())
     }
 
+    /// Sends only the user's own words and the notes, never what is on screen. A web page can't write to the memory.
+    pub async fn remember(&self, body: &Value) -> Result<Value, String> {
+        self.call("remember", |r| r.json(body)).await?.json().await.map_err(|_| OFFLINE.into())
+    }
+
+    /// Who is signed in, for finding their own memory.
+    pub async fn who(&self) -> Result<String, String> {
+        self.session.lock().await.as_ref().map(|s| s.user.email.clone()).ok_or(SIGNED_OUT.into())
+    }
+
     pub async fn speak(&self, text: &str) -> Result<Vec<u8>, String> {
         let response = self.call("speak", |r| r.json(&json!({ "text": text }))).await?;
         response.bytes().await.map(|b| b.to_vec()).map_err(|_| OFFLINE.into())

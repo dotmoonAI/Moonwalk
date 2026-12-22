@@ -141,6 +141,9 @@ function waves() {
   if (!calm) orb.spin += .003 + now.you * .012;
   if (++beat % 2 === 0) for (const who of ['moon', 'you']) { past[who].unshift(now[who]); past[who].pop(); }
   const calmYet = !live && past.moon.every(v => v < .02) && past.you.every(v => v < .02);
+  const pen = $('#wave').getContext('2d');
+  pen.font = '600 17px "Hanken Grotesk"';
+  const words = Math.max(96, pen.measureText(text.placeholder).width);
   if (calmYet) for (const who of ['moon', 'you']) past[who].fill(0);
   for (const c of document.querySelectorAll('#wave, #meter, .s2 #said canvas')) {
     const tall = c.clientHeight > c.clientWidth, d = Math.min(devicePixelRatio, 2);
@@ -151,7 +154,7 @@ function waves() {
     tall ? g.setTransform(0, d, d, 0, 0, 0) : g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
     // While it listens, your voice runs along the island both ways, from the moon outwards.
-    const both = mode === 'listening' && c.id === 'wave', hole = both ? 62 : 0;
+    const both = mode === 'listening' && c.id === 'wave', hole = both ? words / 2 + 14 : 0;
     const gap = 6, n = Math.min(past.you.length, Math.floor((w / 2 - hole) / gap));
     for (let i = 0; i < n; i++) {
       for (const [who, side, ink] of [[both ? 'you' : 'moon', -1, both ? '#9fb8ff' : '#fff'], ['you', 1, '#9fb8ff']]) {
@@ -485,49 +488,93 @@ async function openIsland(hint = 'What do you want done?', hear = true) {
 // The name can end up at the start of the recording.
 const withoutName = said => said.replace(/^\W*(?:(?:hey|hi|hello|ok|okay)\W+)?(?:moon\W?)?walk\b\W*/i, '');
 
+let request = 0; // the one being worked on
+/** Drops whatever is going on: the recording, and the work it started. */
+function letGo() {
+  turn++;
+  stopListening();
+  if (!working) return;
+  working = false;
+  invoke('more', { id: request, text: '', done: true });
+  invoke('stop');
+}
+
+/** A few words in the middle of the island while it listens: the end of what it heard, or what it is doing. */
+function murmur(words, tail) {
+  const all = words.split(/\s+/);
+  let short = words;
+  while (tail && short.length > 30 && all.length > 1) { all.shift(); short = `…${all.join(' ')}`; }
+  text.placeholder = short;
+  wake();
+}
+
+/** Listens, and gets going on the first words while you are still talking. */
 async function hearYou() {
-  const mine = ++turn;
+  const mine = ++turn, id = Date.now();
+  let over = false, newest = '', latest = Promise.resolve('');
   hush();
   const type = hint => { text.placeholder = hint; be('island', ''); goButton(); };
   text.placeholder = 'Listening';
   be('listening', '');
   text.focus(); // typing always works, even now
+  const part = sound => latest = invoke('listen', sound).then(withoutName).then(words => {
+    if (mine !== turn || over || !words || words === newest) return words;
+    newest = words;
+    murmur(words, true);
+    if (working) invoke('more', { id, text: words, done: false });
+    else if (/\S\s+\S/.test(words)) { text.blur(); begin(id, words, false, mine); }
+    return words;
+  }).catch(() => '');
   let recording;
   try {
-    const promise = listen();
+    const promise = listen(part);
     goButton();
     recording = await promise;
   } catch {
-    if (mine === turn) type('No microphone. Type to me instead.');
+    if (mine === turn) { letGo(); type('No microphone. Type to me instead.'); }
     return;
   }
   if (mine !== turn) return;
   if (!recording) return type('What do you want done?');
-  text.placeholder = 'Got it…';
+  if (!working) text.placeholder = 'Got it…';
   goButton();
   aim(orb.awake, 0, 40, 13);
   try {
-    const heard = withoutName(await invoke('listen', recording));
+    const words = (recording.known && await latest) || withoutName(await invoke('listen', recording.sound));
+    over = true;
     if (mine !== turn) return;
-    heard ? send(heard) : type('I didn’t catch that. Say it again?');
-  } catch (e) { if (mine === turn) { type('Type to me instead.'); be('island', plain(e)); } }
+    if (!words) { letGo(); return type('I didn’t catch that. Say it again?'); }
+    if (!working) return send(words);
+    invoke('more', { id, text: words, done: true });
+    thinking();
+  } catch (e) { if (mine === turn) { letGo(); type('Type to me instead.'); be('island', plain(e)); } }
 }
 
-async function send(words) {
-  const mine = ++turn;
-  stopListening();
-  hush();
-  text.value = '';
-  text.blur();
-  working = true;
+function thinking() {
   $('#status').textContent = 'Thinking';
   bar.classList.add('thinking');
   be('status', '');
+}
+
+function send(words) {
+  letGo();
+  hush();
+  text.value = '';
+  text.blur();
+  thinking();
+  return begin(Date.now(), words, true, turn);
+}
+
+/** Works on a request to its end. Unless it is `done`, the rest of the words follow. */
+async function begin(id, words, done, mine) {
+  request = id;
+  working = true;
   let said, failed;
-  try { said = await invoke('ask', { text: words }); } catch (e) { failed = String(e); }
+  try { said = await invoke('ask', { id, text: words, done }); } catch (e) { failed = String(e); }
   if (mine !== turn) return;
   working = false;
   bar.classList.remove('thinking');
+  if (listening()) { turn++; stopListening(); }
   if (failed === 'stopped' || failed === 'declined') return be('idle', '');
   if (failed === 'grabbed') { clip('stopped'); return caption('You’ve got the mouse. I’ve stopped.', 2600); }
   if (failed === 'offline') clip('offline');
@@ -559,7 +606,7 @@ async function caption(words, least, needs = false) {
   if (mine === turn && mode === 'words') be('idle', '');
 }
 
-function closeIsland() { turn++; stopListening(); text.blur(); be('idle', ''); }
+function closeIsland() { letGo(); text.blur(); be('idle', ''); }
 
 function summon() {
   if (!living) return;
@@ -571,6 +618,8 @@ on('moon', ({ payload: p }) => {
   if (p.kind === 'summon') return summon();
   if (p.kind === 'named') { if (living && !listening()) working ? invoke('stop') : openIsland(); return; }
   if (!working) return;
+  // Still listening: it only says what it is up to.
+  if (mode === 'listening') { if (p.kind === 'doing') murmur(p.text); return; }
   if (p.kind === 'thinking') bar.classList.add('thinking');
   if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = p.text; if (mode !== 'status') be('status', ''); }
   if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
@@ -590,7 +639,7 @@ $('#row').onsubmit = e => {
 };
 // Start typing and it makes room.
 text.oninput = () => {
-  if (mode === 'listening') { turn++; stopListening(); text.placeholder = 'What do you want done?'; be('island', ''); }
+  if (mode === 'listening') { letGo(); text.placeholder = 'What do you want done?'; be('island', ''); }
   hush();
   goButton();
 };
@@ -605,7 +654,7 @@ addEventListener('keydown', e => {
 // ---------- the drop: options and usage ----------
 
 let dropped = null;
-const PANEL = { options: 474, usage: 300, mic: 0 };
+const PANEL = { options: 520, usage: 300, mic: 0, memory: 0 };
 /** The middle of the moon on the bar. */
 function moonAt() {
   const [l, t, r, b] = A.e.map(e => e.to), row = MODES[mode].row / 2;
@@ -633,7 +682,7 @@ function closeDrop() {
 
 $('#moon').onclick = async () => {
   if (dropped) return closeDrop();
-  if (mode === 'island') { turn++; stopListening(); }
+  if (mode === 'island') letGo();
   dropped = 'pill';
   if (sideways() && mode !== 'idle') be('idle', '');
   await lookBehind();
@@ -648,12 +697,12 @@ $('#moon').onclick = async () => {
 $('#options').onclick = () => { dropped = 'panel'; show(drop, 'panel'); tab('options'); };
 
 async function tab(name) {
-  for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && name === 'mic'));
-  for (const t of ['options', 'usage', 'mic']) $(`#p-${t}`).inert = t !== name;
+  for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && ['mic', 'memory'].includes(name)));
+  for (const t of ['options', 'usage', 'mic', 'memory']) $(`#p-${t}`).inert = t !== name;
   flow(B, beside(340, PANEL[name]), 34);
   if (name !== 'mic') tryMicrophone(false);
   if (name === 'options') return switches();
-  if (name === 'mic') return;
+  if (name === 'mic' || name === 'memory') return;
   $('#left').textContent = '';
   $('#spent').textContent = '…';
   try {
@@ -676,6 +725,7 @@ function phase(part) {
 function switches() {
   document.querySelectorAll('[role=switch]').forEach(s => { s.ariaChecked = String(s.dataset.set === 'autostart' ? state.autostart : state.settings[s.dataset.set]); });
   $('#who').textContent = state.user?.email || '';
+  $('#memory-now').textContent = state.settings.memory ? 'On' : 'Off';
   $('#mic-name').textContent = state.settings.mic || 'Same as Windows';
   document.querySelectorAll('[data-side]:not(#bar)').forEach(b => { b.ariaChecked = String(b.dataset.side === side); });
 }
@@ -724,12 +774,35 @@ $('#mic-row').onclick = async () => {
   tab('mic');
 };
 
+$('#memory-row').onclick = async () => {
+  const notes = await invoke('notes').catch(() => ({ soul: [], memory: [] }));
+  if (dropped !== 'panel') return;
+  const lines = [...notes.memory, ...notes.soul];
+  $('#notes').replaceChildren(...lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
+  $('#notes').classList.toggle('empty', !lines.length);
+  if (!lines.length) $('#notes').textContent = 'Nothing yet. We just met.';
+  unsure();
+  $('#erase').disabled = !lines.length;
+  $('#p-memory').inert = false;
+  PANEL.memory = 52 + 14 + $('#p-memory').offsetHeight;
+  tab('memory');
+};
+$('#see').onclick = () => invoke('open_notes').catch(() => {});
+// Erasing takes two taps, because it can't be undone.
+const unsure = () => { $('#erase').classList.remove('sure'); $('#erase').textContent = 'Erase it all'; };
+$('#erase').onclick = async () => {
+  if (!$('#erase').classList.contains('sure')) { $('#erase').classList.add('sure'); $('#erase').textContent = 'Sure? No undo'; return; }
+  try { await invoke('erase'); } catch (e) { $('#erase').classList.remove('sure'); $('#erase').textContent = plain(e); return; }
+  $('#memory-row').onclick();
+};
+$('#erase').onblur = unsure;
+
 /** Lets go of one edge of the screen and pours itself onto another. */
 async function moveTo(where) {
   if (where === side || !living) return;
   living = false;
   closeDrop();
-  if (mode !== 'idle') { turn++; stopListening(); text.blur(); be('idle', ''); }
+  if (mode !== 'idle') closeIsland();
   await wait(320);
   await invoke('stage', { size: 'full' });
   await wait(140);
@@ -755,8 +828,8 @@ document.querySelectorAll('button[data-side]').forEach(b => { b.onclick = () => 
 async function backToStage() {
   closeDrop();
   living = false;
-  turn++;
-  hush(); stopListening(); guard();
+  letGo();
+  hush(); guard();
   be('idle', '');
   await wait(450);
   await invoke('stage', { size: 'full' });

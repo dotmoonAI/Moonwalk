@@ -40,6 +40,17 @@ pub fn question(step: &Step, element: Option<&Element>, process: &str) -> Option
     None
 }
 
+/// What it may already do while you are still talking: go places and fill boxes it can fill again.
+/// Nothing that presses a button, sends keys, or needs a question first.
+pub fn early(step: &Step, element: Option<&Element>, process: &str) -> bool {
+    question(step, element, process).is_none() && match step.action.as_str() {
+        "open" | "focus" | "scroll" | "look" | "wait" => true,
+        "click" => element.is_some_and(|e| matches!(e.role, "link" | "tab" | "listitem" | "treeitem" | "edit" | "combobox")),
+        "type" => element.is_some(),
+        _ => false,
+    }
+}
+
 /// Picks the installed app a spoken name means.
 pub fn best_app(apps: &[(String, String)], wanted: &str) -> Option<(String, String)> {
     let wanted = wanted.trim().to_lowercase();
@@ -88,6 +99,17 @@ mod tests {
         assert!(question(&step("keys", "Win + R"), None, "notepad.exe").is_some());
         assert!(question(&step("type", "hi"), None, "notepad.exe").is_none());
         assert!(question(&step("keys", "ctrl+s"), None, "notepad.exe").is_none());
+    }
+
+    #[test]
+    fn changes_nothing_while_you_are_still_talking() {
+        let link = |name: &str| Element { role: "link", name: name.into(), ..Default::default() };
+        assert!(early(&step("open", "Spotify"), None, "app.exe"));
+        assert!(early(&step("click", ""), Some(&link("Inbox")), "app.exe"));
+        assert!(early(&step("type", "jazz"), Some(&Element { role: "edit", ..Default::default() }), "app.exe"));
+        for (s, e) in [(step("click", ""), Some(button("Like"))), (step("click", ""), Some(link("Unsubscribe"))), (step("click", ""), None), (step("type", "hi"), None), (step("keys", "enter"), None)] {
+            assert!(!early(&s, e.as_ref(), "app.exe"), "{s:?}");
+        }
     }
 
     #[test]

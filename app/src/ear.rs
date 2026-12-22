@@ -16,10 +16,11 @@ const RATE: i32 = 16_000;
 const HUSH: f32 = 0.0015;
 
 /// The engine loses its place in long silences. So it only runs while someone is talking, and starts
-/// fresh each time, with the half second from before they started.
+/// fresh each time. Whether it catches the name depends on where it starts, so two ears start
+/// at different moments: one with the half second from before they spoke, one without.
 pub struct Ear {
     spotter: KeywordSpotter,
-    stream: Option<OnlineStream>,
+    streams: Option<[OnlineStream; 2]>,
     before: VecDeque<Vec<f32>>,
     /// How loud the room is when nobody talks.
     room: f32,
@@ -44,7 +45,7 @@ impl Ear {
         config.model_config.tokens = path("tokens.txt");
         config.model_config.num_threads = 1;
         let spotter = KeywordSpotter::create(&config).ok_or("The wake word didn’t load.")?;
-        Ok(Self { spotter, stream: None, before: VecDeque::new(), room: 0.002, quiet: 0 })
+        Ok(Self { spotter, streams: None, before: VecDeque::new(), room: 0.002, quiet: 0 })
     }
 
     /// Takes a tenth of a second of 16-bit sound, and says whether it just heard its name.
@@ -54,21 +55,28 @@ impl Ear {
         self.room = loud.max(1e-4).min(self.room * 1.03);
         let talking = loud > HUSH.max(self.room * 2.5);
         self.quiet = if talking { 0 } else { self.quiet + 1 };
-        if self.stream.is_none() && !talking {
+        if self.streams.is_none() && !talking {
             self.before.push_back(sound);
             if self.before.len() > 5 { self.before.pop_front(); }
             return false;
         }
-        let stream = self.stream.get_or_insert_with(|| self.spotter.create_stream());
-        for earlier in self.before.drain(..) { stream.accept_waveform(RATE, &earlier); }
-        stream.accept_waveform(RATE, &sound);
+        let streams = self.streams.get_or_insert_with(|| {
+            let both = [self.spotter.create_stream(), self.spotter.create_stream()];
+            for earlier in self.before.drain(..) { both[0].accept_waveform(RATE, &earlier); }
+            both[1].accept_waveform(RATE, &[0.0; 560]);
+            both
+        });
         let mut named = false;
-        while !named && self.spotter.is_ready(stream) {
-            self.spotter.decode(stream);
-            named = self.spotter.get_result(stream).is_some_and(|r| !r.keyword.is_empty());
+        for stream in streams.iter() {
+            stream.accept_waveform(RATE, &sound);
+            while !named && self.spotter.is_ready(stream) {
+                self.spotter.decode(stream);
+                named = self.spotter.get_result(stream).is_some_and(|r| !r.keyword.is_empty());
+            }
         }
         if named || self.quiet > 8 {
-            self.stream = None;
+            self.streams = None;
+            self.before.clear();
             self.before.push_back(sound);
         }
         named

@@ -111,11 +111,16 @@ export function useMicrophone(name) {
 
 const loudness = data => { let sum = 0; for (const x of data) sum += x * x; return Math.sqrt(sum / data.length); };
 
-/** Listens until you pause. Resolves with a WAV, or null if you said nothing. */
-export function listen() {
+/**
+ * Listens until you pause. Resolves with the sound, or null if you said nothing.
+ * While you talk, `part` gets everything so far: at each small pause, or every couple of seconds.
+ * `known` means the last part already had all of your words.
+ */
+export function listen(part) {
   stopListening();
   return new Promise((done, fail) => {
     const parts = [];
+    let sent = 0, busy = false;
     let noise = .004, heard = 0, quiet = 0, total = 0, rate = RATE;
     const me = mic = {
       rms: 0,
@@ -123,7 +128,7 @@ export function listen() {
         if (mic !== me) return;
         mic = null;
         leave(me);
-        done(keep && heard > .25 ? wav(parts, rate) : null);
+        done(keep && heard > .25 ? { sound: wav(parts, rate), known: sent > 0 && heard - sent < .04 } : null);
       },
       hear(data, hz) {
         rate = hz;
@@ -136,6 +141,12 @@ export function listen() {
         parts.push(data);
         // keep half a second from before you started
         if (!heard && parts.length * time > .5) parts.shift();
+        const fresh = heard - sent;
+        if (part && !busy && heard > .4 && (fresh > 1.8 || (fresh > .2 && quiet > .28))) {
+          sent = heard;
+          busy = true;
+          part(wav(parts, rate)).finally(() => { busy = false; });
+        }
         if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) me.end(true);
       },
     };

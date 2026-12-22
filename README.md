@@ -14,12 +14,16 @@ Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://
 
 > **Early days.** Moonwalk is being built in the open, Windows first. Expect rough edges.
 
+<img src=".github/images/listening.jpg" width="620" alt="Moonwalk listening: a full moon rises from the island and your voice runs along it.">
+
 ## What it does
 
 - **Lives on the edge of your screen.** A small liquid-glass notch that opens when you need it. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd>, or tap it. Top, left, right or bottom: you choose.
 - **Answers to its name.** Turn on “Hey Moonwalk” in Options. Your computer listens for the name by itself, and nothing you say is sent anywhere until you've called it.
 - **Shows when it needs you.** A little “!” appears on the notch when something is your call.
-- **Talk or type.** It listens until you pause. No microphone? Just type.
+- **Starts while you're still talking.** Say "open Spotify and play some jazz" and Spotify is opening before you reach the jazz. Until you finish, it only goes places and fills in boxes. Anything that presses a button waits for the end of your sentence.
+- **Talk or type.** No microphone? Just type.
+- **Gets to know you.** It picks up how you talk, and keeps two small files on your computer that it edits over time: `SOUL.md` for how it is with you, `MEMORY.md` for what it knows about you. They go to the AI when it works on something for you, and nowhere else. Only your own words can change them, never what is on screen. Read them, switch them off or erase them in Options → Memory.
 - **Has its own cursor.** A little crescent does the work, and your mouse stays where you left it whenever the app allows.
 - **Lets go.** Grab the mouse and it stops.
 - **Shows your week as a moon.** It fills up as you use it, and starts new every Monday.
@@ -61,18 +65,20 @@ You need a [Supabase](https://supabase.com) project with Google or GitHub sign-i
 supabase link --project-ref YOUR_PROJECT
 supabase db push
 supabase functions deploy moonwalk
-supabase secrets set OPENCODE_API_KEY=... FISH_API_KEY=...
+supabase secrets set OPENROUTER_API_KEY=... FISH_API_KEY=...
 ```
 
 Then add `http://127.0.0.1:53682/callback` to **Authentication → URL Configuration → Redirect URLs**.
 
 | Secret | What it's for |
 |---|---|
-| `OPENCODE_API_KEY` | The AI, through [OpenCode](https://opencode.ai) |
+| `OPENROUTER_API_KEY` | The AI, through [OpenRouter](https://openrouter.ai) |
 | `FISH_API_KEY` | Speaking and listening, through [Fish Audio](https://fish.audio) |
-| `MODEL` | Optional. Defaults to `muse-ember-1.1-free` |
+| `BRAIN_MODEL` | Optional. Any OpenRouter model that sees pictures and supports structured outputs. Defaults to `nvidia/nemotron-3.5-super-vl:free` |
 | `VOICE_ID`, `VOICE_MODEL` | Optional. Which voice Moonwalk uses |
 | `WEEKLY_LIMIT` | Optional. Defaults to `2000` |
+
+The default model is free because NVIDIA logs what it's sent. It's for testing, not for personal data or for customers.
 
 Keys belong in Supabase's secrets, never in this repository.
 

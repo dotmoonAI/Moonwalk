@@ -116,6 +116,14 @@ try {
   picture('stopped');
 
   await until('it goes to rest', async () => (await mode()) === 'idle');
+  await press(false, '#open');
+  await until('it listens', async () => (await mode()) === 'listening');
+  await wait(2500); picture('listening');
+  check('it is still listening', (await mode()) === 'listening', await ask(false, `document.querySelector('#text').placeholder`));
+  const ears = sh('dumpsys audio').split('\n').filter(l => /silenced/i.test(l) && l.includes('moonwalk'));
+  check('Android lets it hear over another app', ears.some(l => /silenced:false|not silenced/i.test(l)), ears.join(' | ') || 'no recording at all');
+  sh('input tap 500 2100');
+  await until('it goes to rest', async () => (await mode()) === 'idle');
   await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
   sh('input tap 500 2100');
   await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);

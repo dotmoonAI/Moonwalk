@@ -255,7 +255,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
     }
 
     companion object {
-        const val MAX_TURNS = 30
+        const val MAX_TURNS = 100
         /** How often it thinks before you finish talking. Each time uses up a request. */
         const val EARLY_TURNS = 3
 

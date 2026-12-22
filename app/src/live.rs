@@ -142,7 +142,7 @@ impl Live {
         if let Some(t) = talk { let mut s = t.sound.lock().unwrap(); s.fresh |= !s.bytes.is_empty(); }
         let mut turn = Turn {
             screen: hands.look().await?, line: self, hands, control, tell, talk, typed,
-            history: vec![], words: typed.into(), said: String::new(), held: vec![], spoke: false,
+            history: vec![], words: typed.into(), said: String::new(), held: vec![], spoke: false, line_over: false,
             open: false, sent: 0, busy: false, stale: false, told: false, steps: 0, shot: None, size: (0, 0), poked: false, quiet: None,
         };
         tell(json!({ "kind": "thinking" }));
@@ -159,7 +159,7 @@ impl Live {
                 None => return Err(End::Gone(turn.history)),
             }
         }
-        Ok((turn.words, turn.said.trim().into()))
+        Ok((turn.words, if turn.line_over { String::new() } else { turn.said.trim().into() }))
     }
 }
 
@@ -183,6 +183,8 @@ struct Turn<'a, H> {
     /// Its voice, kept back until you are done talking.
     held: Vec<String>,
     spoke: bool,
+    /// What it said was on the way to something. What it says next is a new line.
+    line_over: bool,
     /// Your recording is on its way to it, up to `sent`.
     open: bool,
     sent: usize,
@@ -228,7 +230,8 @@ fn again(wanted: Option<&Element>, id: usize, now: &[Element]) -> Option<usize> 
 impl<H: Hands> Turn<'_, H> {
     fn sound<T>(&self, read: impl FnOnce(&mut Sound) -> T) -> Option<T> { self.talk.map(|t| read(&mut t.sound.lock().unwrap())) }
     fn send(&self, message: Value) { let _ = self.line.out.send(message); }
-    fn watch(&mut self) { self.quiet = self.busy.then(|| Instant::now() + QUIET) }
+    /// Once it is working, it may think a little longer about what is next.
+    fn watch(&mut self) { self.quiet = self.busy.then(|| Instant::now() + if self.steps > 0 { 2 * QUIET } else { QUIET }) }
 
     /// Nothing that comes after this can change what they want.
     fn sure(&self) -> bool { self.sound(|s| s.ended && !s.fresh).unwrap_or(true) }
@@ -322,6 +325,7 @@ impl<H: Hands> Turn<'_, H> {
             }
         }
         if let Some(words) = content["outputTranscription"]["text"].as_str().filter(|w| !w.is_empty()) {
+            if std::mem::take(&mut self.line_over) { self.said.clear() }
             self.said += words;
             if self.sure() { (self.tell)(json!({ "kind": "saying", "text": self.said.trim() })) }
         }
@@ -331,6 +335,8 @@ impl<H: Hands> Turn<'_, H> {
 
     /// Does what it asked for, one thing after the other, and tells it how that went.
     async fn work(&mut self, calls: &[Value]) -> Result<(), End> {
+        // It talked while working, so it isn't done.
+        (self.spoke, self.line_over) = (false, true);
         let (mut answers, before, mut moved) = (vec![], self.screen.elements.clone(), false);
         for (i, call) in calls.iter().enumerate() {
             let mut result = json!({ "result": self.carry_out(call, &before, &mut moved).await? });
@@ -669,6 +675,25 @@ mod tests {
         let (mut live, got) = model(vec![[vec![heard("How are you")], says("Great!")].concat()], false);
         assert_eq!(live.run(&hands, &control, &tell, Some(&talk), "").await.unwrap().1, "Great!");
         assert!(got.lock().unwrap()[1].starts_with("sound:how are.."));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn talks_while_it_works_without_being_done() {
+        let line = |words: &str| says(words).into_iter().filter(|m| m["serverContent"]["turnComplete"] != true).collect::<Vec<_>>();
+        let (hands, (mut live, _), (tell, told)) = (Pretend::new(), model(vec![
+            [line("Opening it."), vec![does(&[("open", json!({ "text": "YouTube" }))])]].concat(),
+            [line("Now the search."), vec![does(&[("type", json!({ "id": 1, "text": "cats" }))])]].concat(),
+            says("All there."),
+        ], false), ears());
+        assert_eq!(live.run(&hands, &Control::default(), &tell, None, "find cats").await.unwrap().1, "All there.");
+        assert_eq!(hands.done(), ["open YouTube", "type cats"]);
+        let told = told.lock().unwrap().iter().filter(|t| t.starts_with("saying") || t.starts_with("doing")).cloned().collect::<Vec<_>>();
+        assert!(told[0] == "saying Opening it." && told[1].starts_with("doing") && told[2] == "saying Now the search." && told[3].starts_with("doing") && told[4] == "saying All there.", "{told:?}");
+        // When it only talked on the way, there is nothing left to show, and a line that dies halfway is not "done".
+        let ((mut live, _), (tell, _)) = (model(vec![[line("Opening it."), vec![does(&[("open", json!({ "text": "YouTube" }))])]].concat(), vec![over()]], false), ears());
+        assert_eq!(live.run(&hands, &Control::default(), &tell, None, "find cats").await.unwrap().1, "");
+        let ((mut live, _), (tell, _)) = (model(vec![[line("Opening it."), vec![does(&[("open", json!({ "text": "YouTube" }))])]].concat()], false), ears());
+        assert!(matches!(live.run(&hands, &Control::default(), &tell, None, "find cats").await, Err(End::Gone(h)) if h.len() == 1));
     }
 
     #[tokio::test(start_paused = true)]

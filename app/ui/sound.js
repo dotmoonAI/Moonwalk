@@ -41,10 +41,12 @@ export async function play(clip) {
   const source = audio().createBufferSource();
   source.buffer = buffer;
   source.connect(out);
-  await new Promise(done => { voice = source; source.onended = done; source.start(); });
+  await within(buffer.duration, new Promise(done => { voice = source; source.onended = done; source.start(); }));
   if (voice === source) voice = null;
   rest();
 }
+/** Without speakers a sound never ends, so nobody waits much longer than it lasts. */
+const within = (seconds, sound) => Promise.race([sound, new Promise(done => setTimeout(done, (seconds + 1) * 1000))]);
 /** Plays a voice while it is still being spoken, piece by piece: 16-bit sound, 24,000 samples a second. */
 let pouring = null;
 export function pour(bytes) {
@@ -74,7 +76,8 @@ export async function poured() {
   if (!me) return;
   me.last = true;
   if (!me.left.size) dry(me);
-  await me.over;
+  await within(me.at - audio().currentTime, me.over);
+  if (voice === me) { me.stop(); dry(me); }
 }
 export const hush = () => { const old = voice; voice = null; try { old?.stop(); } catch {} };
 export const talking = () => !!voice;

@@ -148,6 +148,16 @@ class LiveTest {
         assertTrue(model.got.contains("answer done + not done: the screen changed"))
     }
 
+    @Test fun `talks while it works, without being done`() = runTest {
+        val hands = Pretend()
+        val model = Model(says("Opening it.") + does(open("YouTube")), says("Now the search.") + does(click(0)), says("All there.") + over)
+        assertEquals("All there.", Live(hands, model, control, told::add).run(null, "find cats").second)
+        assertEquals(listOf("open YouTube", "click 0"), hands.done)
+        assertEquals(listOf("saying", "doing", "saying", "doing", "saying"), kinds().filter { it == "saying" || it == "doing" })
+        // When it only talked on the way, there is nothing left to show.
+        assertEquals("", Live(hands, Model(says("Opening it.") + does(open("YouTube")), listOf(over)), control, told::add).run(null, "find cats").second)
+    }
+
     @Test fun `shows it a picture when it wants to look`() = runTest {
         val hands = Pretend()
         fun at(x: Int, y: Int) = "click" to JSONObject().put("x", x).put("y", y)

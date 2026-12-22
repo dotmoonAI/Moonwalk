@@ -6,7 +6,7 @@
 //   FISH_API_KEY       speaking and listening
 // Optional: BRAIN_MODELS (they have to see pictures), LIVE_MODELS, VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { COMPUTER, instructions, live as conversation, NOTES, PHONE, plan, REMEMBER } from './prompts.ts';
+import { asked, COMPUTER, instructions, live as conversation, NOTES, PHONE, plan, REMEMBER } from './prompts.ts';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
 // Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
@@ -90,13 +90,16 @@ function excuse(who: string, status: number, reason: string) {
   return status === 429 ? `My ${who} is out of breath. Give it a minute.` : `My ${who} isn’t answering. Try again.`;
 }
 
+/** The conversation so far, whatever the app sent. */
+const before = (chat: unknown) => (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({ user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000) }));
+
 async function think(request: Request) {
   const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live } = await fields(request, 3_000_000);
   if (typeof goal !== 'string' || !goal) throw new Problem(400, 'Tell me what you want done.');
   const sky = await weather(place);
   const now = {
     goal: wanted(goal, chat), talking: talking === true, now: { time: short(time), battery: short(battery), weather: sky }, soul: lines(soul), memory: lines(memory),
-    earlier: chat, done: history.slice(-12), screen: String(screen).slice(0, 60_000),
+    earlier: chat, speak: asked([...before(chat).map(c => c.user), goal]), done: history.slice(-30), screen: String(screen).slice(0, 60_000),
   };
   const content: Part[] = [{ text: JSON.stringify(now) }];
   if (picture?.jpeg) {
@@ -311,7 +314,7 @@ const answer = (instructions: string, content: Part[], name: string, schema: unk
 
 /**
  * Opens the door to a live conversation. The app talks to Google itself, which saves a detour, with a key that works once,
- * for a quarter of an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
+ * for half an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
  */
 async function live(request: Request) {
   const { soul, memory, chat, time, battery, place, skip, device, sees } = await fields(request, 200_000);
@@ -321,12 +324,12 @@ async function live(request: Request) {
   const on = device === 'computer' ? COMPUTER : PHONE;
   const setup = conversation(model, {
     now: { time: short(time), battery: short(battery), weather: await weather(place) }, soul: lines(soul), memory: lines(memory),
-    earlier: (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({ user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000) })),
+    earlier: before(chat), speak: asked(before(chat).map(c => c.user)),
   }, on, sees === true);
   const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const response = await outside('voice', 'https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
     method: 'POST', headers: { 'x-goog-api-key': googleKey, 'content-type': 'application/json' },
-    body: JSON.stringify({ uses: 1, newSessionExpireTime: at(2), expireTime: at(15), bidiGenerateContentSetup: setup }),
+    body: JSON.stringify({ uses: 1, newSessionExpireTime: at(2), expireTime: at(30), bidiGenerateContentSetup: setup }),
   });
   const token = (await response.json()).name;
   return json({

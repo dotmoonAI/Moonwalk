@@ -397,7 +397,9 @@ mod tests {
         TARGET.store(window, Ordering::Relaxed);
         let home = os::mouse();
 
-        let snap = worker.settle();
+        // A window that just opened on a busy computer can take a few looks.
+        let mut snap = worker.first_look();
+        while snap.elements.is_empty() && started.elapsed() < Duration::from_secs(60) { snap = worker.first_look() }
         println!("{}\nlook took {:?}", crate::agent::describe(&snap), snap.took);
         let id = |name: &str| snap.elements.iter().position(|e| e.name == name && e.role != "text");
         let step = |action: &str, id: Option<usize>, text: &str| Step { action: action.into(), id, text: Some(text.into()), ..Default::default() };

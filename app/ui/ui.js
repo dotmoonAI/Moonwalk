@@ -712,7 +712,7 @@ async function begin(id, words, mine) {
   if (!said) { clip('done'); said = t('Done.'); }
   // A question waits for your answer instead of closing on you.
   const asks = /\?[^\p{L}\p{N}]*$/u.test(said);
-  await caption(said, asks ? 900 : aloud ? 1200 : 1400 + said.length * 45, false, asks);
+  await caption(said, asks ? 900 : aloud ? 2200 : 1400 + said.length * 45, false, asks);
 }
 
 /** Your turn, the way you talked to it last: by voice or by hand. */
@@ -794,7 +794,8 @@ on('moon', ({ payload: p }) => {
   // Still listening: it only says what it is up to.
   if (mode === 'listening') { if (p.kind === 'doing') murmur(translated(p.text)); return; }
   if (p.kind === 'thinking') bar.classList.add('thinking');
-  if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = translated(p.text); if (mode !== 'status') be('status', ''); }
+  // While it talks, its words stay, with what it is doing above them.
+  if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = translated(p.text); if (mode !== 'status' && !(mode === 'words' && talking())) be('status', ''); }
   if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
   if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = t('Your call'); clip('confirm'); lookBehind().then(() => { be('ask', translated(p.text)); needsYou(true); if (!phone) { invoke('focus'); $('#no').focus(); } }); }
 });

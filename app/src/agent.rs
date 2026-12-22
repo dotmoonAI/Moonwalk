@@ -18,7 +18,7 @@ use std::{
 };
 use tokio::sync::{oneshot, watch, Notify};
 
-const MAX_TURNS: usize = 30;
+const MAX_TURNS: usize = 100;
 /// How often it thinks before you finish talking. Each time uses up a request.
 const EARLY_TURNS: usize = 3;
 

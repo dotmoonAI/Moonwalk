@@ -84,6 +84,8 @@ class Live(private val hands: Hands, private val line: Line, private val control
         /** Its voice, kept back until you are done talking. */
         private val held = mutableListOf<String>()
         private var spoke = false
+        /** What it said was on the way to something. What it says next is a new line. */
+        private var lineOver = false
         /** Your recording is on its way to it, up to `sent`. */
         private var open = false
         private var sent = 0
@@ -112,7 +114,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 try { for (message in line.messages) news.trySend(message) } finally { news.close() }
             }
             // Once it is its turn, silence means something broke.
-            watch = { quiet?.cancel(); quiet = if (busy) launch { delay(QUIET); news.close() } else null }
+            watch = { quiet?.cancel(); quiet = if (busy) launch { delay(if (steps > 0) 2 * QUIET else QUIET); news.close() } else null }
             // A line that broke may have heard some of this already. This one hasn't.
             talk?.run { if (length > 0) fresh = true }
             val mouth = talk?.let { launch { it.news.collect { news.trySend(null) } } }
@@ -123,7 +125,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
                     if (message == null || message.isClosed) { if (spoke) break else throw Gone(history) }
                     message.getOrNull()?.let { quiet?.cancel(); hear(it); watch() }
                 }
-                words to said.trim()
+                words to if (lineOver) "" else said.trim()
             } finally {
                 quiet?.cancel()
                 ears.cancel()
@@ -214,6 +216,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 }
             }
             content.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
+                if (lineOver) { lineOver = false; said = "" }
                 said += it
                 if (sure) tell(Agent.event("saying", said.trim()))
             }
@@ -222,6 +225,9 @@ class Live(private val hands: Hands, private val line: Line, private val control
 
         /** Does what it asked for, one thing after the other, and tells it how that went. */
         private suspend fun work(calls: JSONArray) {
+            // It talked while working, so it isn't done.
+            spoke = false
+            lineOver = true
             val answers = JSONArray()
             val before = screen
             for (i in 0 until calls.length()) {

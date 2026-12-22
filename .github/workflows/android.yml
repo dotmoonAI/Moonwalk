@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths: ['android/**', 'app/ui/**', '.github/workflows/android.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

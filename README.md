@@ -31,6 +31,15 @@ Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon
 
 <div align="center"><img src=".github/images/usage.jpg" width="560" alt="The Usage tab: a crescent moon showing 23% used."></div>
 
+## On Windows
+
+Moonwalk is new, so Windows doesn't know it yet and might stop you the first time. If it says "Windows protected your PC":
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+Only do this with a Moonwalk you downloaded from here or from [the website](https://dotmoon.vercel.app/moonwalk).
+
 ## On Android
 
 The same Moonwalk, around your phone's front camera. Tap it, say or type what you want, and it opens apps, taps, scrolls and types for you. Touch the screen and it stops. It asks before the same things, and it never touches passwords.

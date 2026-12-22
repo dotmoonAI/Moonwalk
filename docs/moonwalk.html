@@ -90,6 +90,15 @@ html:lang(ja) h2,html:lang(ko) h2,html:lang(zh) h2,html:lang(hi) h2{letter-spaci
 #os a.mine{background:#fff;color:#000}
 @media (hover:hover){#os a.mine:hover{background:#dcdcdc}}
 #note{height:1.5em;margin-top:14px;color:var(--soft)}
+#note button{text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
+#how{margin:auto;width:min(500px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:0;border-radius:38px;padding:38px 36px 30px;background:#0d0d0d;color:#fff;box-shadow:inset 0 0 0 1px #ffffff24,0 40px 120px #000;text-align:left;font-size:17px;line-height:1.4}
+#how::backdrop{background:#000b}
+#how h3{font-size:30px;line-height:1.1;letter-spacing:-.025em;font-weight:600} #how p{color:var(--soft);margin-top:12px}
+#how ol{list-style:none;margin:26px 0 0;padding:0;counter-reset:n;display:grid;gap:18px} #how li{counter-increment:n;display:grid;grid-template-columns:30px 1fr;gap:16px;align-items:start}
+#how li::before{content:counter(n);width:30px;height:30px;margin-top:-3px;border-radius:50%;display:grid;place-items:center;background:#ffffff1f;font-weight:600;font-size:15px}
+#how li b{font-weight:600;color:#fff} #how ol+p{margin-top:24px;font-size:.92em} #how .pill{width:100%;margin-top:28px;background:#fff;color:#000}
+@media (max-width:560px){#how{border-radius:32px;padding:30px 24px 24px;font-size:16px} #how h3{font-size:26px} #how ol{margin-top:22px;gap:15px}}
+@media (prefers-reduced-motion:no-preference){#how[open]{animation:how .45s cubic-bezier(.2,.9,.25,1)} @keyframes how{from{opacity:0;transform:translateY(26px) scale(.97)}}}
 #end footer nav{display:flex;gap:22px} #end footer{position:absolute;left:var(--pad);right:var(--pad);bottom:26px;display:flex;justify-content:space-between;font-size:16px;color:var(--soft)}
 @media (max-width:560px){#end footer{flex-direction:column;align-items:center;gap:8px} #end footer nav{order:-1}}
 
@@ -200,6 +209,7 @@ html:lang(ja) h2,html:lang(ko) h2,html:lang(zh) h2,html:lang(hi) h2{letter-spaci
     <footer><span></span><nav><a href="/privacy" target="_top">Privacy</a><a href="/terms" target="_top">Terms</a></nav><span translate="no">© 2026 DotMoon</span></footer>
   </section>
 </main>
+<dialog id="how" aria-labelledby="how-name"><h3 id="how-name"></h3><p></p><ol></ol><p></p><button class="pill"></button></dialog>
 
 <script>
 /* ------------------------------------------------------------------
@@ -1302,12 +1312,46 @@ document.querySelectorAll('footer nav a').forEach((a, i) => { a.textContent = ({
 
 /* ---------- downloads ---------- */
 const DOWNLOADS = { windows: '', linux: '', android: '' };        // put the three download links here
+/* Both systems are careful with apps they don't know yet, so this says what will come up. The names of the buttons are the ones on the screen. */
+const HOW = {
+  en: { again: 'How do I open it?', ok: 'Got it',
+    windows: ['Windows might stop you.', 'It does that with new apps it doesn’t know yet, and Moonwalk is brand new.', [
+      'Open <b>Moonwalk.exe</b> from your downloads. If your browser asks, choose <b>Keep</b>.',
+      'If it says <b>“Windows protected your PC”</b>, click <b>More info</b>.',
+      'Click <b>Run anyway</b>.'], 'Only do this with the Moonwalk you downloaded here.'],
+    android: ['Your phone will be careful.', 'It does that with every app from outside the Play Store. Here’s the way in.', [
+      'Open <b>Moonwalk.apk</b> and let your browser install it. If Play Protect warns you, tap <b>More details</b>, then <b>Install anyway</b>.',
+      'Open Moonwalk, tap <b>See and tap the screen</b>, and turn Moonwalk on in the list.',
+      'Is the switch grey? Tap it once. Then go to <b>Settings → Apps → Moonwalk</b>, tap the <b>three dots</b> at the top, and choose <b>Allow restricted settings</b>.',
+      'Go back and turn it on.'], 'That switch lets Moonwalk see your screen and tap for you. Only do this with the Moonwalk you downloaded here.'] },
+  pt: { again: 'Como eu abro?', ok: 'Entendi',
+    windows: ['O Windows pode te barrar.', 'Ele faz isso com apps novos que ainda não conhece, e o Moonwalk acabou de nascer.', [
+      'Abra o <b>Moonwalk.exe</b> nos seus downloads. Se o navegador perguntar, escolha <b>Manter</b>.',
+      'Se aparecer <b>“O Windows protegeu o computador”</b>, clique em <b>Mais informações</b>.',
+      'Clique em <b>Executar assim mesmo</b>.'], 'Só faça isso com o Moonwalk que você baixou aqui.'],
+    android: ['Seu celular vai desconfiar.', 'Ele faz isso com todo app de fora da Play Store. O caminho é este.', [
+      'Abra o <b>Moonwalk.apk</b> e deixe o navegador instalar. Se o Play Protect avisar, toque em <b>Mais detalhes</b> e depois em <b>Instalar mesmo assim</b>.',
+      'Abra o Moonwalk, toque em <b>Ver e tocar na tela</b> e ative o Moonwalk na lista.',
+      'O botão está cinza? Toque nele uma vez. Depois vá em <b>Configurações → Apps → Moonwalk</b>, toque nos <b>três pontinhos</b> lá em cima e escolha <b>Permitir configurações restritas</b>.',
+      'Volte e ative.'], 'Esse botão deixa o Moonwalk ver a tela e tocar por você. Só faça isso com o Moonwalk que você baixou aqui.'] },
+};
+const how = $('#how'), tips = HOW[lang] || HOW.en;
+function explain(k) {
+  if (!tips[k]) return;
+  const [name, why, steps, only] = tips[k], [p, q] = how.querySelectorAll('p');
+  how.lang = HOW[lang] ? lang : 'en'; how.querySelector('h3').textContent = name; p.textContent = why; q.textContent = only;
+  how.querySelector('ol').innerHTML = steps.map(s => `<li><span>${s}</span></li>`).join(''); how.querySelector('.pill').textContent = tips.ok;
+  how.showModal(); how.scrollTop = 0;
+  note.innerHTML = '<button></button>'; note.firstChild.textContent = tips.again; note.firstChild.onclick = () => explain(k);
+}
+how.querySelector('.pill').onclick = () => how.close();
+how.onclick = e => { if (e.target === how) how.close(); };
 const get = $('#get'), again = $('#again'), os = $('#os'), note = $('#note');
 const open_ = new Glide(0), woke = new Glide(0), wide = new Spring(0, 95, .74), squash = new Spring(0, 420, .5);
 const ua = navigator.userAgent, mine = /Windows/.test(ua) ? 'windows' : /Android/.test(ua) ? 'android' : /Linux/.test(ua) ? 'linux' : '';
 for (const a of os.querySelectorAll('a')) { const k = a.dataset.os, url = DOWNLOADS[k];
   if (k === mine) a.className = 'mine';
-  if (url) { a.href = url; a.setAttribute('download', ''); } else { a.href = '#'; a.onclick = e => { e.preventDefault(); note.innerHTML = L[30].replace('{os}', a.textContent).replace('Moonwalk', '<span translate="no">Moonwalk</span>'); }; } }
+  if (url) { a.href = url; a.setAttribute('download', ''); a.addEventListener('click', () => setTimeout(explain, 350, k)); } else { a.href = '#'; a.onclick = e => { e.preventDefault(); note.innerHTML = L[30].replace('{os}', a.textContent).replace('Moonwalk', '<span translate="no">Moonwalk</span>'); }; } }
 again.onpointerdown = () => { squash.to = 1; }; addEventListener('pointerup', () => { squash.to = 0; }); addEventListener('pointercancel', () => { squash.to = 0; });
 again.onclick = e => { if (get.classList.contains('open')) return; get.classList.add('open'); again.setAttribute('aria-expanded', true); squash.x = Math.max(squash.x, .6); squash.to = 0;
   os.inert = false; if (!e.detail) (os.querySelector('.mine') || os.querySelector('a')).focus({ preventScroll: true }); again.inert = true;

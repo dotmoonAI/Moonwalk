@@ -17,4 +17,4 @@ jobs:
         run: |
           version=$(jq -r '.windows.version // .linux.version' ready/versions.json)
           tag="v$version"; gh release view "$tag" > /dev/null 2>&1 && tag="$tag-$(date +%Y%m%d%H%M)"
-          gh release create "$tag" ready/* --latest --title "Moonwalk $version" --notes "Already have Moonwalk? Press Update in its options. New here? Download it below, and say hi."
+          gh release create "$tag" ready/* --latest --title "Moonwalk $version" --notes-file .github/release.md

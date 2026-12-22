@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <meta name="description" content="DotMoon makes free software. Mostly AI. Our first one is Moonwalk, which uses your computer while you talk to it.">
 <link rel="canonical" href="https://dotmoon.vercel.app/">
 <meta property="og:title" content="DotMoon"><meta property="og:description" content="We make free software. Mostly AI."><meta property="og:type" content="website"><meta property="og:url" content="https://dotmoon.vercel.app/"><meta property="og:image" content="https://dotmoon.vercel.app/share.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -173,7 +173,7 @@ class Hand {
 }
 
 const pill = $('#ask .pill'), bar = new Moonwalk.Bar(pill), hand = new Hand($('#hand'), document.body), keys = $('#keys'), dark = () => root.classList.contains('dark');
-function label() { put('[data-do=bigger]', L.bigger); put('[data-do=light]', dark() ? L.on : L.off); put('[data-do=back]', L.back); $('[data-do=bigger]').hidden = big; $('[data-do=back]').hidden = !big && !dark(); $('#light').ariaChecked = String(!dark()); $('#light').ariaLabel = dark() ? L.on : L.off; }
+function label() { put('[data-do=bigger]', L.bigger); put('[data-do=light]', dark() ? L.on : L.off); put('[data-do=back]', L.back); $('[data-do=bigger]').hidden = big; $('[data-do=back]').hidden = !big && dark(); $('#light').ariaChecked = String(!dark()); $('#light').ariaLabel = dark() ? L.on : L.off; }
 function light(on) {
   const swap = () => { root.classList.toggle('dark', !on); $('meta[name=theme-color]').content = on ? '#ffffff' : '#000000'; dot.night = +!on; dot.draw(); label(); };
   if (still || !document.startViewTransition || document.hidden) return swap();
@@ -185,7 +185,7 @@ async function flip(on) { await hand.to($('#light'), .5, .5, 900); await hand.pr
 let busy = false;
 async function act(words, work) { if (busy) return; busy = true; keys.classList.add('busy'); try { await bar.hear(words, letters); hand.show(pill.querySelector('.spot')); await work(); await wait(200); hand.hide(); } finally { busy = false; keys.classList.remove('busy'); label(); } }
 keys.onclick = e => { const k = e.target.closest('button'); if (!k) return; const what = k.dataset.do;
-  act(k.textContent, async () => { if (what === 'bigger') await resize(large); if (what === 'light') await flip(dark()); if (what === 'back') { if (big) await resize(small); if (dark()) await flip(true); } }); };
+  act(k.textContent, async () => { if (what === 'bigger') await resize(large); if (what === 'light') await flip(dark()); if (what === 'back') { if (big) await resize(small); if (!dark()) await flip(false); } }); };
 pill.onclick = () => keys.style.opacity !== '0' && keys.querySelector('button:not([hidden])').click();
 $('#light').onclick = () => { if (!busy) light(dark()); };
 

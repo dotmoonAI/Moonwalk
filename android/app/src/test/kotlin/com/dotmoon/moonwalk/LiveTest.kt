@@ -158,14 +158,21 @@ class LiveTest {
         assertEquals("", Live(hands, Model(says("Opening it.") + does(open("YouTube")), listOf(over)), control, told::add).run(null, "find cats").second)
     }
 
+    @Test fun `updates only go forward`() {
+        for (v in listOf("0.2.4", "0.10.0", "1.0")) assertTrue(v, newer(v, "0.2.3"))
+        for (v in listOf("0.2.3", "0.2.2", "0.1.9", "", "soon")) assertFalse(v, newer(v, "0.2.3"))
+    }
+
     @Test fun `shows it a picture when it wants to look`() = runTest {
         val hands = Pretend()
         fun at(x: Int, y: Int) = "click" to JSONObject().put("x", x).put("y", y)
-        val model = Model(listOf(does(at(500, 500))), listOf(does("look" to JSONObject())), listOf(does(at(500, 1000), at(1000, 0))), listOf(does(click(0))), says("A cat.") + over)
+        val model = Model(listOf(does(at(500, 500))), listOf(does("look" to JSONObject())), listOf(does(at(500, 1000), at(1000, 0))), listOf(does(click(0))), listOf(does("drag" to JSONObject().put("text", "0,0 500,1000; 250,0 1000,500"))),
+            // Asked whether that was all, it does the rest. Asked again, it stays silent.
+            says("Switching to the fill tool.") + over, listOf(does("drag" to JSONObject().put("text", "0,0 1000,1000"))), says("A cat.") + over, listOf(over))
         assertEquals("A cat.", Live(hands, model, control, told::add).run(null, "what is this").second)
         // It points in thousandths, and after pressing in a picture it sees what that did. Without a picture there is no place to press.
-        assertEquals(listOf("click null", "click at 4.5 16.0", "click at 9.0 0.0", "click 0"), hands.done)
-        assertEquals(listOf("answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done"), model.got.filter { it.startsWith("answer") })
+        assertEquals(listOf("click null", "click at 4.5 16.0", "click at 9.0 0.0", "click 0", "drag 0.0,0.0 4.5,16.0; 2.25,0.0 9.0,8.0", "drag 0.0,0.0 9.0,16.0"), hands.done)
+        assertEquals(listOf("answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done", "answer done (picture)", "answer done (picture)"), model.got.filter { it.startsWith("answer") })
     }
 
     @Test fun `when the line breaks, somebody else can carry on`() = runTest {

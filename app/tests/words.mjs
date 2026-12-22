@@ -21,7 +21,7 @@ for (const [, words] of ui.matchAll(/(?:textContent|placeholder|ariaLabel) = '([
 // The app and the server. Their {} may hold anything.
 const plain = s => s.replace(/\$?\{[^}]*\}|\$\w+/g, '{}').replace('“{}”', '{}');
 const shaped = Object.keys(PORTUGUESE).filter(k => k.includes('{}')).map(k => k.split('{}')[0]);
-for (const file of ['agent', 'safety', 'net', 'main', 'memory', 'ear', 'desktop', 'os/windows', 'os/linux', 'os/mac']) {
+for (const file of ['agent', 'safety', 'net', 'main', 'memory', 'ear', 'desktop', 'update', 'os/windows', 'os/linux', 'os/mac']) {
   const code = read(`../src/${file}.rs`).split('#[cfg(test)]')[0];
   for (const [, words] of code.matchAll(/(?:Err\(|ok_or\(|map_err\(\|_\| |Some\(|=> |unwrap_or\()(?:format!\()?"([A-Z][^"\n]*)"/g)) if (!/^(SOFTWARE|GET )/.test(words)) need(`${file}.rs`, plain(words));
 }

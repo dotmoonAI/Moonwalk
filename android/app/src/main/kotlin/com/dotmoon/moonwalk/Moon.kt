@@ -149,6 +149,9 @@ object Moon {
         "setup" -> host.context.startActivity(Intent(app, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("intro", a.optBoolean("intro")))
         "allow" -> allow(host, a.getString("what"))
         "allowed" -> allowed()
+        "newest" -> net.newest()?.first
+        // Android installs it from the download, after asking.
+        "update" -> net.newest()?.let { (_, link) -> host.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         "quit" -> host.quit()
         else -> throw Problem("unknown command $name")
     }

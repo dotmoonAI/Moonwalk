@@ -43,12 +43,8 @@ jobs:
         run: node tests/words.mjs
       - name: Build the one we ship
         run: npx -y @tauri-apps/cli@2 build -- --locked && mkdir -p target/ship && cp target/release/bundle/*/*.{deb,AppImage} target/ship/
-      - name: Build the gift edition, in English
-        run: rm -rf target/release/bundle && MOONWALK_SPEAKS=en npx -y @tauri-apps/cli@2 build --features gift -- --locked && mkdir -p target/gift && cp target/release/bundle/*/*.{deb,AppImage} target/gift/
       - uses: actions/upload-artifact@v4
         with: { name: Moonwalk-Linux, path: app/target/ship/, compression-level: 0 }
-      - uses: actions/upload-artifact@v4
-        with: { name: Moonwalk-Linux-gift, path: app/target/gift/, compression-level: 0 }
       - run: cargo build --locked --features driven && cargo test --locked --no-run
       - uses: actions/cache/save@v4
         with:

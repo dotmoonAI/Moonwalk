@@ -112,6 +112,7 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 #notes{max-height:220px;overflow:auto;margin:4px 0 10px;padding:4px 14px;border-radius:18px;background:#ffffff12;user-select:text;font-size:15px;line-height:1.35} #notes p{padding:7px 0} #notes p+p{border-top:1px solid #ffffff14} #notes.empty{padding:16px 14px;text-align:center;color:var(--soft)}
 .pair{display:flex;gap:8px} .pair button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;font-size:15px;transition:background .25s,color .25s} .pair button:disabled{opacity:.4} #erase.sure{background:#fff;color:#000}
 #options{inset:0;font-weight:600}
+#options.newer::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#fff;margin:-3px 0 0 6px}
 #panel{left:0;top:0;width:340px;padding:18px 16px 14px}
 nav{display:flex;gap:18px;padding:0 10px 12px}
 nav button{font-size:27px;font-weight:600;letter-spacing:-.03em;color:#ffffff70;transition:color .3s} nav button[aria-selected=true]{color:#fff}

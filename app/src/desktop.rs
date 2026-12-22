@@ -70,6 +70,20 @@ fn target() -> isize {
 // ---------- letting go when the user grabs the mouse ----------
 
 static OURS: AtomicBool = AtomicBool::new(false);
+/// Whether clicks go through Moonwalk's own window right now.
+static THROUGH: AtomicBool = AtomicBool::new(true);
+static BAR: AtomicIsize = AtomicIsize::new(0);
+
+/// Whether it is using the real mouse this moment.
+pub fn busy() -> bool { OURS.load(Ordering::Relaxed) }
+pub fn see_through(yes: bool) { THROUGH.store(yes, Ordering::Relaxed) }
+pub fn set_bar(window: isize) { BAR.store(window, Ordering::Relaxed) }
+/// Takes the real mouse, once Moonwalk's own window is out of its way.
+fn take_mouse() {
+    OURS.store(true, Ordering::Relaxed);
+    let started = Instant::now();
+    while !THROUGH.load(Ordering::Relaxed) && started.elapsed() < Duration::from_millis(120) { thread::sleep(Duration::from_millis(4)) }
+}
 
 /// Watches the real mouse while Moonwalk works. Calls `grabbed` once if the user moves it.
 pub fn watch_mouse(working: std::sync::Arc<AtomicBool>, grabbed: impl FnOnce() + Send + 'static) {
@@ -198,7 +212,8 @@ impl Worker {
         }
         let scale = (1280.0 / w.max(h) as f64).min(1.0);
         let (width, height) = ((w as f64 * scale) as i32, (h as f64 * scale) as i32);
-        let pixels = os::grab(r, width, height)?;
+        // Without Moonwalk itself in the way, where the system can leave it out.
+        let pixels = os::grab_behind(BAR.load(Ordering::Relaxed), r, width, height).or_else(|| os::grab(r, width, height))?;
         let mut jpeg = Vec::new();
         jpeg_encoder::Encoder::new(&mut jpeg, 72)
             .encode(&pixels, width as u16, height as u16, jpeg_encoder::ColorType::Bgra)
@@ -300,6 +315,17 @@ impl Worker {
                 scroll(p, if said == "up" { 5 } else { -5 });
                 Ok("scrolled".into())
             }
+            "drag" => {
+                let mut lines = vec![];
+                for line in strokes(said)? {
+                    lines.push(line.into_iter().map(|(x, y)| self.point(&Step { x: Some(x), y: Some(y), ..Default::default() })).collect::<Result<Vec<_>, _>>()?);
+                }
+                self.cursor.go(lines[0][0]);
+                self.cursor.press();
+                os::bring_forward(target());
+                self.draw(&lines)?;
+                Ok("dragged".into())
+            }
             "focus" => {
                 let raw: isize = said.parse().map_err(|_| "needs a window number")?;
                 if !self.last.windows.iter().any(|(id, _)| *id == raw) {
@@ -316,6 +342,53 @@ impl Worker {
             }
             other => Err(format!("unknown action {other}")),
         }
+    }
+
+    /// Holds the real mouse down along each line. It lets go at once when the user moves the mouse, or says stop.
+    fn draw(&mut self, lines: &[Vec<(i32, i32)>]) -> Result<(), String> {
+        let home = os::mouse();
+        take_mouse();
+        let (mut pulled, mut trail) = (0, std::collections::VecDeque::new());
+        let mut whole = true;
+        'all: for line in lines {
+            os::move_mouse(line[0].0, line[0].1);
+            thread::sleep(Duration::from_millis(16));
+            os::hold(line[0], true);
+            thread::sleep(Duration::from_millis(24));
+            trail.clear();
+            trail.push_back(line[0]);
+            let mut end = line[0];
+            for (from, to) in line.iter().zip(&line[1..]) {
+                let far = ((to.0 - from.0) as f64).hypot((to.1 - from.1) as f64);
+                let parts = (far / 14.0).ceil().clamp(4.0, 90.0) as i32;
+                for i in 1..=parts {
+                    let now = os::mouse();
+                    // Where it was sent a moment ago is fine too: the system can be a little behind.
+                    let off = trail.iter().map(|p: &(i32, i32)| (p.0 - now.0).abs() + (p.1 - now.1).abs()).min().unwrap_or(0);
+                    if off > 2 { pulled += off }
+                    if pulled > 60 || self.cursor.stop.load(Ordering::Relaxed) { whole = false; break }
+                    end = (from.0 + (to.0 - from.0) * i / parts, from.1 + (to.1 - from.1) * i / parts);
+                    os::pull(end);
+                    trail.push_back(end);
+                    if trail.len() > 8 { trail.pop_front(); }
+                    self.cursor.along(end);
+                    thread::sleep(Duration::from_millis(4));
+                }
+                if !whole { break }
+            }
+            // Something that is being moved needs a moment over the place where it lands.
+            thread::sleep(Duration::from_millis(30));
+            os::hold(end, false);
+            if !whole { break 'all }
+            thread::sleep(Duration::from_millis(16));
+        }
+        if whole {
+            thread::sleep(Duration::from_millis(20));
+            os::move_mouse(home.0, home.1);
+            thread::sleep(Duration::from_millis(20));
+        }
+        OURS.store(false, Ordering::Relaxed);
+        if whole { Ok(()) } else { Err("they took the mouse back halfway".into()) }
     }
 
     fn open(&mut self, what: &str) -> Result<String, String> {
@@ -340,12 +413,26 @@ impl Worker {
     }
 }
 
+/// Lines to drag along, written as "x,y x,y; x,y x,y".
+pub fn strokes(text: &str) -> Result<Vec<Vec<(f64, f64)>>, String> {
+    let mut lines = vec![];
+    for line in text.split([';', '\n']) {
+        let numbers = line.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '-').filter(|n| n.contains(|c: char| c.is_ascii_digit())).map(|n| n.parse().map_err(|_| format!("{n} is not a number"))).collect::<Result<Vec<f64>, _>>()?;
+        if numbers.is_empty() { continue }
+        if numbers.len() < 4 || numbers.len() % 2 == 1 { return Err(format!("a drag goes from one x,y to another, not {}", line.trim())) }
+        lines.push(numbers.chunks(2).map(|p| (p[0], p[1])).collect());
+    }
+    if lines.is_empty() { return Err("a drag needs where it starts and ends, such as 100,200 400,200".into()) }
+    if lines.iter().map(Vec::len).sum::<usize>() > 1500 { return Err("that is too much for one drag; split it up".into()) }
+    Ok(lines)
+}
+
 // ---------- mouse ----------
 
 /// Borrows the real mouse for a moment and puts it back where it was.
 fn borrow_mouse(p: (i32, i32), act: impl FnOnce()) {
     let home = os::mouse();
-    OURS.store(true, Ordering::Relaxed);
+    take_mouse();
     os::move_mouse(p.0, p.1);
     thread::sleep(Duration::from_millis(12));
     act();
@@ -376,6 +463,13 @@ mod tests {
     fn form() -> std::process::Child { std::process::Command::new(std::env::var("PYTHON").unwrap_or("/usr/bin/python3".into())).arg("tests/form.py").spawn().unwrap() }
     #[cfg(target_os = "macos")]
     fn form() -> std::process::Child { std::process::Command::new("tests/form").spawn().expect("first: swiftc tests/form.swift -o tests/form") }
+
+    #[test]
+    fn reads_what_to_drag_along() {
+        assert_eq!(strokes("100,200 300,400").unwrap(), [[(100.0, 200.0), (300.0, 400.0)]]);
+        assert_eq!(strokes("(1, 2) -> (3.5, 4) (5, 6);\n7,8 9,10;").unwrap(), [vec![(1.0, 2.0), (3.5, 4.0), (5.0, 6.0)], vec![(7.0, 8.0), (9.0, 10.0)]].to_vec());
+        for bad in ["", "1,2", "1,2 3", "here to there"] { assert!(strokes(bad).is_err(), "{bad}") }
+    }
 
     /// Drives a real window: sees the controls, types, ticks, clicks, and leaves the mouse alone.
     #[test]
@@ -416,6 +510,18 @@ mod tests {
         worker.cursor.hide();
         assert!(after.elements.iter().any(|e| e.name == "Hello Buzz True"), "{}", crate::agent::describe(&after));
         assert!(shot.jpeg.len() > 1000);
+        // Two lines on the pad beside the first box, by where they are in the picture.
+        let (r, scale) = worker.shot.unwrap();
+        let name = snap.elements[id("Name").unwrap()].rect;
+        let at = |x: i32, y: i32| format!("{:.1},{:.1}", (name[2] + 50 + x - r[0]) as f64 * scale, (name[1] + 15 + y - r[1]) as f64 * scale);
+        let drew = Instant::now();
+        worker.act(&step("drag", None, &format!("{} {}; {} {} {}", at(0, 0), at(40, 10), at(0, 40), at(30, 0), at(50, 60)))).unwrap();
+        println!("drawing took {:?}", drew.elapsed());
+        let pad = worker.settle();
+        let said = pad.elements.iter().find_map(|e| e.name.strip_prefix("Drew 2: ")).unwrap_or_else(|| panic!("{}", crate::agent::describe(&pad)));
+        let far: Vec<i32> = said.split(',').map(|n| n.parse().expect(said)).collect();
+        assert!((far[0] - 50).abs() < 4 && (far[1] - 20).abs() < 4, "it drew {said}");
+        assert_eq!(os::mouse(), home, "and put the mouse back");
         // Letters that aren't on the keyboard, typed where the cursor is.
         if let Some(notes) = id("Notes") {
             worker.act(&step("click", Some(notes), "")).unwrap();

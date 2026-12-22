@@ -1,7 +1,8 @@
 // Uses the whole app the way a person would, with a pretend server that answers from the real screen it is sent.
 //   node tests/desk.mjs target/debug/moonwalk [gift]
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -31,10 +32,15 @@ const plans = {
 /** Whether it can talk live. When it can't, the app has to manage without. */
 let talks = true, about = null;
 const lines = new Set();
+/** The newer version there is, and what was downloaded of it. */
+let newer = {}, update = null;
+const downloads = [];
 const server = createServer((q, r) => {
   const parts = [], json = (data, status = 200) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(data)); };
   q.on('data', d => parts.push(d)).on('end', () => {
     const url = new URL(q.url, 'http://x'), path = url.pathname;
+    if (path === '/updates/versions.json') return json(newer);
+    if (path.startsWith('/updates/')) { downloads.push(path); r.writeHead(200, { 'content-type': 'application/octet-stream' }); return r.end(update); }
     if (path === '/auth/v1/settings') return json({ external: { google: true, github: true } });
     if (path === '/auth/v1/authorize') { r.writeHead(302, { location: `${url.searchParams.get('redirect_to')}?code=abc` }); return r.end(); }
     if (path === '/auth/v1/token') return json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { email: 'max@example.com', user_metadata: { full_name: 'Max Moon' } } });
@@ -106,7 +112,7 @@ const mode = `document.querySelector('#bar').dataset.mode`, words = `document.qu
 // ---------- the test ----------
 
 const home = mkdtempSync(join(tmpdir(), 'moonwalk-'));
-const env = { ...process.env, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, HOME: home };
+const env = { ...process.env, MOONWALK_URL: `http://127.0.0.1:${server.address().port}`, MOONWALK_UPDATES: `http://127.0.0.1:${server.address().port}/updates`, HOME: home };
 if (edition) env.MOONWALK_GIFT = '1'; else delete env.MOONWALK_GIFT;
 if (!byPage) { // a browser that only follows the way back
   writeFileSync(join(home, 'xdg-open'), '#!/bin/sh\nexec curl -sL --noproxy "*" "$1" -o /dev/null\n');
@@ -114,9 +120,12 @@ if (!byPage) { // a browser that only follows the way back
   env.PATH = `${home}:${env.PATH}`;
 }
 const show = () => byPage ? spawn(win ? 'tests\\form.exe' : 'tests/form') : spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/form.py'], { stdio: 'inherit' });
+// On Windows it replaces its own file later, so it gets one of its own.
+const mine = win ? join(home, 'MoonwalkHere.exe') : app;
+if (win) copyFileSync(app, mine);
 let form = show();
 await wait(2500);
-const started = Date.now(), moon = spawn(app, { env, stdio: 'inherit' });
+const started = Date.now(), moon = spawn(mine, { env, stdio: 'inherit' });
 let gone = null;
 moon.on('exit', code => { gone = code ?? 'killed'; });
 try {
@@ -226,9 +235,40 @@ try {
   await call('set', { name: 'autostart', value: false });
   check('and stops if you ask', (await call('start')).autostart === false);
   console.log('     microphone:', await run(`try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); return 'opened, ' + (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput').map(d => d.label).join(' | '); } catch (e) { return e.name + ': ' + e.message; }`));
+  // The update button.
+  const note = `document.querySelector('#version').textContent`, press_update = () => run(`document.querySelector('#update').click()`);
+  await run(`document.querySelector('#options').click()`);
+  await wait(900); picture('options');
+  check('it knows its version', /^\d+\.\d+\.\d+$/.test(await run(`return ${note}`)), await run(`return ${note}`));
+  await press_update();
+  await until('it says when it is the newest', `/newest/.test(${note})`);
+  update = win ? Buffer.concat([readFileSync(mine), Buffer.from('!')]) : Buffer.from('new');
+  newer = { [win ? 'windows' : byPage ? 'mac' : 'linux']: { version: '99.0.0', file: 'Moonwalk-new', sha256: 'not this' } };
+  await wait(2600);
+  if (win) {
+    await press_update();
+    await until('it leaves a broken download alone', `/broken/.test(${note})`, 60_000);
+    check('and stays the way it was', gone === null && readFileSync(mine).length === update.length - 1);
+  }
+  newer = JSON.parse(JSON.stringify(newer).replace('not this', createHash('sha256').update(update).digest('hex')));
+  if (process.platform !== 'darwin') await press_update();
+  if (win) {
+    for (const end = Date.now() + 30_000; gone === null && Date.now() < end;) await wait(100);
+    check('it closes to update', gone !== null);
+    page = null;
+    await until('the new one opens by itself', `!!document.querySelector('.view.on')`, 40_000);
+    check('and it is the new one', readFileSync(mine).length === update.length && !existsSync(mine.replace('.exe', '.old')));
+    await wait(1500); picture('updated');
+    gone = null;
+  } else if (process.platform !== 'darwin') {
+    await until('it hands over the download', `/download/.test(${note})`);
+    for (const end = Date.now() + 5000; !downloads.length && Date.now() < end;) await wait(100);
+    check('the right one', downloads[0] === '/updates/Moonwalk-new', String(downloads));
+  }
   check('it is still running', gone === null, `it closed with ${gone}`);
   console.log('ALL GOOD');
 } catch (e) { console.log('FAIL', e.message); process.exitCode = 1; }
 form.kill(); moon.kill(); server.close();
+if (win) try { execFileSync('taskkill', ['/F', '/IM', 'MoonwalkHere.exe'], { stdio: 'ignore' }); } catch {}
 await wait(300);
 process.exit();

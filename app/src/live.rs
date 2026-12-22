@@ -4,7 +4,7 @@
 
 use crate::{
     agent::{self, Control, Say},
-    desktop::{Element, Shot, Snapshot, Step},
+    desktop::{self, Element, Shot, Snapshot, Step},
     net::Net,
     safety,
 };
@@ -20,6 +20,9 @@ use tokio::{sync::{mpsc, watch}, time::{sleep, sleep_until, timeout, Instant}};
 const MOST_STEPS: usize = 150;
 /// How long it may say nothing at all when it is its turn. Normally the first sign comes within a second.
 const QUIET: Duration = Duration::from_secs(6);
+/// It sometimes stops in the middle of a drawing, so it is asked once it goes quiet.
+const CHECK: &str = "Compare the newest picture with what they asked for. If a part is still missing or went wrong, carry on right now with the next tool call. If all of it is there, stay completely silent.";
+const MOST_CHECKS: usize = 3;
 const PATIENCE: Duration = Duration::from_secs(60);
 /// The most of a screen it reads, in letters.
 const MOST: usize = 16_000;
@@ -142,7 +145,7 @@ impl Live {
         if let Some(t) = talk { let mut s = t.sound.lock().unwrap(); s.fresh |= !s.bytes.is_empty(); }
         let mut turn = Turn {
             screen: hands.look().await?, line: self, hands, control, tell, talk, typed,
-            history: vec![], words: typed.into(), said: String::new(), held: vec![], spoke: false, line_over: false,
+            history: vec![], words: typed.into(), said: String::new(), held: vec![], spoke: false, line_over: false, drew: false, checks: 0, checking: false, kept: String::new(),
             open: false, sent: 0, busy: false, stale: false, told: false, steps: 0, shot: None, size: (0, 0), poked: false, quiet: None,
         };
         tell(json!({ "kind": "thinking" }));
@@ -155,11 +158,11 @@ impl Live {
             };
             match message {
                 Some(message) => { turn.hear(message).await?; turn.watch(); }
-                None if turn.spoke => break,
+                None if turn.spoke || turn.checks > 0 => break,
                 None => return Err(End::Gone(turn.history)),
             }
         }
-        Ok((turn.words, if turn.line_over { String::new() } else { turn.said.trim().into() }))
+        Ok((turn.words, if turn.line_over { turn.kept } else { turn.said.trim().into() }))
     }
 }
 
@@ -185,6 +188,12 @@ struct Turn<'a, H> {
     spoke: bool,
     /// What it said was on the way to something. What it says next is a new line.
     line_over: bool,
+    /// It worked by picture since it was last asked whether all of it is there.
+    drew: bool,
+    checks: usize,
+    checking: bool,
+    /// What it had said before it was asked.
+    kept: String,
     /// Your recording is on its way to it, up to `sent`.
     open: bool,
     sent: usize,
@@ -231,7 +240,7 @@ impl<H: Hands> Turn<'_, H> {
     fn sound<T>(&self, read: impl FnOnce(&mut Sound) -> T) -> Option<T> { self.talk.map(|t| read(&mut t.sound.lock().unwrap())) }
     fn send(&self, message: Value) { let _ = self.line.out.send(message); }
     /// Once it is working, it may think a little longer about what is next.
-    fn watch(&mut self) { self.quiet = self.busy.then(|| Instant::now() + if self.steps > 0 { 2 * QUIET } else { QUIET }) }
+    fn watch(&mut self) { self.quiet = self.busy.then(|| Instant::now() + if self.steps > 0 && !self.checking { 2 * QUIET } else { QUIET }) }
 
     /// Nothing that comes after this can change what they want.
     fn sure(&self) -> bool { self.sound(|s| s.ended && !s.fresh).unwrap_or(true) }
@@ -248,7 +257,7 @@ impl<H: Hands> Turn<'_, H> {
             self.forget();
         }
         if self.talk.is_none() {
-            if self.told { return true }
+            if self.told { return !self.check() }
             self.begin();
             self.hand("finished", &format!("They typed: {}", self.typed));
             return false;
@@ -262,10 +271,23 @@ impl<H: Hands> Turn<'_, H> {
             return false;
         }
         if !ended { return false }
-        if self.told || self.spoke { return true }
+        if self.told || self.spoke { return !self.check() }
         self.begin();
         self.hand("finished", "");
         false
+    }
+
+    /// Asks whether all of it is there, after work that only a picture can show. Says whether it asked.
+    fn check(&mut self) -> bool {
+        if !self.drew || self.checks == MOST_CHECKS || self.said.trim_end().ends_with('?') { return false }
+        let said = if self.line_over { String::new() } else { self.said.trim().into() };
+        self.begin();
+        self.hand("check", CHECK);
+        // Whatever it says now is new, and if it stays silent the last words were the answer.
+        (self.drew, self.checking, self.told, self.line_over, self.kept) = (false, true, true, true, said);
+        self.checks += 1;
+        self.watch();
+        true
     }
 
     fn begin(&mut self) { self.open = true; self.send(input("activityStart", json!({}))) }
@@ -336,7 +358,8 @@ impl<H: Hands> Turn<'_, H> {
     /// Does what it asked for, one thing after the other, and tells it how that went.
     async fn work(&mut self, calls: &[Value]) -> Result<(), End> {
         // It talked while working, so it isn't done.
-        (self.spoke, self.line_over) = (false, true);
+        (self.spoke, self.line_over, self.checking) = (false, true, false);
+        self.kept.clear();
         let (mut answers, before, mut moved) = (vec![], self.screen.elements.clone(), false);
         for (i, call) in calls.iter().enumerate() {
             let mut result = json!({ "result": self.carry_out(call, &before, &mut moved).await? });
@@ -375,6 +398,13 @@ impl<H: Hands> Turn<'_, H> {
             y: args["y"].as_f64().filter(|_| self.size.1 > 0).map(|y| y * self.size.1 as f64 / 1000.0),
             ask: args["ask"].as_str().map(Into::into),
         };
+        if step.action == "drag" {
+            if self.size.0 == 0 { return Ok("failed: look first, and drag in that picture".into()) }
+            match desktop::strokes(step.text.as_deref().unwrap_or("")) {
+                Ok(lines) => step.text = Some(lines.iter().map(|l| l.iter().map(|(x, y)| format!("{:.1},{:.1}", x * self.size.0 as f64 / 1000.0, y * self.size.1 as f64 / 1000.0)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("; ")),
+                Err(e) => return Ok(format!("failed: {e}")),
+            }
+        }
         // Several steps at once were all planned for the first screen, so each finds its control again.
         if let Some(id) = step.id.filter(|_| *moved) {
             match again(before.get(id), id, &self.screen.elements) {
@@ -399,7 +429,8 @@ impl<H: Hands> Turn<'_, H> {
         if self.sure() { self.hands.working(true) }
         let result = self.hands.act(step.clone()).await?.unwrap_or_else(|e| format!("failed: {e}"));
         self.screen = self.hands.settle().await?;
-        self.poked |= step.id.is_none() && step.x.is_some();
+        self.drew |= step.action == "drag" || step.id.is_none() && step.x.is_some();
+        self.poked |= step.action == "drag" || step.id.is_none() && step.x.is_some();
         *moved = true;
         self.history.push(json!({ "say": "", "steps": [step], "results": [result] }));
         Ok(result)
@@ -703,13 +734,19 @@ mod tests {
             vec![does(&[("look", json!({}))])],
             vec![does(&[("click", json!({ "x": 500, "y": 1000 })), ("click", json!({ "x": 250, "y": 0 }))])],
             vec![does(&[("click", json!({ "id": 0 }))])],
+            vec![does(&[("drag", json!({ "text": "0,0 500,1000; 250,0 1000,500" }))])],
+            says("Switching to the fill tool."),
+            // Asked whether that was all, it does the rest. Asked again, it stays silent.
+            vec![does(&[("drag", json!({ "text": "0,0 1000,1000" }))])],
             says("A cat."),
+            vec![over()],
         ], false), ears());
         assert_eq!(live.run(&hands, &Control::default(), &tell, None, "what is this").await.unwrap().1, "A cat.");
         // It points in thousandths, and after pressing in a picture it sees what that did. Without a picture there is no place to press.
-        assert_eq!(hands.done(), ["click None", "click at 8 9", "click at 4 0", "click Some(0)"]);
+        assert_eq!(hands.done(), ["click None", "click at 8 9", "click at 4 0", "click Some(0)", "drag 0.0,0.0 8.0,9.0; 4.0,0.0 16.0,4.5", "drag 0.0,0.0 16.0,9.0"]);
         let got = got.lock().unwrap();
-        assert_eq!(got.iter().filter(|g| g.starts_with("answer")).collect::<Vec<_>>(), ["answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done"]);
+        assert_eq!(got.iter().filter(|g| g.starts_with("answer")).collect::<Vec<_>>(), ["answer done", "answer here is the picture (picture)", "answer done + done (picture)", "answer done", "answer done (picture)", "answer done (picture)"]);
+        assert_eq!(got.iter().filter(|g| g.contains("[check]")).count(), 2);
     }
 
     #[test]

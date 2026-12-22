@@ -31,7 +31,7 @@ object Safety {
         step.ask?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(140) }
         // In a chat the enter key can be a send button, too.
         if (isEnter(step)) return when (enter) { "send" -> "Send it?"; else -> "Press Enter?" }
-        val presses = step.action in setOf("click", "double_click", "long_press")
+        val presses = step.action in setOf("click", "double_click", "long_press", "drag")
         if (!presses) return null
         if (gates.any { it in app }) return if (element == null) "Answer this permission question?" else "Press “${element.name}”?"
         if (element == null || element.role == "text") return null

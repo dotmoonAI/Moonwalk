@@ -31,13 +31,16 @@ ${LOOK}`,
   quick: 'Prefer opening the right app or address directly. If something is missing from the list, scroll for it.',
 };
 
+/** Plans can drag too, but only in apps that know how. */
+export const dragging = (on: typeof COMPUTER) => ({ ...on, does: [...on.does, 'drag'], steps: `${on.steps}\n- drag: only if a picture is attached. text is the path to hold and move along, in that picture's pixels, such as "100,200 400,200". More points bend it, and ";" starts another line.` });
+
 /** How it gets to see apps that don't describe themselves. */
 type Sight = 'live' | 'plan' | 'blind';
 const NERVE = (on: { thing: string }, sight: Sight) => `You can do whatever a person could do on this ${on.thing}. When they want something made, like a beat, a drawing, an edit or a page, you make it yourself, in the app for it, step by step. Never say you can't do it, or that you only help with simpler things, before you have really tried. Long and hard jobs are welcome: never talk them down, ask if they are sure, or hand them back half done. Split them into parts and keep going, part after part, until all of it is there. When one way doesn't work, try another. Only when you are truly stuck, say what is done and what is in the way.
 Apps for music, video, drawing and 3D, and games, often draw their own controls, so the list comes back nearly empty. ${{
-  live: 'That is normal: look, then click by x and y in that picture. After clicks like that you get a new picture by itself: compare it with what you wanted, and fix what landed in the wrong place before you go on. Aim for the middle of things, and count along a row from its first one. Clicks at places that stay put, like the steps of a drum pattern, can all go out together.',
+  live: 'That is normal: look, then click by x and y in that picture. Whatever is on the list, you click by its id instead: that never misses. After clicks like that you get a new picture by itself: compare it with what you wanted, and fix what landed in the wrong place before you go on. Aim for the middle of things, and count along a row from its first one. Clicks at places that stay put, like the steps of a drum pattern, can all go out together. To draw, move something, pull a slider or select an area, use drag: one drag can hold many lines, so a whole shape or a filled-in part goes in one call. When the app has a tool for it, like a rectangle or a fill, pick that tool first and then drag with it.',
   plan: 'That is normal: look, click by x and y in that picture, and look again to check what happened. Clicks at places that stay put, like the steps of a drum pattern, can all go in one plan.',
-  blind: 'You can\'t see pictures in this version, so use keyboard shortcuts there. If that isn\'t enough, say honestly that you need the newest Moonwalk to see that app, and never act as if you saw it.',
+  blind: 'You can\'t see pictures or drag in this version, so use keyboard shortcuts there. If that isn\'t enough, say honestly that you need the newest Moonwalk for that, and never act as if you saw it.',
 }[sight]}`;
 
 const HOME = `Your own site is https://dotmoon.vercel.app/moonwalk, DotMoon's is https://dotmoon.vercel.app, and your code is at https://github.com/dotmoonAI/Moonwalk. Other addresses with these names, such as dotmoon.com, belong to somebody else.`;
@@ -145,6 +148,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 });
 // The live models point in thousandths, whatever they are told.
 const xy = { x: field('NUMBER', 'Only with a picture, instead of an id: from 0 at its left to 1000 at its right.'), y: field('NUMBER', 'From 0 at its top to 1000 at its bottom.') };
+const drag = tool('drag', 'Holds and moves along a path: draws, moves things, pulls sliders, selects an area. Look first.', { text: field('STRING', 'Points in the newest picture as x,y, each from 0 to 1000, such as "100,200 400,200". More points make it bend. ";" starts another line, and up to 100 lines fit in one call.'), ask }, ['text']);
 const look = tool('look', 'Shows you a picture of the screen. Use it only when the list can\'t tell you what you need.');
 const pause = tool('wait', 'Waits a moment for something that is still loading.');
 const FINGERS = [
@@ -155,7 +159,7 @@ const FINGERS = [
   tool('type', 'Replaces what is in a text box. Without an id it types in the box that has the cursor.', { id, text: field('STRING', 'What to type.') }, ['text']),
   tool('keys', 'Presses one of the phone\'s keys. "enter" starts a search.', { text: { type: 'STRING', enum: ['back', 'home', 'recents', 'notifications', 'quick settings', 'enter'] }, ask }, ['text']),
   tool('scroll', 'Shows more of a list or page.', { text: { type: 'STRING', description: 'Where to look next.', enum: ['up', 'down', 'left', 'right'] }, id }, ['text']),
-  look, pause,
+  drag, look, pause,
 ];
 const MOUSE = [
   tool('open', 'Opens an installed app by name, or a full https:// address.', { text: field('STRING', 'The app or address.') }, ['text']),
@@ -166,11 +170,11 @@ const MOUSE = [
   tool('keys', 'Presses a key or a shortcut.', { text: field('STRING', 'Such as "enter", "ctrl+s" or "alt+tab".'), ask }, ['text']),
   tool('scroll', 'Shows more of a list or page.', { text: { type: 'STRING', description: 'Where to look next.', enum: ['up', 'down'] }, id }, ['text']),
   tool('focus', 'Switches to another open window.', { text: field('STRING', 'Its number from "Open windows".') }, ['text']),
-  look, pause,
+  drag, look, pause,
 ];
 
 /** Without pictures there is nothing to look at, and no place in one to press. */
-const unseen = (tools: ReturnType<typeof tool>[]) => tools.filter(t => t !== look).map(t => {
+const unseen = (tools: ReturnType<typeof tool>[]) => tools.filter(t => t !== look && t !== drag).map(t => {
   if (!t.parameters || !('x' in t.parameters.properties)) return t;
   const { x: _x, y: _y, ...properties } = t.parameters.properties as Record<string, unknown>;
   return { ...t, parameters: { ...t.parameters, properties } };

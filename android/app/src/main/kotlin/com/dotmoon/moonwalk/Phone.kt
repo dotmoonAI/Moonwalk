@@ -25,6 +25,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -229,6 +230,7 @@ class Phone(private val service: MoonService) : Hands {
             "type" -> type(step, said)
             "keys" -> key(said.trim().lowercase())
             "scroll" -> scroll(step, said.trim().lowercase())
+            "drag" -> drag(said)
             "open" -> open(said.trim())
             "wait" -> { delay(800); "waited" }
             else -> throw Problem("unknown action ${step.action}")
@@ -350,6 +352,23 @@ class Phone(private val service: MoonService) : Hands {
         val (dx, dy) = when (way) { "up" -> 0f to reach; "down" -> 0f to -reach; "left" -> reach to 0f; else -> -reach to 0f }
         touch(GestureDescription.StrokeDescription(Path().apply { moveTo(to.x - dx, to.y - dy); lineTo(to.x + dx, to.y + dy) }, 0, 260))
         return "scrolled"
+    }
+
+    private suspend fun drag(along: String): String {
+        val lines = Agent.strokes(along).map { line -> line.map { (x, y) -> point(Step("drag", null, null, x, y, null)) } }
+        go(lines[0][0])
+        service.tell(JSONObject().put("kind", "tap"))
+        // Android takes up to twenty fingers' worth at once.
+        for (some in lines.chunked(10)) {
+            var at = 0L
+            touch(*some.map { line ->
+                val far = line.zipWithNext { a, b -> hypot(b.x - a.x, b.y - a.y) }.sum()
+                val lasts = (far * .7f).toLong().coerceIn(220, 2500)
+                val path = Path().apply { moveTo(line[0].x, line[0].y); line.drop(1).forEach { lineTo(it.x, it.y) } }
+                GestureDescription.StrokeDescription(path, at, lasts).also { at += lasts + 60 }
+            }.toTypedArray())
+        }
+        return "dragged"
     }
 
     private suspend fun open(what: String): String {

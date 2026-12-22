@@ -149,6 +149,13 @@ impl Cursor {
         }
     }
 
+    /// Goes along with the mouse while that drags something.
+    pub fn along(&mut self, to: (i32, i32)) {
+        self.at = to;
+        self.overlay.place(to.0, to.1);
+        self.overlay.work(false);
+    }
+
     pub fn press(&self) { self.overlay.work(true) }
 
     pub fn hide(&mut self) {

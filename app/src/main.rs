@@ -9,6 +9,7 @@ mod memory;
 mod net;
 mod os;
 mod safety;
+mod update;
 mod words;
 
 use agent::{Control, Why};
@@ -310,6 +311,30 @@ async fn hear(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Reques
     Ok(())
 }
 
+/// The version that is newer than this one, if there is one.
+#[tauri::command]
+async fn newest(state: State<'_, App>) -> Reply<Option<String>> { Ok(state.net.newer().await?.map(|n| n.version)) }
+
+/// Windows swaps the app and opens it again. Elsewhere the computer's own installer takes over from the download.
+#[tauri::command]
+async fn update(app: AppHandle, state: State<'_, App>) -> Reply<()> {
+    let Some(new) = state.net.newer().await? else { return Ok(()) };
+    #[cfg(windows)]
+    {
+        let file = state.net.download(&new).await?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        update::swap(&exe, &file)?;
+        std::process::Command::new(&exe).arg("--updated").spawn().map_err(|e| e.to_string())?;
+        app.exit(0);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        os::shell_open(&format!("{}/{}", update::from(), new.file))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) { app.exit(0) }
 
@@ -323,12 +348,14 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
             let p = os::mouse();
             let near = p.0 >= at.x && p.1 >= at.y && p.0 < at.x + size.width as i32 && p.1 < at.y + size.height as i32;
             let (x, y) = ((p.0 - at.x) as f64 / scale, (p.1 - at.y) as f64 / scale);
-            let touching = near && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
+            // Moonwalk's own clicks go to what is under it.
+            let touching = near && !desktop::busy() && app.state::<App>().solid.lock().unwrap().iter().any(|r| x >= r[0] && y >= r[1] && x <= r[2] && y <= r[3]);
             os::cut(&window, &app.state::<App>().solid.lock().unwrap().clone(), size.width as f64 / scale > HOME.0 + 1.0);
             // Linux knows the shape of the glass, so there is nothing to switch.
             if !cfg!(target_os = "linux") && through != Some(!touching) {
                 through = Some(!touching);
                 let _ = window.set_ignore_cursor_events(!touching);
+                desktop::see_through(!touching);
             }
             std::thread::sleep(Duration::from_millis(if near { 12 } else { 70 }));
         }
@@ -371,6 +398,7 @@ fn browser_args() -> String {
 }
 
 fn main() {
+    update::clean_up();
     os::prepare();
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
     tauri::Builder::default()
@@ -382,7 +410,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, warm, talk, usage, set, hear, quit
+            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, warm, talk, usage, set, hear, newest, update, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -430,6 +458,7 @@ fn main() {
             driven::listen(window.clone());
             place(&window, true, side)?;
             window.show()?;
+            desktop::set_bar(os::raw(&window));
             watch_pointer(window, app.handle().clone());
             if wake {
                 let handle = app.handle().clone();

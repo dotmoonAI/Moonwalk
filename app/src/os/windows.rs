@@ -320,6 +320,19 @@ pub fn click(_: (i32, i32), right: bool, times: usize) {
     }
 }
 
+/// The left button, down or up again.
+pub fn hold(_: (i32, i32), down: bool) {
+    unsafe { SendInput(&[mouse_input(if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP }, 0)], size_of::<INPUT>() as i32) };
+}
+/// Moves while it is held. Some apps only follow a mouse that really moves, so it isn't just put there.
+pub fn pull(to: (i32, i32)) {
+    let [x, y, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| unsafe { GetSystemMetrics(m) });
+    let share = |at: i32, size: i32| ((at as i64 * 65536 + 32768) / size.max(1) as i64) as i32;
+    let mut input = mouse_input(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, 0);
+    (input.Anonymous.mi.dx, input.Anonymous.mi.dy) = (share(to.0 - x, w), share(to.1 - y, h));
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
 pub fn wheel(notches: i32) {
     unsafe { SendInput(&[mouse_input(MOUSEEVENTF_WHEEL, notches * 120)], size_of::<INPUT>() as i32) };
 }

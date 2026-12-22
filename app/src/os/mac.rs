@@ -399,6 +399,17 @@ pub fn click(p: (i32, i32), right: bool, times: usize) {
     }
 }
 
+/// The left button, down or up again.
+pub fn hold(p: (i32, i32), down: bool) {
+    let event = CGEvent::new_mouse_event(source().as_deref(), if down { CGEventType::LeftMouseDown } else { CGEventType::LeftMouseUp }, point(p.0, p.1), CGMouseButton::Left);
+    CGEvent::set_integer_value_field(event.as_deref(), CGEventField::MouseEventClickState, 1);
+    post(event);
+}
+/// Moves while it is held.
+pub fn pull(to: (i32, i32)) {
+    post(CGEvent::new_mouse_event(source().as_deref(), CGEventType::LeftMouseDragged, point(to.0, to.1), CGMouseButton::Left));
+}
+
 pub fn wheel(notches: i32) {
     post(CGEvent::new_scroll_wheel_event2(source().as_deref(), CGScrollEventUnit::Line, 1, notches * 3, 0, 0));
 }

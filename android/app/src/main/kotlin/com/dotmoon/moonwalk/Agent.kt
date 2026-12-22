@@ -152,7 +152,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             tell(event("thinking"))
             // Games, maps and drawings don't describe themselves, so it gets to see them.
             if (picture == null && screen.elements.count { it.name.isNotEmpty() } < 5) picture = hands.photograph()
-            val body = JSONObject().put("device", "android").put("live", true).put("goal", now.text).put("talking", talking)
+            val body = JSONObject().put("device", "android").put("live", true).put("sees", true).put("goal", now.text).put("talking", talking)
                 .put("soul", JSONArray(request.notes.soul)).put("memory", JSONArray(request.notes.memory))
                 .put("chat", request.chat).put("history", history).put("screen", describe(screen))
             picture?.let { body.put("picture", JSONObject().put("jpeg", Base64.getEncoder().encodeToString(it.jpeg)).put("width", it.width).put("height", it.height)) }
@@ -267,6 +267,19 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             return Step(json.optString("do"), number("id")?.toInt(), word("text"), number("x"), number("y"), word("ask"))
         }
 
+        /** Lines to drag along, written as "x,y x,y; x,y x,y". */
+        fun strokes(text: String): List<List<Pair<Double, Double>>> {
+            val lines = text.split(';', '\n').mapNotNull { line ->
+                val numbers = Regex("-?\\d+(\\.\\d+)?").findAll(line).map { it.value.toDouble() }.toList()
+                if (numbers.isEmpty()) return@mapNotNull null
+                if (numbers.size < 4 || numbers.size % 2 == 1) throw Problem("a drag goes from one x,y to another, not ${line.trim()}")
+                numbers.chunked(2) { it[0] to it[1] }
+            }
+            if (lines.isEmpty()) throw Problem("a drag needs where it starts and ends, such as 100,200 400,200")
+            if (lines.sumOf { it.size } > 1500) throw Problem("that is too much for one drag; split it up")
+            return lines
+        }
+
         /** What the model reads. One short line per element keeps it quick and cheap. */
         fun describe(screen: Screen) = buildString {
             append("Window: ${screen.title} (${screen.app})\n")
@@ -288,6 +301,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
                 "type" -> "Typing"
                 "keys" -> when (step.text) { "back" -> "Going back"; "home" -> "Going home"; "enter" -> "Pressing enter"; else -> "Opening ${step.text}" }
                 "scroll" -> "Scrolling"
+                "drag" -> "Dragging"
                 "open" -> "Opening " + when (step.text.orEmpty().substringBefore(':', "").lowercase()) {
                     "sms", "smsto" -> "Messages"; "tel" -> "Phone"; "mailto" -> "Mail"; "geo" -> "Maps"
                     else -> short(step.text.orEmpty().removePrefix("https://").removePrefix("www."))

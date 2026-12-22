@@ -34,6 +34,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 const val OFFLINE = "offline"
+private const val RELEASES = "https://github.com/dotmoonAI/Moonwalk/releases/latest/download"
+
+fun newer(version: String, now: String): Boolean {
+    fun numbers(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
+    val (a, b) = numbers(version) to numbers(now)
+    for (i in 0 until maxOf(a.size, b.size)) { val by = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }; if (by != 0) return by > 0 }
+    return false
+}
 const val SIGNED_OUT = "signed out"
 
 class User(val name: String, val email: String) {
@@ -78,6 +86,15 @@ class Net(
             try { waiting.resume(Answer(connection.send(body), connection.all())) }
             catch (_: IOException) { if (waiting.isActive) waiting.resumeWithException(Problem(OFFLINE)) }
         }
+    }
+
+    /** What the newest version is and where it can be downloaded, if this one isn't it. */
+    suspend fun newest(now: String = BuildConfig.VERSION_NAME): Pair<String, String>? {
+        val answer = http("$RELEASES/versions.json", emptyMap(), null)
+        if (answer.status >= 400) throw Problem(OFFLINE)
+        val one = answer.json().optJSONObject("android") ?: return null
+        val (version, file) = one.optString("version") to one.optString("file")
+        return if (newer(version, now) && Regex("[A-Za-z0-9._-]+").matches(file)) version to "$RELEASES/$file" else null
     }
 
     // ---------- who you are ----------

@@ -770,8 +770,8 @@ async function caption(words, least, needs = false, asks = false) {
   await Promise.all([wait(least), Promise.race([saying, wait(30000)])]);
   await wait(asks ? 150 : 500);
   if (asks) { if (mine === turn && mode === 'words') await yourTurn(words); return; }
-  // Still reading? It waits until the mouse leaves.
-  if (mine === turn && mode === 'words' && !phone && main.matches(':hover')) await new Promise(r => main.addEventListener('mouseleave', r, { once: true }));
+  // Still reading? It waits until the mouse leaves. A mouse that never moves may not be there any more: the bar can shrink away from under it.
+  if (mine === turn && mode === 'words' && !phone && main.matches(':hover')) await Promise.race([new Promise(r => main.addEventListener('mouseleave', r, { once: true })), wait(8000 + words.length * 60)]);
   if (mine === turn && mode === 'words') be('idle', '');
 }
 
@@ -902,6 +902,7 @@ function phase(part) {
 function switches() {
   document.querySelectorAll('[role=switch]').forEach(s => { s.ariaChecked = String(s.dataset.set === 'autostart' ? state.autostart : state.settings[s.dataset.set]); });
   $('#who').textContent = state.user?.email || '';
+  showVersion(); lookForNewest();
   $('#memory-now').textContent = t(state.settings.memory ? 'On' : 'Off');
   $('#mic-name').textContent = state.settings.mic || t('Same as the computer');
   document.querySelectorAll('[data-side]:not(#bar)').forEach(b => { b.ariaChecked = String(b.dataset.side === side); });
@@ -1029,6 +1030,36 @@ $('#out').onclick = async () => {
   await home();
 };
 $('#quit').onclick = goodbye;
+
+// ---------- updates ----------
+
+let newest, asked = 0;
+/** Looks for a newer Moonwalk, at most once an hour unless you ask. */
+async function lookForNewest(now) {
+  if (!now && Date.now() - asked < 3600e3) return;
+  asked = Date.now();
+  try { newest = await invoke('newest'); } catch (e) { asked = 0; if (now) throw e; }
+  showVersion();
+}
+const showVersion = () => {
+  $('#options').classList.toggle('newer', !!newest);
+  $('#version').textContent = newest ? t('{} is here', newest) : state?.version || '';
+};
+$('#update').onclick = async () => {
+  const note = $('#version');
+  if ($('#update').disabled) return;
+  $('#update').disabled = true;
+  try {
+    note.textContent = t('Checking…');
+    await lookForNewest(true);
+    if (!newest) { note.textContent = t('Already the newest'); await wait(2400); return showVersion(); }
+    note.textContent = t('Updating…');
+    await invoke('update');
+    // Windows is opening the new one by now. Elsewhere it is on its way as a download.
+    note.textContent = t('Open the download');
+  } catch (e) { note.textContent = String(e) === 'offline' ? t('No internet') : plain(e); }
+  finally { $('#update').disabled = false; }
+};
 
 if (phone) phone.join({
   A, flow, show, invoke, cursorIn, again, closeIsland, mode: () => mode,

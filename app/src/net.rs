@@ -1,6 +1,6 @@
 //! Sign-in and the Moonwalk server. No secret lives in the app: the AI and voice keys stay on the server.
 
-use crate::live::Live;
+use crate::{live::Live, update};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -124,6 +124,21 @@ impl Net {
         }
         self.refresh(&mut slot).await?;
         slot.as_ref().map(|s| s.access.clone()).ok_or(SIGNED_OUT.into())
+    }
+
+    /// What the newest version is, if this one isn't it.
+    pub async fn newer(&self) -> Result<Option<update::Newer>, String> {
+        let list: Value = self.http.get(format!("{}/versions.json", update::from())).send().await.and_then(|r| r.error_for_status()).map_err(|_| OFFLINE)?.json().await.map_err(|_| OFFLINE)?;
+        Ok(update::newer(&list, env!("CARGO_PKG_VERSION")))
+    }
+
+    /// Downloads it, and makes sure it is the one that was announced.
+    #[cfg(windows)]
+    pub async fn download(&self, new: &update::Newer) -> Result<Vec<u8>, String> {
+        let file = self.http.get(format!("{}/{}", update::from(), new.file)).timeout(Duration::from_secs(900)).send().await.and_then(|r| r.error_for_status()).map_err(|_| OFFLINE)?.bytes().await.map_err(|_| OFFLINE)?;
+        let is: String = Sha256::digest(&file).iter().map(|b| format!("{b:02x}")).collect();
+        if is != new.sha256 { return Err("That download arrived broken, so I left it. Try again.".into()) }
+        Ok(file.into())
     }
 
     pub async fn sign_in(&self, provider: &str) -> Result<User, String> {

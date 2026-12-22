@@ -536,6 +536,13 @@ pub fn click(_: (i32, i32), right: bool, times: usize) {
     for _ in 0..times { button(x, if right { 3 } else { 1 }) }
 }
 
+/// The left button, down or up again.
+pub fn hold(_: (i32, i32), down: bool) {
+    if let Some(x) = x() { fake(x, if down { BUTTON_PRESS_EVENT } else { BUTTON_RELEASE_EVENT }, 1, (0, 0)); sync(x) }
+}
+/// Moves while it is held.
+pub fn pull(to: (i32, i32)) { move_mouse(to.0, to.1) }
+
 /// Up is positive. The wheel is buttons four and five.
 pub fn wheel(notches: i32) {
     let Some(x) = x() else { return };

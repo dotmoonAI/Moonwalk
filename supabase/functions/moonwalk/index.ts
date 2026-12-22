@@ -6,7 +6,7 @@
 //   FISH_API_KEY       speaking and listening
 // Optional: BRAIN_MODELS (they have to see pictures), LIVE_MODELS, VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { asked, COMPUTER, instructions, live as conversation, NOTES, PHONE, plan, REMEMBER } from './prompts.ts';
+import { asked, COMPUTER, dragging, instructions, live as conversation, NOTES, PHONE, plan, REMEMBER } from './prompts.ts';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
 // Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
@@ -94,7 +94,7 @@ function excuse(who: string, status: number, reason: string) {
 const before = (chat: unknown) => (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({ user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000) }));
 
 async function think(request: Request) {
-  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live } = await fields(request, 3_000_000);
+  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live, sees } = await fields(request, 3_000_000);
   if (typeof goal !== 'string' || !goal) throw new Problem(400, 'Tell me what you want done.');
   const sky = await weather(place);
   const now = {
@@ -106,7 +106,7 @@ async function think(request: Request) {
     content.push({ text: `Picture of the window, ${Number(picture.width)} by ${Number(picture.height)} pixels:` });
     content.push({ jpeg: String(picture.jpeg) });
   }
-  const on = device === 'android' ? PHONE : COMPUTER;
+  const base = device === 'android' ? PHONE : COMPUTER, on = sees === true ? dragging(base) : base;
   if (live === true) return brain({ instructions: instructions(on), content, name: 'plan', schema: plan(on.does), max: 3000 }, true, stream);
   return json(await answer(instructions(on), content, 'plan', plan(on.does), 3000));
 }

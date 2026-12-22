@@ -113,6 +113,7 @@ pub fn label(step: &Step, snap: &Snapshot) -> String {
         "type" => "Typing".into(),
         "keys" => format!("Pressing {}", short(step.text.as_deref().unwrap_or(""))),
         "scroll" => "Scrolling".into(),
+        "drag" => "Dragging".into(),
         "open" => format!("Opening {}", short(step.text.as_deref().unwrap_or(""))),
         "focus" => "Switching windows".into(),
         "look" => "Looking".into(),
@@ -232,7 +233,7 @@ async fn work(
             return Err("That took too many steps, so I stopped. Try a smaller piece of it.".into());
         }
         tell(json!({ "kind": "thinking" }));
-        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take() });
+        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take(), "sees": true });
         let plan: Plan = serde_json::from_value(net.think(&body).await?).map_err(|_| "I lost my train of thought. Try again.")?;
         // "Open Spotify. No wait, Discord." That plan is for something they no longer want.
         if !continues(&now.text, &words.borrow().text) {

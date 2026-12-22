@@ -86,6 +86,12 @@ class Live(private val hands: Hands, private val line: Line, private val control
         private var spoke = false
         /** What it said was on the way to something. What it says next is a new line. */
         private var lineOver = false
+        /** It worked by picture since it was last asked whether all of it is there. */
+        private var drew = false
+        private var checks = 0
+        private var checking = false
+        /** What it had said before it was asked. */
+        private var kept = ""
         /** Your recording is on its way to it, up to `sent`. */
         private var open = false
         private var sent = 0
@@ -114,7 +120,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 try { for (message in line.messages) news.trySend(message) } finally { news.close() }
             }
             // Once it is its turn, silence means something broke.
-            watch = { quiet?.cancel(); quiet = if (busy) launch { delay(if (steps > 0) 2 * QUIET else QUIET); news.close() } else null }
+            watch = { quiet?.cancel(); quiet = if (busy) launch { delay(if (steps > 0 && !checking) 2 * QUIET else QUIET); news.close() } else null }
             // A line that broke may have heard some of this already. This one hasn't.
             talk?.run { if (length > 0) fresh = true }
             val mouth = talk?.let { launch { it.news.collect { news.trySend(null) } } }
@@ -122,10 +128,10 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 tell(Agent.event("thinking"))
                 while (!next()) {
                     val message = withTimeoutOrNull(60_000) { news.receiveCatching() }
-                    if (message == null || message.isClosed) { if (spoke) break else throw Gone(history) }
+                    if (message == null || message.isClosed) { if (spoke || checks > 0) break else throw Gone(history) }
                     message.getOrNull()?.let { quiet?.cancel(); hear(it); watch() }
                 }
-                words to if (lineOver) "" else said.trim()
+                words to if (lineOver) kept else said.trim()
             } finally {
                 quiet?.cancel()
                 ears.cancel()
@@ -144,7 +150,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 forget()
             }
             if (talk == null) {
-                if (told) return true
+                if (told) return !check()
                 begin()
                 hand("finished", "They typed: $typed")
                 return false
@@ -156,10 +162,23 @@ class Live(private val hands: Hands, private val line: Line, private val control
                 return false
             }
             if (!talk.ended) return false
-            if (told || spoke) return true
+            if (told || spoke) return !check()
             begin()
             hand("finished")
             return false
+        }
+
+        /** Asks whether all of it is there, after work that only a picture can show. Says whether it asked. */
+        private fun check(): Boolean {
+            if (!drew || checks == MOST_CHECKS || said.trimEnd().endsWith('?')) return false
+            val last = if (lineOver) "" else said.trim()
+            begin()
+            hand("check", CHECK)
+            // Whatever it says now is new, and if it stays silent the last words were the answer.
+            drew = false; checking = true; told = true; lineOver = true; kept = last
+            checks++
+            watch()
+            return true
         }
 
         private fun begin() { open = true; line.send(input("activityStart", JSONObject())) }
@@ -228,6 +247,8 @@ class Live(private val hands: Hands, private val line: Line, private val control
             // It talked while working, so it isn't done.
             spoke = false
             lineOver = true
+            checking = false
+            kept = ""
             val answers = JSONArray()
             val before = screen
             for (i in 0 until calls.length()) {
@@ -256,6 +277,11 @@ class Live(private val hands: Hands, private val line: Line, private val control
             var step = Agent.step((call.optJSONObject("args") ?: JSONObject()).put("do", call.optString("name")))
             // It points in thousandths of the picture.
             step = step.copy(x = step.x?.let { x -> seen?.let { x * it.width / 1000 } }, y = step.y?.let { y -> seen?.let { y * it.height / 1000 } })
+            if (step.action == "drag") {
+                val size = seen ?: return "failed: look first, and drag in that picture"
+                val lines = try { Agent.strokes(step.text.orEmpty()) } catch (e: Problem) { return "failed: ${e.text}" }
+                step = step.copy(text = lines.joinToString("; ") { line -> line.joinToString(" ") { (x, y) -> "${x * size.width / 1000},${y * size.height / 1000}" } })
+            }
             // Several steps at once were all planned for the first screen, so each finds its control again.
             if (step.id != null && screen !== before) step = step.copy(id = find(before.elements.getOrNull(step.id), step.id) ?: return "not done: the screen changed")
             val element = step.id?.let { screen.elements.getOrNull(it) ?: return "failed: there is no $it on this screen" }
@@ -269,7 +295,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
             if (sure) hands.working(true)
             val result = try { hands.act(step) } catch (e: Problem) { "failed: ${e.text}" }
             screen = hands.settle()
-            if (step.id == null && step.x != null) poked = true
+            if (step.action == "drag" || step.id == null && step.x != null) { poked = true; drew = true }
             history.put(JSONObject().put("say", "").put("steps", JSONArray().put(step.json())).put("results", JSONArray().put(result)))
             return result
         }
@@ -284,6 +310,9 @@ class Live(private val hands: Hands, private val line: Line, private val control
         const val MOST_STEPS = 150
         /** How long it may say nothing at all when it is its turn. Normally the first sign comes within a second. */
         const val QUIET = 6_000L
+        /** It sometimes stops in the middle of a drawing, so it is asked once it goes quiet. */
+        const val CHECK = "Compare the newest picture with what they asked for. If a part is still missing or went wrong, carry on right now with the next tool call. If all of it is there, stay completely silent."
+        const val MOST_CHECKS = 3
         /** The most of a screen it reads, in letters. */
         const val MOST = 16_000
 

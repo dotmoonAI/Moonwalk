@@ -29,34 +29,36 @@ header a{padding:8px 0} header .home{display:flex;align-items:center;gap:11px;ma
 #light{width:46px;height:28px;border-radius:14px;background:var(--key);position:relative;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 12%,transparent)} #light::before{content:"";position:absolute;inset:-8px} #light i{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--ink);transition:translate .35s cubic-bezier(.3,1.3,.5,1)} .dark #light i{translate:18px 0}
 
 #hero{min-height:max(560px,100svh);padding:104px var(--pad) clamp(22px,4.4vh,44px);display:flex;flex-direction:column}
-#say{margin:auto 0;position:relative} h1{font-size:var(--size,clamp(48px,11.6vw,190px));white-space:nowrap;width:max-content;position:relative;margin-left:-.045em}
-h1 span{display:block} h1 .words{width:min-content!important;white-space:normal;word-break:keep-all} h1 #thing{width:max-content;min-height:1em;background:linear-gradient(var(--mark),var(--mark)) 0 58%/0% 84% no-repeat} #thing.typing::after{content:"";display:inline-block;width:.055em;height:.82em;margin-left:.04em;vertical-align:-.08em;background:currentColor;animation:blink 1s steps(2,jump-none) infinite}
+#hero{position:relative} #say{margin:auto 0;position:relative} h1{font-size:var(--size,clamp(48px,11.6vw,190px));white-space:nowrap;width:max-content;position:relative;margin-left:-.045em}
+h1 span{display:block} h1 .words{width:min-content!important;white-space:normal;word-break:keep-all} h1 #pre{width:max-content} h1 #thing{width:max-content;min-height:1em;background:linear-gradient(var(--mark),var(--mark)) 0 58%/0% 84% no-repeat} #thing.typing::after{content:"";display:inline-block;width:.055em;height:.82em;margin-left:.04em;vertical-align:-.08em;background:currentColor;animation:blink 1s steps(2,jump-none) infinite}
 @keyframes blink{50%{opacity:0}}
 #frame{position:absolute;inset:-.06em -.12em -.05em -.07em;border:2px solid var(--ink);opacity:0;transition:opacity .15s;font-size:inherit} #frame.on{opacity:1} #frame i{position:absolute;width:12px;height:12px;background:var(--paper);border:2px solid var(--ink)} #frame i:nth-child(1){left:-7px;top:-7px} #frame i:nth-child(2){right:-7px;top:-7px} #frame i:nth-child(3){left:-7px;bottom:-7px} #frame i:nth-child(4){right:-7px;bottom:-7px}
 #mostly{font-size:clamp(22px,2.5vw,42px);letter-spacing:-.025em;line-height:1.2;color:var(--soft);margin-top:.7em;min-height:1.2em}
 #ask{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap}
-.pill{display:flex;align-items:center;gap:14px;min-height:60px;padding:9px 24px 9px 20px;border-radius:30px;background:#0b0b0d;color:#fff;box-shadow:inset 0 0 0 1px #ffffff1c;white-space:nowrap;font-weight:600} .dark #hero .pill{background:#161618}
-.pill svg{width:22px;height:22px;fill:#fff;flex:none} .pill b{font-weight:600;flex:1;min-width:0;display:grid;white-space:normal;line-height:1.25;text-wrap:pretty} .pill b::after{content:attr(data-room);visibility:hidden} .pill b>span,.pill b::after{grid-area:1/1;align-self:center} #hero .pill{width:min(100%,27em)}
-.bars{display:flex;align-items:center;gap:4px;height:22px;flex:none} .bars i{width:3px;height:3px;border-radius:2px;background:#fff;opacity:.45} .talk .bars i{opacity:1;animation:bar .62s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-137ms)} @keyframes bar{to{height:20px}}
+/* Moonwalk's real bar, at its real size */
+.pill{position:relative;display:flex;align-items:center;gap:10px;min-height:62px;padding:6px 61px 6px 15px;border-radius:31px;background:#0c0c0e;color:#fff;box-shadow:inset 0 0 0 1px #ffffff1a,inset 1px 1.5px 1px -.5px #ffffff73,inset -1px -1.5px 1px -.5px #ffffff4d,0 7px 22px #0000002e;font-size:17px}
+.spot{width:24px;height:24px;margin-right:2px;fill:#fff;flex:none} .pill b{font-weight:500;flex:1;min-width:0;display:grid;white-space:normal;line-height:1.2;text-wrap:pretty} .pill b::after{content:attr(data-room);visibility:hidden} .pill b>span,.pill b::after{grid-area:1/1;align-self:center;justify-self:start} #hero .pill{width:min(100%,540px);cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.wave{flex:none;width:76px;height:22px} .talk{position:absolute;right:11px;top:50%;margin-top:-20px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#000;transition:scale .25s} .talk svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round} .halt{display:none;fill:currentColor} #hero .pill:active .talk{scale:.92}
+.orb{position:absolute;left:50%;top:0;width:140px;height:140px;margin:-70px;pointer-events:none} .listening{padding-left:61px} .listening :is(.spot,.mic){display:none} .listening .halt{display:block} .listening b{font-weight:600;text-align:center} .listening b>span,.listening b::after{justify-self:center} .listening .wave{position:absolute;left:61px;top:50%;margin-top:-13px;width:calc(100% - 122px);height:26px}
 .key{height:60px;padding:0 24px;border-radius:30px;background:var(--key);font-weight:600;transition:background .2s,opacity .3s,scale .2s;white-space:nowrap} .key:active{scale:.97} @media (hover:hover){.key:hover{background:var(--mark)}} #keys{display:flex;gap:10px 12px;flex-wrap:wrap} #keys.busy .key{opacity:.35;pointer-events:none} [hidden]{display:none!important}
-.hand{position:absolute;z-index:4;left:0;top:0;width:38px;height:38px;margin:-19px;border-radius:50%;background:#0b0b0d;display:grid;place-items:center;box-shadow:0 0 0 1.5px #ffffff,0 8px 24px #0005;opacity:0;pointer-events:none;will-change:transform} .hand svg{width:20px;height:20px;fill:#fff}
+.hand{position:absolute;z-index:4;left:0;top:0;width:120px;height:120px;margin:-60px;opacity:0;pointer-events:none;will-change:transform}
 
 .stage{margin:0 var(--gap);background:var(--stage);color:#fff;border-radius:clamp(30px,3.6vw,56px);padding:clamp(40px,6vw,104px) clamp(24px,calc(4.4vw - 6px),64px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(40px,5vw,96px);align-items:center;min-height:min(92svh,900px);overflow:clip}
 .stage h2{font-size:clamp(48px,6.2vw,112px);margin-left:-.04em} .stage .about{font-size:clamp(19px,1.7vw,27px);line-height:1.36;letter-spacing:-.012em;color:#c9c9c9;margin-top:1em;max-width:19em}
 .go{display:inline-flex;align-items:center;height:60px;padding:0 30px;border-radius:30px;background:#fff;color:#000;font-weight:600;margin-top:34px;transition:scale .2s} .go:active{scale:.97} @media (hover:hover){.go:hover{background:#dcdcdc}} .stage small{display:block;font-size:16px;color:#9b9b9b;margin-top:18px}
 @supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){.stage{animation:grow linear both;animation-timeline:view();animation-range:entry 0% entry 70%} @keyframes grow{from{clip-path:inset(0 7% round 80px)}to{clip-path:inset(0 0% round 30px)}}}}
-.demo{position:relative;font-size:clamp(12px,1.12vw,17px)} .demo .pill{width:min(100%,33em);margin-bottom:16px;background:#1b1b1d;font-size:max(1em,14px)}
+.demo{position:relative;font-size:clamp(12px,1.12vw,17px)} .demo .pill{width:min(100%,540px);margin-bottom:16px;background:#1b1b1d}
 .week{background:#161618;border-radius:26px;box-shadow:inset 0 0 0 1px #ffffff1a;padding:1.3em;position:relative} .days,.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6em} .days span{text-align:center;color:#a0a0a0;font-weight:600;padding-bottom:1em}
 .slots{grid-template-rows:repeat(5,3.9em);background:repeating-linear-gradient(#0000 0 calc(4.5em - 1px),#ffffff12 calc(4.5em - 1px) 4.5em)} .slots i{font-style:normal;font-weight:600;line-height:1.2;background:#343437;border-radius:.8em;padding:.75em .8em;overflow:hidden;overflow-wrap:anywhere;hyphens:auto} .slots #dentist{background:#fff;color:#000;position:relative;z-index:1} #dentist.held{box-shadow:0 14px 40px #000c;scale:1.05} #dentist{transition:scale .2s,box-shadow .2s}
 
 #next{padding:clamp(110px,22vh,240px) var(--pad) 0} #next h2,#next p.big{font-size:clamp(42px,7.4vw,136px)} #next .big{font-weight:600;letter-spacing:-.045em;line-height:1.02;color:var(--soft);text-wrap:balance} :is(:lang(hi),:lang(ja),:lang(ko),:lang(zh)) #next .big{letter-spacing:-.02em;line-height:1.2}
-#why{padding:clamp(100px,20vh,220px) var(--pad) 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:0 clamp(40px,5vw,96px)} #why div{grid-column:2} #why p{font-size:clamp(23px,2.5vw,44px);line-height:1.3;letter-spacing:-.022em} #why a{display:inline-flex;align-items:center;height:60px;padding:0 30px;border-radius:30px;background:var(--ink);color:var(--paper);font-weight:600;margin-top:44px}
-#maker{align-self:center;width:100%;max-width:540px;overflow:visible;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation} #maker :is(#logo,#app>rect,#head,.fist){fill:var(--ink)} #maker #logo{stroke:var(--ink);stroke-width:0} #logo path{stroke:var(--ink)} #logo circle{stroke:none} #eyes{fill:var(--paper)} #glad{fill:none;stroke:var(--paper);stroke-width:8;stroke-linecap:round;visibility:hidden}
+#why{padding:clamp(100px,20vh,220px) var(--pad) 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:0 clamp(40px,5vw,96px)} #why div{grid-column:2;align-self:end} #why p{font-size:clamp(23px,2.5vw,44px);line-height:1.3;letter-spacing:-.022em} #why a{display:inline-flex;align-items:center;height:60px;padding:0 30px;border-radius:30px;background:var(--ink);color:var(--paper);font-weight:600;margin-top:44px}
+#maker{align-self:end;width:100%;max-width:500px;overflow:visible;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation} #maker :is(#logo,#app>rect,#head,.fist){fill:var(--ink)} #maker #logo{stroke:var(--ink);stroke-width:0} #logo path{stroke:var(--ink)} #logo circle{stroke:none} #eyes{fill:var(--paper)} #wink,#glad{fill:none;stroke:var(--paper);stroke-width:8;stroke-linecap:round;visibility:hidden}
 .bench{stroke:var(--ink);stroke-width:5;stroke-linecap:round} #lump{fill:var(--soft)} .stick{fill:var(--soft)} :is(.fist,#head rect,.stick){stroke:var(--paper);stroke-width:7;paint-order:stroke} #sparks{fill:none;stroke:var(--ink);stroke-width:6;stroke-linecap:round} #app .bit{fill:var(--paper);stroke:none;transform-box:fill-box;transform-origin:center} #app .line{fill:none;stroke:var(--paper);stroke-width:8;stroke-linecap:round;stroke-linejoin:round} #app .dim{opacity:.42}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;padding:clamp(110px,20vh,220px) var(--pad) 30px;font-size:16px;color:var(--soft)} footer nav{display:flex;gap:24px} @media (hover:hover){footer a:hover,header a:not(.home):hover{text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}}
 
-@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr);gap:46px;padding-top:52px;padding-bottom:26px} .demo{font-size:clamp(9.5px,2.75vw,15px);margin:0 -8px} .week{padding:1.1em .9em;border-radius:22px} .demo .pill{min-height:52px;padding:8px 18px 8px 16px} .slots i{padding:.7em .55em} .demo .hand{width:28px;height:28px;margin:-14px} .demo .hand svg{width:15px;height:15px} #why{grid-template-columns:minmax(0,1fr)} #why div{grid-column:1} #maker{max-width:400px;margin:0 auto 64px}}
-@media (max-width:560px){header{padding:16px var(--pad)} #hero{padding-top:84px} .key,.go,#why a{height:54px} .pill{min-height:54px;border-radius:27px} .key{padding:0 19px} #keys,#ask{gap:8px} #code{display:none}}
+@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr);gap:46px;padding-top:52px;padding-bottom:26px} .demo{font-size:clamp(9.5px,2.75vw,15px);margin:0 -8px} .week{padding:1.1em .9em;border-radius:22px} .demo .pill{min-height:52px;padding-block:5px;border-radius:26px;font-size:15px} .demo .pill .talk{width:34px;height:34px;margin-top:-17px;right:9px} .slots i{padding:.7em .55em} .demo .hand{width:92px;height:92px;margin:-46px} #why{grid-template-columns:minmax(0,1fr)} #why div{grid-column:1} #maker{max-width:400px;margin:0 auto 64px}}
+@media (max-width:560px){header{padding:16px var(--pad)} #hero{padding-top:84px} .key,.go,#why a{height:54px} .pill{font-size:16px} .pill:not(.listening) .wave{display:none} .key{padding:0 19px} #keys,#ask{gap:8px} #code{display:none}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important} html{scroll-behavior:auto}}
 </style>
@@ -72,25 +74,25 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
 <main>
   <section id="hero">
     <div id="say"><h1><span id="pre"></span><span id="thing"></span><span id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span></h1><p id="mostly"></p></div>
-    <div id="ask"><div class="pill" aria-hidden="true"><svg><use href="#m"/></svg><b><span></span></b><span class="bars"></span></div>
+    <div id="ask"><div class="pill" aria-hidden="true"><svg class="spot"><use href="#m"/></svg><b><span></span></b><canvas class="wave"></canvas><i class="talk"><svg viewBox="0 0 24 24"><path class="mic" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/><path class="halt" d="M8 8h8v8H8z"/></svg></i><canvas class="orb"></canvas></div>
       <div id="keys"><button class="key" data-do="bigger"></button><button class="key" data-do="light"></button><button class="key" data-do="back" hidden></button></div></div>
   </section>
 
   <!-- Every product gets a stage like this one: its name, one sentence, a way in, and the thing itself doing something. -->
   <article class="stage" id="moonwalk">
     <div><h2 translate="no">Moonwalk</h2><p class="about"></p><a class="go" href="moonwalk.html"></a><small></small></div>
-    <div class="demo" aria-hidden="true"><div class="pill"><svg><use href="#m"/></svg><b><span></span></b><span class="bars"></span></div>
+    <div class="demo" aria-hidden="true"><div class="pill"><svg class="spot"><use href="#m"/></svg><b><span></span></b><canvas class="wave"></canvas><i class="talk"><svg viewBox="0 0 24 24"><path class="mic" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/><path class="halt" d="M8 8h8v8H8z"/></svg></i><canvas class="orb"></canvas></div>
       <div class="week"><div class="days"><span></span><span></span><span></span><span></span><span></span></div>
         <div class="slots"><i style="grid-area:1/1"></i><i style="grid-area:3/2/span 2"></i><i style="grid-area:2/3"></i><i style="grid-area:5/4"></i><i style="grid-area:1/5"></i><i id="dentist" style="grid-area:2/4"></i></div></div>
-      <div class="hand"><svg><use href="#m"/></svg></div></div>
+      <canvas class="hand"></canvas></div>
   </article>
 
   <section id="next"><h2></h2><p class="big"></p></section>
   <section id="why">
-    <svg id="maker" viewBox="0 0 520 440" aria-hidden="true">
+    <svg id="maker" viewBox="0 0 520 423" aria-hidden="true">
       <path class="bench" d="M8 420H512"/>
       <g id="piece"><path id="lump"/><g id="app"><rect width="200" height="150" rx="20"/><g class="bit"><circle cx="20" cy="18" r="4.5"/><circle cx="35" cy="18" r="4.5"/><circle cx="50" cy="18" r="4.5"/></g><g id="inside"></g></g></g>
-      <g id="body"><g id="logo"><path d="M90.55 33.35A96.5 96.5 0 1 1 -37.73 -88.82A95.5 95.5 0 0 0 90.55 33.35Z" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/><circle cx="85.30" cy="17.04" r="9.60"/><circle cx="62.65" cy="24.05" r="9.60"/><circle cx="38.94" cy="23.98" r="9.60"/><circle cx="16.34" cy="16.83" r="9.60"/><circle cx="-3.10" cy="3.26" r="9.60"/><circle cx="-17.61" cy="-15.50" r="9.60"/><circle cx="-25.85" cy="-37.73" r="9.60"/><circle cx="-27.08" cy="-61.40" r="9.60"/><circle cx="-21.18" cy="-84.37" r="9.60"/><circle cx="81.56" cy="-6.05" r="8.00"/><circle cx="61.72" cy="1.89" r="8.00"/><circle cx="40.35" cy="1.89" r="8.00"/><circle cx="20.51" cy="-6.04" r="8.00"/><circle cx="5.03" cy="-20.78" r="8.00"/><circle cx="-3.86" cy="-40.21" r="8.00"/><circle cx="-4.90" cy="-61.56" r="8.00"/><circle cx="2.06" cy="-81.76" r="8.00"/><circle cx="78.05" cy="-29.05" r="6.50"/><circle cx="61.89" cy="-18.74" r="6.50"/><circle cx="42.73" cy="-18.05" r="6.50"/><circle cx="25.86" cy="-27.16" r="6.50"/><circle cx="15.94" cy="-43.56" r="6.50"/><circle cx="15.70" cy="-62.73" r="6.50"/><circle cx="25.20" cy="-79.38" r="6.50"/><circle cx="69.52" cy="-54.20" r="5.10"/><circle cx="62.34" cy="-38.95" r="5.10"/><circle cx="45.78" cy="-35.85" r="5.10"/><circle cx="33.57" cy="-47.47" r="5.10"/><circle cx="35.86" cy="-64.17" r="5.10"/><circle cx="50.74" cy="-72.09" r="5.10"/><circle cx="49.31" cy="-51.78" r="3.90"/></g><g id="eyes"><rect x="-39" y="38" width="15" height="30" rx="7.5"/><rect x="9" y="46" width="15" height="30" rx="7.5"/></g><path id="glad" d="M-42 60q11 -17 22 0M6 68q11 -17 22 0"/></g>
+      <g id="body"><g id="logo"><path d="M90.55 33.35A96.5 96.5 0 1 1 -37.73 -88.82A95.5 95.5 0 0 0 90.55 33.35Z" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/><circle cx="85.30" cy="17.04" r="9.60"/><circle cx="62.65" cy="24.05" r="9.60"/><circle cx="38.94" cy="23.98" r="9.60"/><circle cx="16.34" cy="16.83" r="9.60"/><circle cx="-3.10" cy="3.26" r="9.60"/><circle cx="-17.61" cy="-15.50" r="9.60"/><circle cx="-25.85" cy="-37.73" r="9.60"/><circle cx="-27.08" cy="-61.40" r="9.60"/><circle cx="-21.18" cy="-84.37" r="9.60"/><circle cx="81.56" cy="-6.05" r="8.00"/><circle cx="61.72" cy="1.89" r="8.00"/><circle cx="40.35" cy="1.89" r="8.00"/><circle cx="20.51" cy="-6.04" r="8.00"/><circle cx="5.03" cy="-20.78" r="8.00"/><circle cx="-3.86" cy="-40.21" r="8.00"/><circle cx="-4.90" cy="-61.56" r="8.00"/><circle cx="2.06" cy="-81.76" r="8.00"/><circle cx="78.05" cy="-29.05" r="6.50"/><circle cx="61.89" cy="-18.74" r="6.50"/><circle cx="42.73" cy="-18.05" r="6.50"/><circle cx="25.86" cy="-27.16" r="6.50"/><circle cx="15.94" cy="-43.56" r="6.50"/><circle cx="15.70" cy="-62.73" r="6.50"/><circle cx="25.20" cy="-79.38" r="6.50"/><circle cx="69.52" cy="-54.20" r="5.10"/><circle cx="62.34" cy="-38.95" r="5.10"/><circle cx="45.78" cy="-35.85" r="5.10"/><circle cx="33.57" cy="-47.47" r="5.10"/><circle cx="35.86" cy="-64.17" r="5.10"/><circle cx="50.74" cy="-72.09" r="5.10"/><circle cx="49.31" cy="-51.78" r="3.90"/></g><g id="eyes"><rect x="-39" y="38" width="15" height="30" rx="7.5"/><rect x="9" y="46" width="15" height="30" rx="7.5"/></g><path id="glad" d="M-42 60q11 -17 22 0M6 68q11 -17 22 0"/><path id="wink" d="M4 66q12 -15 24 0"/></g>
       <path id="sparks"/>
       <g id="hammer"><rect class="stick" x="-16" y="-7" width="150" height="14" rx="7"/><circle class="fist" r="21"/></g>
       <g id="head"><rect x="-25" y="-37" width="50" height="74" rx="11"/></g>
@@ -99,7 +101,8 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
     <div><p></p><a href="https://github.com/dotmoonAI/Moonwalk" target="_blank" rel="noopener"></a></div></section>
 </main>
 <footer><span translate="no">© 2026 DotMoon</span><nav><a href="/privacy"></a><a href="/terms"></a></nav></footer>
-<div class="hand" id="hand" aria-hidden="true"><svg><use href="#m"/></svg></div>
+<canvas class="hand" id="hand" aria-hidden="true"></canvas>
+<script src="/moonwalk-parts.js"></script>
 <script>
 const I18N = {
   en: {"pre": "We make", "was": "AI.", "thing": "free software.", "mostly": "Mostly AI.", "ask": "We make more than AI now. Fix that.", "bigger": "Make it bigger", "off": "Turn off the lights", "on": "Turn on the lights", "back": "Put it back", "free": "Free on Windows and Android", "first": "This is only the first one.", "more": "A lot more is on the way.", "why": "We make things we want to use ourselves, and you can use them for free. All our code is out in the open, so you can see how it works. And when your data is involved, we tell you in plain words.", "about": "Say what you want done. Moonwalk does it on your computer, while you’re still talking.", "meet": "Meet Moonwalk", "code": "See the code", "move": "Move my dentist thing. I can’t do Thursday.", "done": "Done. Friday at 10.", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "events": ["Stand-up", "Band practice", "Lunch, Bea", "Groceries", "Dentist"], "legal": ["Privacy", "Terms"]},
@@ -126,7 +129,6 @@ put('#pre', L.pre); put('#thing', L.thing); put('#mostly', L.mostly); put('.abou
 put('footer a', L.legal[0]); put('footer a + a', L.legal[1]); $('h1').ariaLabel = `${L.pre} ${L.thing}`;
 all('.days span').forEach((e, i) => e.textContent = L.days[i]); [0, 1, 2, 3, 0, 4].forEach((n, i) => all('.slots i')[i].textContent = L.events[n]);
 $('#ask b').dataset.room = L.ask; $('.demo b').dataset.room = L.move;
-all('.bars').forEach(b => b.innerHTML = Array.from({ length: 9 }, (_, i) => `<i style="--i:${i * 3 % 7}"></i>`).join(''));
 
 /* ---------- the headline is as big as the window allows, and can grow a bit more ---------- */
 const h1 = $('h1'), thing = $('#thing'), mostly = $('#mostly'); let small = 0, large = 0, big = false;
@@ -145,17 +147,16 @@ function fit() {
 const wait = ms => new Promise(r => setTimeout(r, still ? 0 : ms)), ease = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, letters = t => Intl.Segmenter ? [...new Intl.Segmenter(root.lang, { granularity: 'grapheme' }).segment(t)].map(s => s.segment) : [...t];
 const over = (ms, f, how = ease) => new Promise(done => { if (still) { f(1); return done(); } const t0 = performance.now(), go = t => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); f(how(k)); k < 1 ? requestAnimationFrame(go) : done(); }; requestAnimationFrame(go); });
 class Hand {
-  constructor(el, home) { this.el = el; this.home = home; this.x = this.y = 0; }
-  put(x, y, s = 1) { this.x = x; this.y = y; this.el.style.transform = `translate(${x}px,${y}px) scale(${s})`; }
+  constructor(el, home) { this.el = el; this.look = new Moonwalk.Cursor(el); this.home = home; this.x = this.y = 0; }
+  put(x, y) { this.x = x; this.y = y; this.el.style.transform = `translate(${x}px,${y}px)`; this.look.work(); }
   spot(el, u = .5, v = .5) { const a = el.getBoundingClientRect(), b = this.home.getBoundingClientRect(); return [a.left - b.left + a.width * u, a.top - b.top + a.height * v]; }
-  show(el) { this.put(...this.spot(el)); this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'forwards' }); }
-  hide() { this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); }
+  show(el) { this.look.show(true); this.put(...this.spot(el)); this.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'forwards' }); }
+  hide() { this.look.show(false); this.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); }
   async to(el, u, v, ms = 750) { const [x0, y0] = [this.x, this.y]; await over(ms, k => { const [x, y] = this.spot(el, u, v), far = Math.hypot(x - x0, y - y0), up = Math.sin(k * Math.PI) * Math.min(70, far * .14); this.put(x0 + (x - x0) * k, y0 + (y - y0) * k - up); }); }
-  async press() { const { x, y } = this; await over(90, k => this.put(x, y, 1 - .2 * k)); await over(130, k => this.put(x, y, .8 + .2 * k)); }
+  async press() { this.look.tap(); await wait(240); }
 }
-async function hear(pill, words, gap = 34) { const b = pill.querySelector('b span'); b.textContent = ''; pill.classList.add('talk'); for (const c of still ? [words] : letters(words)) { b.textContent += c; await wait(gap); } await wait(260); pill.classList.remove('talk'); }
 
-const pill = $('#ask .pill'), hand = new Hand($('#hand'), document.body), keys = $('#keys'), dark = () => root.classList.contains('dark');
+const pill = $('#ask .pill'), bar = new Moonwalk.Bar(pill), hand = new Hand($('#hand'), document.body), keys = $('#keys'), dark = () => root.classList.contains('dark');
 function label() { put('[data-do=bigger]', L.bigger); put('[data-do=light]', dark() ? L.on : L.off); put('[data-do=back]', L.back); $('[data-do=bigger]').hidden = big; $('[data-do=back]').hidden = !big && !dark(); $('#light').ariaChecked = String(!dark()); $('#light').ariaLabel = dark() ? L.on : L.off; }
 function light(on) {
   const swap = () => { root.classList.toggle('dark', !on); $('meta[name=theme-color]').content = on ? '#ffffff' : '#000000'; label(); };
@@ -166,9 +167,10 @@ function light(on) {
 async function resize(to) { const f = $('#frame'), from = parseFloat(h1.style.getPropertyValue('--size')); await hand.to(f, 1, 1); f.classList.add('on'); await hand.press(); await over(900, k => { h1.style.setProperty('--size', from + (to - from) * k + 'px'); hand.put(...hand.spot(f, 1, 1)); }); big = to === large; await wait(250); f.classList.remove('on'); }
 async function flip(on) { await hand.to($('#light'), .5, .5, 900); await hand.press(); await light(on); }
 let busy = false;
-async function act(words, work) { if (busy) return; busy = true; keys.classList.add('busy'); try { await hear(pill, words); hand.show(pill.querySelector('svg')); await work(); await wait(200); hand.hide(); } finally { busy = false; keys.classList.remove('busy'); label(); } }
+async function act(words, work) { if (busy) return; busy = true; keys.classList.add('busy'); try { await bar.hear(words, letters); hand.show(pill.querySelector('.spot')); await work(); await wait(200); hand.hide(); } finally { busy = false; keys.classList.remove('busy'); label(); } }
 keys.onclick = e => { const k = e.target.closest('button'); if (!k) return; const what = k.dataset.do;
   act(k.textContent, async () => { if (what === 'bigger') await resize(large); if (what === 'light') await flip(dark()); if (what === 'back') { if (big) await resize(small); if (dark()) await flip(true); } }); };
+pill.onclick = () => keys.style.opacity !== '0' && keys.querySelector('button:not([hidden])').click();
 $('#light').onclick = () => { if (!busy) light(dark()); };
 
 /* ---------- it opens with a mistake, and Moonwalk fixes it ---------- */
@@ -186,19 +188,19 @@ async function opening() {
 }
 
 /* ---------- the calendar, for as long as you're looking at it ---------- */
-const demo = $('.demo'), helper = new Hand(demo.querySelector('.hand'), demo), tooth = $('#dentist'); let seen = false, going = false;
+const demo = $('.demo'), island = new Moonwalk.Bar(demo.querySelector('.pill')), helper = new Hand(demo.querySelector('.hand'), demo), tooth = $('#dentist'); let seen = false, going = false;
 async function move() {
   if (going) return; going = true; const p = demo.querySelector('.pill');
   while (seen) {
-    tooth.style.translate = ''; await hear(p, L.move, 40); helper.show(p.querySelector('svg')); await helper.to(tooth, .8, .84); await helper.press(); tooth.classList.add('held');
+    tooth.style.translate = ''; await island.hear(L.move, letters, 40); helper.show(p.querySelector('.spot')); await helper.to(tooth, .8, .84); await helper.press(); tooth.classList.add('held');
     const step = tooth.offsetWidth + parseFloat(getComputedStyle($('.slots')).columnGap), [x, y] = [helper.x, helper.y]; await over(850, k => { tooth.style.translate = `${step * k}px`; helper.put(x + step * k, y); });
-    tooth.classList.remove('held'); await wait(200); helper.hide(); p.querySelector('b span').textContent = L.done; await wait(3800);
+    tooth.classList.remove('held'); await wait(200); helper.hide(); island.say(L.done); await wait(3800);
     await tooth.animate({ opacity: [1, 0] }, { duration: 260 }).finished; tooth.style.translate = ''; tooth.animate({ opacity: [0, 1] }, { duration: 260 }); await wait(500);
   }
   going = false;
 }
 
-/* ---------- DotMoon at work: it hammers lumps into apps. Press it and it hits sooner ---------- */
+/* ---------- DotMoon at work: it hammers lumps into apps. Press it and it stops to wink ---------- */
 const maker = $('#maker'), part = id => maker.querySelector('#' + id);
 const APPS = [      // what the second, third and fourth hit bring out
   ['<rect x="18" y="42" width="98" height="26" rx="13"/>', '<rect class="dim" x="92" y="76" width="90" height="26" rx="13"/>', '<rect x="18" y="110" width="128" height="24" rx="12"/><circle cx="170" cy="122" r="12"/>'],
@@ -207,14 +209,14 @@ const APPS = [      // what the second, third and fourth hit bring out
   ['<path d="M18 116h52v18H18zM88 116h94v18H88z"/>', '<path class="dim" d="M104 78h50v14h-50z"/>', '<circle cx="42" cy="98" r="14"/><circle cx="118" cy="56" r="8"/><circle cx="142" cy="56" r="8"/>'],
 ];
 const LUMP = 'M12 150C-6 128 8 104 20 96C14 62 44 40 70 52C84 26 128 30 138 54C172 44 196 76 184 102C204 116 204 140 190 150Z';
-const it = { angle: -48, squash: 0, speed: 0, hop: 0, look: [0, 0], see: [0, 0], blink: 0, slide: 0, drop: 0, head: null, spark: 9, big: 1 }; let working = false, watched = false, nudge = () => {}, made = 0, stage = 0;
+const it = { angle: -48, squash: 0, speed: 0, hop: 0, look: [0, 0], see: [0, 0], blink: 0, tilt: 0, drop: 0, head: null, spark: 9, big: 1 }; let working = false, watched = false, held = false, made = 0, stage = 0;
 function draw() {
   const { sin, cos, PI } = Math, a = it.angle * PI / 180, hx = 258 + sin(a) * 14, hy = 262 + sin(a) * 26, q = it.squash, set = (id, t) => part(id).setAttribute('transform', t);
   set('hammer', `translate(${hx} ${hy}) rotate(${it.angle})`); const h = it.head || [hx + cos(a) * 130, hy + sin(a) * 130, it.angle]; set('head', `translate(${h[0]} ${h[1]}) rotate(${h[2]})`);
-  set('piece', `translate(${388 + it.slide} ${420 + it.drop}) scale(${1 + q * .5} ${1 - q}) translate(-100 -150)`);
-  set('body', `translate(136 ${420 - it.hop}) scale(${1 + q * .16} ${1 - q * .3}) rotate(${it.angle * .07 + 2}) translate(0 -112) scale(1.1)`);
-  set('eyes', `translate(${it.see[0]} ${it.see[1]})`); part('eyes').style.transform = ''; for (const e of part('eyes').children) { const y = +e.dataset.y || (e.dataset.y = e.getAttribute('y')); e.setAttribute('height', 30 * (1 - it.blink) + 4 * it.blink); e.setAttribute('y', +y + 13 * it.blink); }
-  set('other', `translate(${272 + it.slide * (it.slide < 40 ? 1 : 0)} ${386 - it.hop * .6 + q * 20})`);
+  set('piece', `translate(${388} ${420 + it.drop}) scale(${1 + q * .5} ${1 - q}) translate(-100 -150)`);
+  set('body', `translate(136 ${420 - it.hop}) scale(${1 + q * .16} ${1 - q * .3}) rotate(${it.angle * .07 + 2 + it.tilt}) translate(0 -112) scale(1.1)`);
+  set('eyes', `translate(${it.see[0]} ${it.see[1]})`); for (const e of part('eyes').children) { const y = +e.dataset.y || (e.dataset.y = e.getAttribute('y')); e.setAttribute('height', 30 * (1 - it.blink) + 4 * it.blink); e.setAttribute('y', +y + 13 * it.blink); }
+  set('other', `translate(${272} ${386 - it.hop * .6 + q * 20})`);
   const s = it.spark, far = 34 + 66 * (1 - (1 - Math.min(1, s / .32)) ** 3) * it.big, near = 34 + 66 * Math.min(1, s / .32) ** 1.4 * it.big;
   part('sparks').setAttribute('d', s > .32 ? '' : [-172, -152, -128, -52, -28, -8].map(d => { const c = cos(d * PI / 180), n = sin(d * PI / 180); return `M${388 + c * near * 1.25} ${298 + n * near}L${388 + c * far * 1.25} ${298 + n * far}`; }).join(''));
 }
@@ -223,7 +225,9 @@ let tick; function life(t) {
   it.speed += (-620 * it.squash - 17 * it.speed) * dt; it.squash += it.speed * dt; it.spark += dt; it.see = it.see.map((v, i) => v + (it.look[i] - v) * (1 - Math.exp(-dt * 16)));
   const b = t % 3700; it.blink = b < 150 ? Math.sin(b / 150 * Math.PI) : 0; draw();
 }
-const swing = (to, ms, how = ease) => { const from = it.angle; return over(ms, k => { it.angle = from + (to - from) * k; }, how); };
+// Its own clock, which stands still while it's winking at you.
+const spend = (ms, f, how = ease) => new Promise(done => { let k = 0, was = performance.now(); const go = t => { if (!held) k = Math.min(1, k + Math.max(0, t - was) / ms); was = t; f(how(k)); k < 1 || held ? requestAnimationFrame(go) : done(); }; requestAnimationFrame(go); }), rest = ms => spend(ms, () => {});
+const swing = (to, ms, how = ease) => { const from = it.angle; return spend(ms, k => { it.angle = from + (to - from) * k; }, how); };
 const fall = t => t ** 3, rise = t => 1 - (1 - t) ** 3;
 function show(n) {      // 0 is a lump, 4 is finished
   stage = n; part('lump').setAttribute('d', LUMP); part('lump').style.display = n ? 'none' : ''; part('app').style.display = n ? '' : 'none';
@@ -232,24 +236,29 @@ function show(n) {      // 0 is a lump, 4 is finished
 }
 function land(hard = 1) { it.squash = .13 * hard; it.speed = 0; it.spark = 0; it.big = hard; show(stage + 1); }
 async function hit() {
-  it.look = [9, -9]; await swing(-100, 240, rise); await wait(60); it.look = [13, 5]; await swing(0, 95, fall); land(); await swing(-15, 100, rise); await swing(-48, 260);
+  it.look = [9, -9]; await swing(-100, 240, rise); await rest(60); it.look = [13, 5]; await swing(0, 95, fall); land(); await swing(-15, 100, rise); await swing(-48, 260);
 }
 async function oops() {       // the head comes off, and still does its job
   it.look = [9, -9]; await swing(-100, 240, rise); const a = -100 * Math.PI / 180, x0 = 258 + Math.sin(a) * 14 + Math.cos(a) * 130, y0 = 262 + Math.sin(a) * 26 + Math.sin(a) * 130;
-  const up = over(1500, k => { const y = y0 + (262 - y0) * k - 4 * 300 * k * (1 - k); it.head = [x0 + (388 - x0) * k, y, -100 + 820 * k]; }, t => t);
-  await swing(0, 110, fall); it.look = [13, -2]; await wait(420); it.look = [13, -16]; await up; it.head = null; land(1.5); it.look = [13, 4]; await wait(650); await swing(-48, 300);
+  const up = spend(1500, k => { const y = y0 + (262 - y0) * k - 4 * 300 * k * (1 - k); it.head = [x0 + (388 - x0) * k, y, -100 + 820 * k]; }, t => t);
+  await swing(0, 110, fall); it.look = [13, -2]; await rest(420); it.look = [13, -16]; await up; it.head = null; land(1.5); it.look = [13, 4]; await rest(650); await swing(-48, 300);
 }
 async function work() {
   if (working) return; working = true;
   while (watched) {
-    if (!stage) { it.slide = 0; it.look = [11, -12]; await over(330, k => { it.drop = -270 * (1 - k); part('piece').style.opacity = Math.min(1, k * 4); }, t => t * t); it.squash = .1; it.speed = 0; it.look = [12, 4]; await wait(420); }
-    while (stage < 4) { stage === 2 && made % 3 === 1 ? await oops() : await hit(); await Promise.race([wait(330), new Promise(r => { nudge = r; })]); nudge = () => {}; }
-    part('eyes').style.visibility = 'hidden'; part('glad').style.visibility = 'visible'; for (let i = 0; i < 2; i++) await over(300, k => { it.hop = 26 * Math.sin(k * Math.PI); }, t => t); it.hop = 0; await wait(700);
-    part('eyes').style.visibility = part('glad').style.visibility = ''; it.look = [14, 2]; const p = part('piece'); await over(620, k => { it.slide = 190 * k; p.style.opacity = 1 - Math.max(0, k - .35) / .65; }, t => t * t); p.style.opacity = 0; it.slide = 0; it.drop = -270; made++; show(0); await wait(160);
+    if (!stage) { it.look = [11, -12]; await spend(330, k => { it.drop = -270 * (1 - k); part('piece').style.opacity = Math.min(1, k * 4); }, t => t * t); it.squash = .1; it.speed = 0; it.look = [12, 4]; await rest(420); }
+    while (stage < 4) { stage === 2 && made % 3 === 1 ? await oops() : await hit(); await rest(330); }
+    part('eyes').style.visibility = 'hidden'; part('glad').style.visibility = 'visible'; for (let i = 0; i < 2; i++) await spend(300, k => { it.hop = 26 * Math.sin(k * Math.PI); }, t => t); it.hop = 0; await rest(700);
+    part('eyes').style.visibility = part('glad').style.visibility = ''; it.look = [12, -14]; const p = part('piece'); it.squash = .1; it.speed = 0; await rest(260); await spend(620, k => { it.drop = -330 * k; p.style.opacity = 1 - Math.max(0, k - .4) / .6; }, t => t * t); p.style.opacity = 0; it.drop = -270; made++; show(0); await rest(160);
   }
   working = false;
 }
-show(still ? 4 : 0); if (!still) part('piece').style.opacity = 0; it.see = [12, 4]; draw(); maker.onclick = () => nudge();
+async function wink() {
+  if (held || still) return; held = true; const eyes = part('eyes'), glad = part('glad'), was = it.look, happy = glad.style.visibility; glad.style.visibility = 'hidden'; eyes.style.visibility = 'visible'; it.look = [0, -3]; await over(180, k => { it.tilt = -7 * k; }); await wait(120);
+  eyes.children[1].style.visibility = 'hidden'; part('wink').style.visibility = 'visible'; await wait(620); eyes.children[1].style.visibility = part('wink').style.visibility = ''; await wait(260);
+  await over(200, k => { it.tilt = -7 * (1 - k); }); it.look = was; glad.style.visibility = happy; eyes.style.visibility = happy ? 'hidden' : ''; held = false;
+}
+show(still ? 4 : 0); if (!still) part('piece').style.opacity = 0; it.see = [12, 4]; draw(); maker.onclick = wink;
 if (!still) new IntersectionObserver(([e]) => { const was = watched; watched = e.isIntersecting; if (watched && !was) { requestAnimationFrame(life); work(); } }, { threshold: .3 }).observe(maker);
 
 /* ---------- from Moonwalk's page the logo is still in the middle, and goes home to its corner ---------- */

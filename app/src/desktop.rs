@@ -564,6 +564,16 @@ mod tests {
         os::bring_forward(window);
         thread::sleep(Duration::from_millis(300));
         TARGET.store(window, Ordering::Relaxed);
+        #[cfg(target_os = "linux")]
+        {
+            os::distract();
+            thread::sleep(Duration::from_millis(200));
+            assert_eq!(target(), window, "it still knows which app you were in");
+            TARGET.store(1, Ordering::Relaxed);
+            assert_eq!(target(), window, "and when that is gone, it takes the one on top");
+            os::bring_forward(window);
+            thread::sleep(Duration::from_millis(300));
+        }
         let home = os::mouse();
 
         // A window that just opened on a busy computer can take a few looks.

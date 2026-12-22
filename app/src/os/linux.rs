@@ -42,8 +42,8 @@ struct X {
     atoms: HashMap<&'static str, Atom>,
 }
 
-const ATOMS: [&str; 14] = [
-    "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST", "_NET_WM_PID", "_NET_WM_NAME", "UTF8_STRING", "_GTK_FRAME_EXTENTS",
+const ATOMS: [&str; 15] = [
+    "_NET_SUPPORTING_WM_CHECK", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST", "_NET_WM_PID", "_NET_WM_NAME", "UTF8_STRING", "_GTK_FRAME_EXTENTS",
     "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP", "_NET_WM_WINDOW_TYPE_DOCK", "WM_STATE", "_XROOTPMAP_ID", "_NET_WM_STATE", "_NET_WM_STATE_HIDDEN",
 ];
 
@@ -87,6 +87,11 @@ impl X {
         self.conn.get_window_attributes(window).ok().and_then(|c| c.reply().ok()).is_some_and(|a| a.map_state == MapState::VIEWABLE)
     }
 
+    /// Whether a window manager is there to say which window is in front.
+    fn managed(&self) -> bool {
+        self.numbers(self.root, "_NET_SUPPORTING_WM_CHECK").first().is_some_and(|w| self.conn.get_window_attributes(*w).ok().and_then(|c| c.reply().ok()).is_some())
+    }
+
     /// The apps' windows, from the bottom to the top. Without a window manager, whatever is on the screen.
     fn clients(&self) -> Vec<Window> {
         for list in ["_NET_CLIENT_LIST_STACKING", "_NET_CLIENT_LIST"] {
@@ -118,7 +123,8 @@ impl X {
 pub fn front() -> isize {
     let Some(x) = x() else { return 0 };
     let mut front = x.numbers(x.root, "_NET_ACTIVE_WINDOW").first().copied().unwrap_or(0);
-    if front == 0 {
+    // With a window manager this means no app is in front. Whatever has the keyboard then is a helper window of its own.
+    if front == 0 && !x.managed() {
         // no window manager: climb from whatever has the keyboard
         front = x.conn.get_input_focus().ok().and_then(|c| c.reply().ok()).map_or(0, |f| f.focus);
         while front > 1 && front != x.root {
@@ -134,8 +140,25 @@ pub fn exists(window: isize) -> bool {
     window != 0 && x().is_some_and(|x| x.conn.get_window_attributes(window as Window).ok().and_then(|c| c.reply().ok()).is_some())
 }
 
-/// What there is to look at when no window is open.
-pub fn nothing() -> isize { 0 }
+/// What there is to look at when the window from before is gone: the one on top now.
+pub fn nothing() -> isize {
+    let Some(x) = x() else { return 0 };
+    x.clients().into_iter().rev().find(|w| x.shows(*w) && x.pid(*w) != std::process::id() && !x.furniture(*w)).map_or(0, |w| w as isize)
+}
+
+/// Gives the keyboard to a nameless little window, the way a desktop does when no app has it.
+#[cfg(test)]
+pub fn distract() {
+    use x11rb::wrapper::ConnectionExt as _;
+    let x = x().unwrap();
+    let window = x.conn.generate_id().unwrap();
+    x.conn.create_window(0, window, x.root, -10, -10, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new().override_redirect(1)).unwrap();
+    x.conn.map_window(window).unwrap();
+    x.conn.sync().unwrap();
+    x.conn.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME).unwrap();
+    x.conn.change_property32(PropMode::REPLACE, x.root, x.atoms["_NET_ACTIVE_WINDOW"], AtomEnum::WINDOW, &[0]).unwrap();
+    x.conn.sync().unwrap();
+}
 
 /// Menus are read together with the window they belong to.
 pub fn popups(_: isize) -> Vec<isize> { vec![] }

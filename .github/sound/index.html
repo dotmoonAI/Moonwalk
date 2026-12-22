@@ -1,0 +1,35 @@
+<body><script>
+// Plays a little and listens a little, the way Moonwalk does, and tells how long the page stood still in each step.
+const way = location.hash.slice(1), nap = ms => new Promise(r => setTimeout(r, ms));
+let ctx, out = [], last = performance.now(), worst = 0;
+setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last - 20); last = n; }, 20);
+const step = async (name, f) => {
+  const start = performance.now(); worst = 0; last = start;
+  const r = f(), stood = performance.now() - start;
+  const v = await Promise.race([r, nap(70000)]); const took = performance.now() - start; await nap(45);
+  if (stood > 150 || worst > 250 || took > 1500) out.push(`${name}: call ${Math.round(stood)}, stood still ${Math.round(worst)}, took ${Math.round(took)}`);
+  return v;
+};
+const open = async () => { if (!ctx || ctx.state === 'closed') await step('new', () => { ctx = new AudioContext(); }); if (ctx.state === 'suspended') await step('resume', () => ctx.resume()); };
+const rest = async () => { await nap(400); if (way === 'sleep') await step('suspend', () => ctx.suspend()); if (way === 'close') await step('close', () => ctx.close()); };
+(async () => {
+  for (let n = 1; n <= 5; n++) {
+    out = [];
+    await open();
+    const s = ctx.createBufferSource(), b = ctx.createBuffer(1, 12000, 24000); s.buffer = b; s.connect(ctx.destination);
+    await step('play', () => new Promise(r => { s.onended = r; s.start(); setTimeout(r, 1500); }));
+    await rest(); await nap(5000);
+    await open();
+    const stream = await step('microphone', () => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
+    await step('module', () => ctx.audioWorklet.addModule('mic.js'));
+    const [source, node] = await step('source', () => { const a = ctx.createMediaStreamSource(stream), b = new AudioWorkletNode(ctx, 'mic'); a.connect(b); return [a, b]; });
+    let got = 0; node.port.onmessage = () => got++;
+    await step('listen', () => nap(1200));
+    await step('stop', () => { node.port.onmessage = null; source.disconnect(); stream.getTracks().forEach(t => t.stop()); });
+    await rest();
+    document.title = `${way} #${n}: heard ${got}. ${out.join('; ') || 'smooth'}`;
+    await nap(300);
+  }
+  document.title = 'END ' + way;
+})().catch(e => { document.title = `END ${way} ${e.name} ${e.message} ${out.join('; ')}`; });
+</script>

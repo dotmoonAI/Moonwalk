@@ -3,6 +3,7 @@
 mod agent;
 mod cursor;
 mod desktop;
+mod ear;
 mod keys;
 mod net;
 mod safety;
@@ -17,20 +18,29 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tauri::{ipc::Response, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-/// Once it lives at the top of the screen, the window is only this big.
+/// Once it lives on an edge of the screen, the window is only this big.
 const HOME: (f64, f64) = (760.0, 600.0);
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Side { #[default] Top, Left, Right, Bottom }
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct Settings {
     voice: bool,
     met: bool,
+    /// Answers to "Hey Moonwalk". Off until you ask for it, because it keeps the microphone open.
+    wake: bool,
+    side: Side,
+    /// The microphone's name. Empty means the one Windows uses.
+    mic: String,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { voice: true, met: false } }
+    fn default() -> Self { Self { voice: true, met: false, wake: false, side: Side::Top, mic: String::new() } }
 }
 
 struct App {
@@ -40,6 +50,7 @@ struct App {
     chat: Mutex<Vec<Value>>,
     settings: Mutex<Settings>,
     file: PathBuf,
+    ear: Mutex<Option<ear::Ear>>,
     /// Where the glass is, in window pixels. Clicks anywhere else go through.
     solid: Mutex<Vec<[f64; 4]>>,
 }
@@ -84,19 +95,29 @@ async fn sign_out(state: State<'_, App>) -> Reply<()> {
     Ok(())
 }
 
-/// "full" covers the screen for the opening. "home" shrinks to the top, in the same place.
+/// "full" covers the screen for the opening. "home" shrinks to the edge it lives on, in the same place.
 #[tauri::command]
-async fn stage(app: AppHandle, size: String) -> Reply<()> {
+async fn stage(app: AppHandle, state: State<'_, App>, size: String) -> Reply<()> {
     let window = moon(&app)?;
-    place(&window, size == "full").map_err(|e| e.to_string())
+    let side = state.settings.lock().unwrap().side;
+    place(&window, size == "full", side).map_err(|e| e.to_string())
 }
 
-fn place(window: &WebviewWindow, full: bool) -> tauri::Result<()> {
+/// Moves and resizes in one go, so it never shows up halfway. It stays clear of the taskbar.
+fn place(window: &WebviewWindow, full: bool, side: Side) -> Result<(), Box<dyn std::error::Error>> {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
     let Some(monitor) = window.primary_monitor()? else { return Ok(()) };
-    let (scale, at, size) = (monitor.scale_factor(), *monitor.position(), *monitor.size());
-    let (w, h) = if full { (size.width as i32, size.height as i32) } else { ((HOME.0 * scale) as i32, (HOME.1 * scale) as i32) };
-    window.set_size(PhysicalSize::new(w as u32, h as u32))?;
-    window.set_position(PhysicalPosition::new(at.x + (size.width as i32 - w) / 2, at.y))
+    let (scale, area) = (monitor.scale_factor(), *monitor.work_area());
+    let (width, height) = (area.size.width as i32, area.size.height as i32);
+    let (w, h) = if full { (width, height) } else { (((HOME.0 * scale) as i32).min(width), ((HOME.1 * scale) as i32).min(height)) };
+    let (x, y) = match side {
+        Side::Top => ((width - w) / 2, 0),
+        Side::Bottom => ((width - w) / 2, height - h),
+        Side::Left => (0, (height - h) / 2),
+        Side::Right => (width - w, (height - h) / 2),
+    };
+    unsafe { SetWindowPos(HWND(window.hwnd()?.0), None, area.position.x + x, area.position.y + y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)? };
+    Ok(())
 }
 
 #[tauri::command]
@@ -164,17 +185,40 @@ async fn listen(state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Repl
 async fn usage(state: State<'_, App>) -> Reply<Value> { state.net.usage().await }
 
 #[tauri::command]
-fn set(state: State<'_, App>, name: String, on: bool) -> Reply<()> {
+async fn set(app: AppHandle, state: State<'_, App>, name: String, value: Value) -> Reply<()> {
     if name == "autostart" {
-        return autostart::set(on);
+        return autostart::set(value == true);
+    }
+    if name == "wake" {
+        open_ear(&app, value == true).await?;
     }
     let mut settings = state.settings.lock().unwrap();
-    match name.as_str() {
-        "voice" => settings.voice = on,
-        "met" => settings.met = on,
-        _ => return Err("unknown setting".into()),
-    }
+    let mut all = serde_json::to_value(&*settings).map_err(|e| e.to_string())?;
+    *all.get_mut(&name).ok_or("unknown setting")? = value;
+    *settings = serde_json::from_value(all).map_err(|_| "That setting can’t be that.")?;
     std::fs::write(&state.file, serde_json::to_vec(&*settings).unwrap_or_default()).map_err(|e| e.to_string())
+}
+
+/// Loads the wake word, or lets go of its memory.
+async fn open_ear(app: &AppHandle, on: bool) -> Reply<()> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let ear = if on { Some(ear::Ear::new(&handle.path().app_local_data_dir().map_err(|e| e.to_string())?)?) } else { None };
+        *handle.state::<App>().ear.lock().unwrap() = ear;
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
+/// A tenth of a second from the microphone, checked for "Hey Moonwalk" and then forgotten.
+#[tauri::command]
+async fn hear(app: AppHandle, state: State<'_, App>, request: tauri::ipc::Request<'_>) -> Reply<()> {
+    let tauri::ipc::InvokeBody::Raw(sound) = request.body() else { return Err("no sound".into()) };
+    let named = state.ear.lock().unwrap().as_mut().is_some_and(|ear| ear.hear(sound));
+    if named {
+        desktop::remember_target();
+        let _ = app.emit_to("moon", "moon", json!({ "kind": "named" }));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -253,13 +297,14 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, stop, speak, listen, usage, set, quit
+            start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, stop, speak, listen, usage, set, hear, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
             std::fs::create_dir_all(&folder)?;
             let file = folder.join("settings.json");
-            let settings = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let settings: Settings = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let (side, wake) = (settings.side, settings.wake);
             app.manage(App {
                 net: Arc::new(Net::new(folder)),
                 desktop: Desktop::new(),
@@ -267,6 +312,7 @@ fn main() {
                 chat: Mutex::default(),
                 settings: Mutex::new(settings),
                 file,
+                ear: Mutex::default(),
                 solid: Mutex::default(),
             });
             // Another app may already own the shortcut. Moonwalk still opens from the notch.
@@ -289,9 +335,13 @@ fn main() {
                 .additional_browser_args("--autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-networking --renderer-process-limit=1")
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
                 .build()?;
-            place(&window, true)?;
+            place(&window, true, side)?;
             window.show()?;
             watch_pointer(window, app.handle().clone());
+            if wake {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move { let _ = open_ear(&handle, true).await; });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -18,7 +18,7 @@ function audio() {
   return context;
 }
 // An idle audio engine still costs power, so put it to sleep.
-const rest = () => setTimeout(() => { if (!voice && !mic) context?.suspend(); }, 400);
+const rest = () => setTimeout(() => { if (!voice && !users.size) context?.suspend(); }, 400);
 
 export async function load(name) {
   if (!clips.has(name)) clips.set(name, fetch(`voice/${name}.mp3`).then(r => r.arrayBuffer()).then(b => audio().decodeAudioData(b)));
@@ -39,74 +39,163 @@ export async function play(clip) {
 export const hush = () => { const old = voice; voice = null; try { old?.stop(); } catch {} };
 export const talking = () => !!voice;
 export const listening = () => !!mic;
+export const hearing = () => !!(mic || trying);
 
 const buffer = new Float32Array(512);
 export function level() {
   let sum = 0;
   if (voice) { ears.getFloatTimeDomainData(buffer); for (const x of buffer) sum += x * x; }
   levels.moon += (Math.min(1, Math.sqrt(sum / 512) * 5) - levels.moon) * .35;
-  levels.you += ((mic ? Math.min(1, mic.rms * 9) : 0) - levels.you) * .35;
+  levels.you += (Math.min(1, ((mic || trying)?.rms || 0) * 9) - levels.you) * .35;
   return levels;
 }
 
-/** Listens until you pause. Resolves with a WAV, or null if you said nothing. */
-export async function listen() {
-  stopListening();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+// ---------- the microphone: one stream, shared by everyone who needs it ----------
+
+let wanted = '';   // the microphone's name, or '' for whichever Windows prefers
+let feed = null;   // the open stream, as a promise
+const users = new Set();
+
+/** Every microphone, by name. Windows' own "Default" copies are left out. */
+export async function microphones() {
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && !['default', 'communications'].includes(d.deviceId));
+  return [...new Set(all.map(d => d.label).filter(Boolean))];
+}
+
+async function connect() {
+  const id = wanted && (await navigator.mediaDevices.enumerateDevices()).find(d => d.kind === 'audioinput' && d.label === wanted)?.deviceId;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id && { deviceId: { exact: id } }) } });
   const ctx = audio();
   await ctx.audioWorklet.addModule('mic.js');
-  const source = ctx.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(ctx, 'mic');
+  const source = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, 'mic');
   source.connect(node);
-  return new Promise(done => {
+  const me = {
+    rate: ctx.sampleRate, recent: [],
+    close() { node.port.onmessage = null; source.disconnect(); stream.getTracks().forEach(t => t.stop()); },
+  };
+  node.port.onmessage = ({ data }) => {
+    me.recent.push(data);
+    if (me.recent.length * data.length > me.rate * .4) me.recent.shift();
+    for (const user of [...users]) user.hear(data, me.rate);
+  };
+  // Unplugged? Whoever is still listening moves to the microphone that is left.
+  stream.getTracks()[0].onended = () => { if (users.size) reconnect(); };
+  return me;
+}
+async function join(user) {
+  users.add(user);
+  feed ||= connect();
+  const mine = feed;
+  try { return await mine; } catch (e) { if (feed === mine) feed = null; users.delete(user); throw e; }
+}
+function leave(user) {
+  users.delete(user);
+  if (users.size) return;
+  feed?.then(f => f.close(), () => {});
+  feed = null;
+  rest();
+}
+function reconnect() {
+  const old = feed;
+  old?.then(f => f.close(), () => {});
+  feed = null;
+  if (!users.size) return;
+  const mine = feed = connect();
+  mine.catch(() => { if (feed === mine) feed = null; });
+}
+export function useMicrophone(name) {
+  if (name === wanted) return;
+  wanted = name;
+  if (feed) reconnect();
+}
+
+const loudness = data => { let sum = 0; for (const x of data) sum += x * x; return Math.sqrt(sum / data.length); };
+
+/** Listens until you pause. Resolves with a WAV, or null if you said nothing. */
+export function listen() {
+  stopListening();
+  return new Promise((done, fail) => {
     const parts = [];
-    let noise = .004, heard = 0, quiet = 0, total = 0;
-    const end = keep => {
-      if (mic !== me) return;
-      mic = null;
-      source.disconnect();
-      node.port.onmessage = null;
-      stream.getTracks().forEach(t => t.stop());
-      rest();
-      done(keep && heard > .25 ? wav(parts, ctx.sampleRate) : null);
+    let noise = .004, heard = 0, quiet = 0, total = 0, rate = RATE;
+    const me = mic = {
+      rms: 0,
+      end(keep) {
+        if (mic !== me) return;
+        mic = null;
+        leave(me);
+        done(keep && heard > .25 ? wav(parts, rate) : null);
+      },
+      hear(data, hz) {
+        rate = hz;
+        const time = data.length / rate, rms = loudness(data);
+        me.rms = Math.max(rms, me.rms * .5);
+        const speech = rms > Math.max(.012, noise * 3);
+        if (!speech) noise += (rms - noise) * .15;
+        total += time;
+        if (speech) { heard += time; quiet = 0; } else quiet += time;
+        parts.push(data);
+        // keep half a second from before you started
+        if (!heard && parts.length * time > .5) parts.shift();
+        if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) me.end(true);
+      },
     };
-    const me = mic = { rms: 0, end };
-    node.port.onmessage = ({ data }) => {
-      const time = data.length / ctx.sampleRate;
-      let sum = 0;
-      for (const x of data) sum += x * x;
-      const rms = Math.sqrt(sum / data.length);
-      me.rms = Math.max(rms, me.rms * .9);
-      const speech = rms > Math.max(.012, noise * 3);
-      if (!speech) noise += (rms - noise) * .02;
-      total += time;
-      if (speech) { heard += time; quiet = 0; } else quiet += time;
-      parts.push(data);
-      // keep half a second from before you started
-      if (!heard && parts.length * time > .5) parts.shift();
-      if ((heard > .25 && quiet > .75) || (heard <= .25 && total > 9) || total > 45) end(true);
-    };
+    join(me).then(f => parts.unshift(...f.recent), e => { if (mic === me) mic = null; fail(e); });
   });
 }
 export const stopListening = (keep = false) => mic?.end(keep);
 
-export function wav(parts, rate) {
+/** Shows how loud a microphone is, without recording anything. */
+let trying = null;
+export async function tryMicrophone(on) {
+  if (!on) { if (trying) leave(trying); trying = null; return; }
+  if (trying) return;
+  const me = trying = { rms: 0, hear(data) { me.rms = Math.max(loudness(data), me.rms * .5); } };
+  try { await join(me); } catch (e) { if (trying === me) trying = null; throw e; }
+  if (trying !== me) leave(me);
+}
+
+/** Waits for "Hey Moonwalk". `check` gets a tenth of a second at a time, and it never leaves this computer. */
+let guard = null;
+export async function waitForName(check) {
+  if (guard) leave(guard);
+  guard = null;
+  if (!check) return;
+  let held = [], count = 0;
+  const me = guard = {
+    hear(data, rate) {
+      if (voice || mic) { held = []; count = 0; return; } // it doesn't answer to itself
+      held.push(data);
+      count += data.length;
+      if (count >= rate / 10) { check(new Uint8Array(samples(held, rate).buffer)); held = []; count = 0; }
+    },
+  };
+  await join(me);
+  if (guard !== me) leave(me);
+}
+
+/** Sound as 16-bit numbers, 16,000 a second. */
+function samples(parts, rate) {
   const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) { all.set(p, at); at += p.length; }
-  const step = rate / RATE, n = Math.floor(all.length / step);
-  const view = new DataView(new ArrayBuffer(44 + n * 2));
-  const word = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
-  word(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); word(8, 'WAVEfmt ');
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  word(36, 'data'); view.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) {
+  const step = rate / RATE, out = new Int16Array(Math.floor(all.length / step));
+  for (let i = 0; i < out.length; i++) {
     // average the samples each new one replaces, which keeps hiss out
     const from = Math.floor(i * step), to = Math.max(from + 1, Math.floor((i + 1) * step));
     let sum = 0;
     for (let j = from; j < to; j++) sum += all[j] || 0;
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sum / (to - from))) * 32767, true);
+    out[i] = Math.max(-1, Math.min(1, sum / (to - from))) * 32767;
   }
-  return new Uint8Array(view.buffer);
+  return out;
+}
+function wav(parts, rate) {
+  const sound = samples(parts, rate), view = new DataView(new ArrayBuffer(44));
+  const word = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  word(0, 'RIFF'); view.setUint32(4, 36 + sound.byteLength, true); word(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  word(36, 'data'); view.setUint32(40, sound.byteLength, true);
+  const out = new Uint8Array(44 + sound.byteLength);
+  out.set(new Uint8Array(view.buffer)); out.set(new Uint8Array(sound.buffer), 44);
+  return out;
 }

@@ -27,7 +27,8 @@ h1{font-size:46px;font-weight:600;letter-spacing:-.035em;line-height:1}
 #ways{display:flex;gap:10px;margin-top:14px}
 #ways button{padding:12px 22px;border-radius:99px;background:#fff;color:#000;font-weight:600;transition:scale .25s var(--ease),opacity .2s}
 #ways button:hover{scale:1.03} #ways button:active{scale:.97}
-.waiting #ways{opacity:.5} .waiting .moon{animation:breathe 2.4s ease-in-out infinite}
+#leave{padding:8px 14px;border-radius:99px;color:var(--soft)} #leave:hover{color:#fff}
+.by{color:#ffffff66;font-size:12.5px} #door .by{position:absolute;bottom:26px}
 @keyframes breathe{50%{opacity:.4}}
 
 #line{position:absolute;left:52px;bottom:44px;width:640px;font-size:52px;font-weight:600;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
@@ -57,6 +58,14 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 
 /* the bar */
 #bar{inset:0;font-size:15px}
+#bar[data-side=bottom]{display:flex;flex-direction:column;justify-content:flex-end} [data-side=bottom] #row{order:1;flex:none} [data-side=bottom] :is(#words,#yesno){flex:none} [data-side=bottom] #open{top:auto;bottom:0} [data-side=bottom] #words{padding:14px 20px 4px} [data-side=bottom] #yesno{padding:8px 14px 6px}
+:is([data-side=left],[data-side=right])[data-mode=idle] #row{flex-direction:column;width:40px;height:190px;padding:12px 0} :is([data-side=left],[data-side=right])[data-mode=idle] #open{height:100%} :is([data-side=left],[data-side=right])[data-mode=idle] #wave{width:22px;height:128px;margin:0}
+/* it needs you */
+#need,#orb b{display:none;flex:none;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;color:#000;font:800 16px/1 "Hanken Grotesk"}
+.needs #need{display:grid;animation:pop .6s var(--ease),ring 2s .6s infinite} .needs #wave{display:none} .needs #status{flex:1}
+@keyframes pop{from{scale:0;rotate:-90deg}60%{scale:1.25}} @keyframes ring{from{box-shadow:0 0 0 0 #fff8}60%,to{box-shadow:0 0 0 12px #fff0}}
+#orb{position:fixed;left:0;top:0;border-radius:50%;visibility:hidden} #orb.waiting b{display:grid;position:absolute;right:-6px;top:-6px;animation:pop .6s .9s var(--ease) backwards}
+
 #row{display:flex;align-items:center;gap:10px;height:var(--row,36px);padding:0 12px;transition:padding .4s var(--ease)}
 #moon{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;transition:scale .3s var(--ease),rotate .6s var(--ease)}
 #moon svg{width:17px;height:17px;transition:width .4s var(--ease),height .4s var(--ease)} #moon:hover{scale:1.15} #moon[aria-expanded=true]{rotate:-40deg}
@@ -69,8 +78,9 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 #go{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#000;transition:scale .25s var(--ease)} #go:active{scale:.92}
 #go svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round} #go path{display:none}
 #go[data-is=mic] .mic,#go[data-is=send] .send,#go[data-is=halt] .halt{display:block} #go .halt{fill:currentColor}
-[data-mode=idle] :is(#status,#text,#go),:is([data-mode=status],[data-mode=words],[data-mode=ask]) :is(#text,#go),[data-mode=island] :is(#status,#open){display:none}
+[data-mode=idle] :is(#status,#text,#go),:is([data-mode=status],[data-mode=words],[data-mode=ask]) :is(#text,#go),:is([data-mode=island],[data-mode=listening]) :is(#status,#open){display:none}
 [data-mode=island] #row{padding:0 11px 0 15px} [data-mode=island] #moon svg{width:24px;height:24px} [data-mode=island] #wave{width:76px}
+[data-mode=listening] :is(#moon,#wave){display:none} [data-mode=listening] #row{padding:0 8px 0 56px} [data-mode=listening] #text{text-align:center;font-weight:600} [data-mode=listening] #text::placeholder{color:#fff} [data-mode=listening] #go{width:38px;height:38px}
 :is([data-mode=status],[data-mode=words],[data-mode=ask]) #wave{width:64px}
 #words{display:none;padding:2px 20px 16px;font-size:17px;line-height:1.35;max-height:220px;overflow:auto;overflow-wrap:anywhere;user-select:text;animation:arrive .5s var(--ease)}
 :is([data-mode=words],[data-mode=ask]) #words,[data-mode=island].reply #words{display:block}
@@ -79,19 +89,25 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 #yesno button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;transition:scale .2s var(--ease)} #yesno button:active{scale:.97} #yes{background:#fff!important;color:#000}
 
 /* the drop */
+#p-options>.by{display:block;text-align:center;padding-top:8px;color:#ffffff66;font-size:12.5px} #p-options span{white-space:nowrap} #wake-note{margin-left:auto}
+#sides{display:flex;gap:2px;margin-right:-6px} #sides button{padding:6px;border-radius:11px;color:#ffffff80;transition:background .2s,color .2s} #sides button:hover{color:#fff} #sides [aria-checked=true]{color:#fff;background:#ffffff24}
+#sides svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7} #sides .at{fill:currentColor;stroke:none}
+#mics{max-height:230px;overflow:auto} #mics button{display:block;width:100%;height:46px;padding:0 12px 0 36px;border-radius:16px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+#mics button::before{content:"";position:absolute;left:12px;top:17px;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.7px #ffffff80} #mics [aria-checked=true]::before{background:#fff}
+#meter{display:block;width:260px;height:34px;margin:12px auto 4px} #mic-note{text-align:center;color:var(--soft);font-size:14px}
 #options{inset:0;font-weight:600}
 #panel{left:0;top:0;width:340px;padding:18px 16px 14px}
 nav{display:flex;gap:18px;padding:0 10px 12px}
 nav button{font-size:27px;font-weight:600;letter-spacing:-.03em;color:#ffffff70;transition:color .3s} nav button[aria-selected=true]{color:#fff}
 [role=tabpanel]{transition:opacity .25s,filter .35s,translate .45s var(--ease)}
-[role=tabpanel][inert]{position:absolute;left:16px;right:16px;opacity:0;filter:blur(12px)} #p-options[inert]{translate:-40px 0} #p-usage[inert]{translate:40px 0}
-#p-options button{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:46px;padding:0 12px;border-radius:16px;text-align:left;transition:background .2s} #p-options button:hover{background:#ffffff14}
+[role=tabpanel][inert]{position:absolute;left:16px;right:16px;opacity:0;filter:blur(12px)} #p-options[inert]{translate:-40px 0} #p-usage[inert],#p-mic[inert]{translate:40px 0}
+#p-options>:is(button,.line){display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:46px;padding:0 12px;border-radius:16px;text-align:left;transition:background .2s} #p-options>button:hover,#mics button:hover{background:#ffffff14}
 #p-options small{font-size:13px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [role=switch] i{flex:none;width:44px;height:26px;border-radius:13px;background:#ffffff2b;transition:background .3s;position:relative}
 [role=switch] i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:left .4s var(--ease),width .25s,background .3s} [role=switch]:active i::after{width:26px}
-[aria-checked=true] i{background:#fff} [aria-checked=true] i::after{left:21px;background:#000} [aria-checked=true]:active i::after{left:15px}
+[role=switch][aria-checked=true] i{background:#fff} [role=switch][aria-checked=true] i::after{left:21px;background:#000} [role=switch][aria-checked=true]:active i::after{left:15px}
 #p-usage{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 0 16px}
 #phase{width:118px;height:118px;margin-bottom:12px} #phase circle{fill:#ffffff1c} #phase path{fill:#fff}
 #spent{font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1.1} #left{color:var(--soft)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}}
-.hung #bar{top:24px}
+.hung [data-side=top]{top:24px!important} .hung [data-side=bottom]{bottom:24px!important} .hung [data-side=left]{left:24px!important} .hung [data-side=right]{right:24px!important}

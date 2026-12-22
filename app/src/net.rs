@@ -225,20 +225,30 @@ fn read_callback(line: &str) -> Option<Result<String, String>> {
     }
 }
 
+/// The page the browser shows after signing in. Everything it needs travels inside it.
+fn landing(worked: bool) -> String {
+    use base64::engine::general_purpose::STANDARD;
+    include_str!("landing.html")
+        .replace("/*MOON*/", &include_str!("../ui/moon.js").replace("export ", ""))
+        .replace("{{surface}}", &STANDARD.encode(include_bytes!("../ui/moon.webp")))
+        .replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2")))
+        .replace("{{state}}", if worked { "in" } else { "out" })
+        .replace("{{title}}", if worked { "You’re in." } else { "That didn’t work." })
+        .replace("{{text}}", if worked { "Moonwalk is awake. You can close this tab." } else { "Go back to Moonwalk and try again." })
+}
+
 async fn wait_for_code(listener: TcpListener) -> Result<String, String> {
     loop {
         let Ok((mut stream, _)) = listener.accept().await else { continue };
         let mut buffer = vec![0u8; 8192];
         let Ok(Ok(n)) = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buffer)).await else { continue };
         let answer = String::from_utf8_lossy(&buffer[..n]).lines().next().and_then(read_callback);
-        let (status, text) = match &answer {
-            Some(Ok(_)) => ("200 OK", "Done. You can go back to Moonwalk."),
-            Some(Err(_)) => ("200 OK", "That didn’t work. Go back to Moonwalk and try again."),
-            None => ("404 Not Found", ""),
+        let (status, page) = match &answer {
+            Some(answer) => ("200 OK", landing(answer.is_ok())),
+            None => ("404 Not Found", String::new()),
         };
-        let page = format!("<!DOCTYPE html><meta charset=utf-8><title>Moonwalk</title><body style='background:#000;color:#fff;font:600 28px system-ui;display:grid;place-items:center;height:90vh'><p>{text}</p>");
         let _ = stream
-            .write_all(format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len()).as_bytes())
+            .write_all(format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}", page.len()).as_bytes())
             .await;
         let _ = stream.shutdown().await;
         if let Some(answer) = answer {
@@ -280,6 +290,13 @@ mod tests {
         assert_eq!(read_callback("GET /favicon.ico HTTP/1.1"), None);
         assert_eq!(read_callback("GET /callback HTTP/1.1"), None);
         assert_eq!(read_callback("nonsense"), None);
+    }
+
+    #[test]
+    fn the_landing_page_is_whole() {
+        for page in [landing(true), landing(false)] {
+            assert!(!page.contains("{{") && !page.contains("/*MOON*/") && page.contains("const MOON") && !page.contains("\nexport "));
+        }
     }
 
     #[test]

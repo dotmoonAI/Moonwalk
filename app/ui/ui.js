@@ -1,5 +1,5 @@
-import { draw, resize, setBehind } from './glass.js';
-import { hush, level, listen, listening, load, play, stopListening, talking } from './sound.js';
+import { draw, loadMoon, resize, setBehind } from './glass.js';
+import { hearing, hush, level, listen, listening, load, microphones, play, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen: on } = window.__TAURI__.event;
@@ -14,27 +14,46 @@ const spring = (v = 0) => ({ v, to: v, speed: 0, k: 300, c: 27 });
 const shape = () => ({ e: [spring(), spring(), spring(), spring()], r: spring() });
 const A = shape(), B = shape();
 const edge = spring(0), dark = spring(.6);
-const springs = [...A.e, A.r, ...B.e, B.r, edge, dark];
-const cx = () => innerWidth / 2;
+// The listening moon. `lift` is how far it sits above the bar; when it is `free` it goes where x and y say.
+const orb = { x: spring(), y: spring(), R: spring(), lift: spring(-20), awake: spring(), free: false, spin: 0 };
+const springs = [...A.e, A.r, ...B.e, B.r, edge, dark, orb.x, orb.y, orb.R, orb.lift, orb.awake];
 
 function aim(s, value, k = 300, c = 27) { s.to = value; s.k = k; s.c = c; if (calm) { s.v = value; s.speed = 0; } wake(); }
 function snap(s, value) { s.v = s.to = value; s.speed = 0; }
 
-// Shapes hang from the top middle. When the window changes size they move with it, exactly once,
+// It lives on one edge of the screen: top, left, right or bottom.
+let side = 'top';
+const sideways = () => side === 'left' || side === 'right';
+const anchor = () => ({ top: [innerWidth / 2, 0], bottom: [innerWidth / 2, innerHeight], left: [0, innerHeight / 2], right: [innerWidth, innerHeight / 2] })[side];
+const wall = () => ({ top: [0, 1, 0], bottom: [0, -1, innerHeight], left: [1, 0, 0], right: [-1, 0, innerWidth] })[side];
+
+// When the window changes size the shapes move with that edge, exactly once,
 // whether a new move or the resize event notices first.
-let middle = cx(), told = '';
+let pinned = anchor(), told = '';
 function recentre() {
-  const by = cx() - middle;
-  if (!by) return;
-  middle += by;
-  for (const s of [A, B]) for (const i of [0, 2]) { s.e[i].v += by; s.e[i].to += by; }
+  const now = anchor(), by = [now[0] - pinned[0], now[1] - pinned[1]];
+  if (!by[0] && !by[1]) return;
+  pinned = now;
+  for (const s of [A, B]) s.e.forEach((e, i) => { e.v += by[i % 2]; e.to += by[i % 2]; });
+  [orb.x, orb.y].forEach((s, i) => { s.v += by[i]; s.to += by[i]; });
   told = '';
 }
+function liveOn(where) { side = bar.dataset.side = where; pinned = anchor(); }
 
-/** Moves a shape. `x` is measured from the middle of the screen, `y` from the top. */
-function flow(target, { x = 0, y, w, h, r }, pace = 1) {
+const around = (x, y, w, h) => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+const middle = (w, h) => around(innerWidth / 2, innerHeight / 2, w, h);
+/** A place on its edge of the screen. Without a gap it hangs from beyond the edge, so those corners never show. */
+function dock(w, h, gap) {
+  const [x, y] = anchor(), hung = gap === undefined, near = hung ? -24 : gap, far = hung ? 0 : gap;
+  if (side === 'top') return [x - w / 2, near, x + w / 2, far + h];
+  if (side === 'bottom') return [x - w / 2, y - far - h, x + w / 2, y - near];
+  if (side === 'left') return [near, y - h / 2, far + w, y + h / 2];
+  return [x - far - w, y - h / 2, x - near, y + h / 2];
+}
+
+/** Pours a shape into a new place. */
+function flow(target, next, r, pace = 1) {
   recentre();
-  const next = [cx() + x - w / 2, y, cx() + x + w / 2, y + h];
   const mid = i => (target.e[i].v + target.e[i + 2].v) / 2;
   const going = [(next[0] + next[2]) / 2 - mid(0), (next[1] + next[3]) / 2 - mid(1)];
   target.e.forEach((s, i) => {
@@ -42,6 +61,7 @@ function flow(target, { x = 0, y, w, h, r }, pace = 1) {
     aim(s, next[i], (leads ? 400 : 235) * pace, (leads ? 32 : 26) * Math.sqrt(pace));
   });
   aim(target.r, r, 260 * pace, 30 * Math.sqrt(pace));
+  report();
 }
 
 let running = false, before = 0;
@@ -59,15 +79,21 @@ function frame(now) {
   for (const s of springs) {
     if (Math.abs(s.to - s.v) < .04 && Math.abs(s.speed) < .4) { s.v = s.to; s.speed = 0; } else moving = true;
   }
-  paint();
   const sounding = waves();
+  paint();
   if (moving || sounding) requestAnimationFrame(frame);
-  else { running = false; report(); }
+  else running = false;
 }
 
 function paint() {
   const a = A.e.map(s => s.v), b = B.e.map(s => s.v);
-  draw({ a, b, ra: Math.max(0, A.r.v), rb: Math.max(0, B.r.v), melt: 26, edge: edge.v, dark: dark.v });
+  if (!orb.free) { snap(orb.x, (a[0] + a[2]) / 2); snap(orb.y, a[1] - orb.lift.v); }
+  const loud = calm ? 0 : level.now.you, R = Math.max(0, orb.R.v) * (1 + loud * .16);
+  draw({
+    a, b, ra: Math.max(0, A.r.v), rb: Math.max(0, B.r.v), melt: 26, edge: Math.max(0, edge.v), wall: wall(), dark: dark.v,
+    orb: [orb.x.v, orb.y.v, R, Math.min(1, Math.max(0, orb.awake.v))], sound: [calm ? 0 : performance.now() / 1000, loud, orb.spin, orb.free ? 0 : 1],
+  });
+  $('#orb').style.cssText = R > 16 ? `visibility:visible;transform:translate(${orb.x.v - R}px,${orb.y.v - R}px);width:${2 * R}px;height:${2 * R}px` : 'visibility:hidden';
   for (const [el, e, r] of [[main, a, A.r.v], [drop, b, B.r.v]]) {
     const [w, h] = [e[2] - e[0], e[3] - e[1]];
     const s = el.style;
@@ -77,43 +103,65 @@ function paint() {
   }
 }
 
-/** Tells Rust where the glass is, so clicks elsewhere reach the app underneath. */
-told = '';
+/** Tells Rust where the glass is going, so clicks elsewhere reach the app underneath. */
 function report() {
   const rects = [A, B].map(s => s.e.map(e => Math.round(e.to))).filter(r => r[2] - r[0] > 2);
+  const R = Math.round(orb.R.to);
+  if (R > 2) {
+    const [x, y] = orb.free ? [orb.x.to, orb.y.to] : [(A.e[0].to + A.e[2].to) / 2, A.e[1].to - orb.lift.to];
+    rects.push(around(x, y, 2 * R, 2 * R).map(Math.round));
+  }
   const key = JSON.stringify(rects);
   if (key !== told) { told = key; invoke('solid', { rects }); }
+}
+
+// ---------- the listening moon ----------
+
+/** It rises from behind the bar, and wakes from the logo's crescent into a full moon. */
+function rise() {
+  if (orb.free) orb.free = false;
+  if (orb.R.to < 1) { snap(orb.lift, -20); snap(orb.awake, 0); }
+  aim(orb.lift, 16, 190, 17); aim(orb.R, 33, 190, 17); aim(orb.awake, 1, 26, 10);
+  report();
+}
+function sink() {
+  if (orb.free) { aim(orb.R, 0, 260, 32); } else { aim(orb.lift, -24, 260, 30); aim(orb.R, 0, 320, 34); }
+  aim(orb.awake, 0, 120, 22);
+  report();
 }
 
 // ---------- the waves: Moonwalk on the left, you on the right ----------
 
 const past = { moon: Array(40).fill(0), you: Array(40).fill(0) };
 let beat = 0;
+level.now = { moon: 0, you: 0 };
 function waves() {
-  const now = level();
-  const live = talking() || listening();
+  const now = level.now = level();
+  const live = talking() || hearing();
+  if (!calm) orb.spin += .003 + now.you * .012;
   if (++beat % 2 === 0) for (const who of ['moon', 'you']) { past[who].unshift(now[who]); past[who].pop(); }
   const calmYet = !live && past.moon.every(v => v < .02) && past.you.every(v => v < .02);
   if (calmYet) for (const who of ['moon', 'you']) past[who].fill(0);
-  for (const c of document.querySelectorAll('#wave, .s2 #said canvas')) {
-    const w = c.clientWidth, h = c.clientHeight, d = Math.min(devicePixelRatio, 2);
+  for (const c of document.querySelectorAll('#wave, #meter, .s2 #said canvas')) {
+    const tall = c.clientHeight > c.clientWidth, d = Math.min(devicePixelRatio, 2);
+    const w = Math.max(c.clientWidth, c.clientHeight), h = Math.min(c.clientWidth, c.clientHeight);
     if (!w) continue;
-    if (c.width !== w * d) { c.width = w * d; c.height = h * d; }
+    if (c.width !== c.clientWidth * d || c.height !== c.clientHeight * d) { c.width = c.clientWidth * d; c.height = c.clientHeight * d; }
     const g = c.getContext('2d');
-    g.setTransform(d, 0, 0, d, 0, 0);
+    tall ? g.setTransform(0, d, d, 0, 0, 0) : g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, w, h);
     const gap = 6, n = Math.floor(w / gap / 2);
     for (let i = 0; i < n; i++) {
       for (const [who, side, ink] of [['moon', -1, '#fff'], ['you', 1, '#9fb8ff']]) {
-        const v = past[who][i], tall = 3 + v * (h - 3) * (1 - i / n * .45), x = w / 2 + side * (i + .5) * gap;
+        const v = past[who][i], high = 3 + v * (h - 3) * (1 - i / n * .45), x = w / 2 + side * (i + .5) * gap;
         g.fillStyle = v > .02 ? ink : '#ffffff80';
         g.beginPath();
-        g.roundRect(x - 1.5, (h - tall) / 2, 3, tall, 1.5);
+        g.roundRect(x - 1.5, (h - high) / 2, 3, high, 1.5);
         g.fill();
       }
     }
   }
-  return !calmYet || live;
+  return !calmYet || live || orb.R.v > 1;
 }
 
 // ---------- views ----------
@@ -125,13 +173,14 @@ async function lookBehind() {
   wake();
 }
 
-// Sizes of the bar. Only the island floats free of the screen's edge.
+// Sizes of the bar. With a gap it floats free of the screen's edge. While it listens there is room above for the moon.
 const MODES = {
   idle: { w: 216, row: 36, r: 18 },
   status: { w: 340, row: 40, r: 20 },
   words: { w: 440, row: 40, r: 26 },
   ask: { w: 440, row: 40, r: 28 },
-  island: { w: 560, row: 62, r: 31, y: 14 },
+  island: { w: 560, row: 62, r: 31, gap: 14 },
+  listening: { w: 236, row: 54, r: 27, gap: 14, above: 48 },
 };
 let mode = 'idle';
 function be(next, words, pace = 1) {
@@ -140,17 +189,33 @@ function be(next, words, pace = 1) {
   if (words !== undefined) { $('#words').textContent = words; bar.classList.toggle('reply', !!words); }
   bar.dataset.mode = next;
   bar.style.setProperty('--row', `${m.row}px`);
+  if (next !== 'ask' && next !== 'words') needsYou(false);
   const said = $('#words'), extras = $('#yesno');
   // Measure at the final width, whatever width the glass has right now.
   bar.style.width = `${m.w}px`;
   const h = m.row + said.offsetHeight + extras.offsetHeight;
   bar.style.width = '';
-  const floating = next === 'island';
-  // The notch hangs from above the screen, so its top corners never show.
-  flow(A, { y: floating ? m.y : -24, w: m.w, h: floating ? h : h + 24, r: floating && h > m.row ? 30 : m.r }, pace);
+  const floating = m.gap !== undefined;
+  const place = next === 'idle' && sideways() ? dock(40, 190) : dock(m.w, h, floating ? m.gap + (side === 'top' ? m.above || 0 : 0) : undefined);
+  flow(A, place, floating && h > m.row ? 30 : m.r, pace);
   main.classList.toggle('hung', !floating);
+  next === 'listening' ? rise() : sink();
   aim(edge, floating ? 0 : 1, 260, 32);
   aim(dark, next === 'idle' || next === 'status' ? .93 : .5, 90, 19);
+}
+
+/** A little "!" on the bar. If you haven't noticed after a while, it nudges. */
+let nudging = 0;
+function needsYou(yes) {
+  clearInterval(nudging);
+  bar.classList.toggle('needs', yes);
+  if (!yes || calm) return;
+  nudging = setInterval(() => {
+    const [x, y] = wall(), i = x ? 0 : 1, by = (x || y) * 260;
+    A.e[i].speed += by; A.e[i + 2].speed += by;
+    $('#need').animate([{ rotate: '0deg' }, { rotate: '-16deg' }, { rotate: '13deg' }, { rotate: '-7deg' }, { rotate: '0deg' }], { duration: 520 });
+    wake();
+  }, 4000);
 }
 
 // ---------- opening ----------
@@ -159,20 +224,22 @@ let state;
 async function opening() {
   resize();
   await document.fonts.ready;
-  const mid = innerHeight / 2;
-  for (const [i, v] of [cx(), mid, cx(), mid].entries()) snap(A.e[i], v);
+  pinned = anchor();
+  middle(0, 0).forEach((v, i) => snap(A.e[i], v));
   snap(dark, .93);
   await lookBehind();
   show(main, 'splash');
-  flow(A, { y: mid - 92, w: 184, h: 184, r: 92 }, .55);
+  flow(A, middle(184, 184), 92, .55);
   const progress = v => $('#splash').style.setProperty('--load', `${v}%`);
   progress(18);
-  const jobs = [invoke('start').then(s => { state = s; }), ...['intro-1', 'intro-2', 'intro-3', 'intro-4', 'intro-5', 'hello-1', 'done', 'stopped', 'confirm', 'offline'].map(load)];
+  const jobs = [invoke('start').then(s => { state = s; }), loadMoon(), ...['intro-1', 'intro-2', 'intro-3', 'intro-4', 'intro-5', 'hello-1', 'done', 'stopped', 'confirm', 'offline'].map(load)];
   let done = 0;
   jobs.forEach(j => j.catch(() => {}).then(() => progress(18 + 82 * ++done / jobs.length)));
   await Promise.all([Promise.allSettled(jobs), wait(1300)]);
   await wait(350);
   state ||= { settings: { voice: true, met: false }, providers: [], error: 'offline' };
+  liveOn(state.settings.side || 'top');
+  useMicrophone(state.settings.mic || '');
   if (!state.user) { grow(); await door(); }
   if (state.settings.met) return home();
   grow();
@@ -181,7 +248,8 @@ async function opening() {
 
 function grow() {
   aim(dark, .52, 60, 16);
-  flow(A, { y: innerHeight / 2 - 280, w: 880, h: 560, r: 44 }, .5);
+  sink();
+  flow(A, middle(880, 560), 44, .5);
 }
 
 const PLAIN = { offline: 'I can’t reach the moon. Check your internet.' };
@@ -198,19 +266,86 @@ function door() {
     };
     fill();
     $('#retry').onclick = async () => { state = await invoke('start'); state.user ? enter() : fill(); };
+    let asked = 0;
+    const back = async note => {
+      stopWaiting();
+      await lookBehind();
+      $('#note').textContent = note;
+      grow();
+      show(main, 'door');
+    };
     document.querySelectorAll('[data-provider]').forEach(b => b.onclick = async () => {
-      $('#door').classList.add('waiting');
-      $('#note').textContent = 'Finish signing in in your browser.';
+      const mine = ++asked;
+      waitOutside(() => back('Still signing in? Finish in your browser, or start again.'));
       try {
         state.user = await invoke('sign_in', { provider: b.dataset.provider });
+        stopWaiting();
+        if (outside) await landed();
         enter();
       } catch (e) {
-        if (e === 'replaced') return;
-        $('#note').textContent = plain(e);
+        if (mine === asked && e !== 'replaced') back(plain(e));
       }
-      $('#door').classList.remove('waiting');
     });
+    $('#leave').onclick = goodbye;
   });
+}
+
+// ---------- out of the way: a little moon that waits in the corner while you sign in ----------
+
+let outside = false, hops = 0;
+const corner = () => [innerWidth - 92, innerHeight - 92];
+function free([x, y], R) {
+  if (!orb.free) { snap(orb.x, x); snap(orb.y, y); }
+  orb.free = true;
+  aim(orb.R, R, 170, 17);
+}
+function waitOutside(back) {
+  const [x, y] = [(A.e[0].v + A.e[2].v) / 2, (A.e[1].v + A.e[3].v) / 2];
+  outside = true;
+  show(main, '');
+  free([x, y], 30);
+  aim(orb.awake, 1, 30, 11);
+  const to = corner();
+  flow(A, around(...to, 0, 0), 0, .55);
+  aim(orb.x, to[0], 70, 15); aim(orb.y, to[1], 70, 15);
+  report();
+  clearInterval(hops);
+  if (!calm) hops = setInterval(() => { orb.y.k = 210; orb.y.c = 11; orb.y.speed = -640; wake(); }, 2600);
+  $('#orb').classList.add('waiting');
+  $('#orb').ariaLabel = 'Back to signing in';
+  $('#orb').onclick = back;
+}
+function stopWaiting() { clearInterval(hops); $('#orb').classList.remove('waiting'); $('#orb').onclick = null; }
+/** You're in: one happy jump before it moves on. */
+async function landed() {
+  outside = false;
+  orb.y.k = 120; orb.y.c = 11; orb.y.speed = -1500;
+  wake();
+  await wait(620);
+}
+
+/** Pulls itself off the screen's edge, looks at you once, wanes, and is gone. */
+async function goodbye() {
+  living = false;
+  turn++;
+  hush(); stopListening(); stopWaiting(); waitForName(null);
+  closeDrop();
+  show(main, '');
+  const from = [(A.e[0].to + A.e[2].to) / 2, (A.e[1].to + A.e[3].to) / 2], [nx, ny] = wall();
+  const big = A.e[2].to - A.e[0].to > 600; // leaving from the sign-in window
+  const to = big ? from : [from[0] + nx * 86, from[1] + ny * 86];
+  free(from, 32);
+  aim(orb.awake, 1, 60, 15);
+  flow(A, around(...from, 0, 0), 0, big ? .8 : .6);
+  aim(edge, 0, 200, 28);
+  aim(orb.x, to[0], 120, 13); aim(orb.y, to[1], 120, 13);
+  await wait(950);
+  aim(orb.awake, 0, 60, 16);
+  await wait(620);
+  aim(orb.R, 0, 90, 18);
+  if (!big) { aim(orb.x, from[0] - nx * 90, 70, 12); aim(orb.y, from[1] - ny * 90, 70, 12); }
+  await wait(480);
+  invoke('quit');
 }
 
 // ---------- Moonwalk's cursor ----------
@@ -259,14 +394,14 @@ async function intro() {
   const esc = e => { if (e.key === 'Escape') skip(); };
   addEventListener('keydown', esc);
   const pause = ms => Promise.race([wait(ms), skipping]);
-  const scene = async (n, words, act) => {
+  const scene = async (n, words, act, quiet) => {
     if (skipped) return;
     stage.className = `view on s${n}`;
     line.className = '';
     line.replaceChildren(...words.split(' ').map((w, i) => Object.assign(document.createElement('span'), { textContent: w + ' ', style: `transition-delay:${i * 95}ms` })));
     line.offsetWidth;
     line.className = 'in';
-    const voice = state.settings.voice ? play(`intro-${n}`).catch(() => {}) : wait(2400);
+    const voice = state.settings.voice && !quiet ? play(`intro-${n}`).catch(() => {}) : wait(2400);
     wake();
     await Promise.race([Promise.all([voice, act?.()]), skipping]);
     await pause(380);
@@ -300,15 +435,15 @@ async function intro() {
   });
   if (!skipped) {
     // The last line plays while the whole window pours itself into the top of the screen.
-    await scene(5, 'I live up here.', async () => {
+    await scene(5, side === 'top' ? 'I live up here.' : 'I live over here.', async () => {
       await pause(1150);
       for (const key of document.querySelectorAll('kbd')) { key.classList.add('down'); await pause(430); }
       await pause(250);
-    });
+    }, side !== 'top');
   }
   removeEventListener('keydown', esc);
   document.querySelectorAll('kbd').forEach(k => k.classList.remove('down'));
-  if (!state.settings.met) { state.settings.met = true; invoke('set', { name: 'met', on: true }).catch(() => {}); }
+  if (!state.settings.met) { state.settings.met = true; invoke('set', { name: 'met', value: true }).catch(() => {}); }
   await home();
 }
 
@@ -320,11 +455,13 @@ async function home() {
   await wait(1250);
   await invoke('stage', { size: 'home' });
   living = true;
-  if (!window.shortcutWorks) return caption('Another app is using Ctrl + Shift + Space, so tap me up here instead.', 4500);
+  outside = false;
+  guard();
+  if (!window.shortcutWorks) return caption('Another app is using Ctrl + Shift + Space, so tap me instead.', 4500);
   if (state.settings.voice) { play('hello-1').catch(() => {}); wake(); }
   await openIsland(state.user?.name ? `Hey, ${state.user.name}. What are we doing?` : 'Hey. What are we doing?', false);
 }
-addEventListener('resize', () => { recentre(); resize(); paint(); wake(); });
+addEventListener('resize', () => { recentre(); resize(); report(); paint(); wake(); });
 
 // ---------- talking to it ----------
 
@@ -337,37 +474,40 @@ async function openIsland(hint = 'What do you want done?', hear = true) {
   closeDrop();
   await lookBehind();
   text.value = '';
-  text.placeholder = hint;
-  be('island', '');
-  goButton();
+  if (hear) hearYou();
+  else { text.placeholder = hint; be('island', ''); goButton(); }
   await invoke('focus').catch(() => {});
   text.focus();
-  if (hear) hearYou();
 }
+
+// The name can end up at the start of the recording.
+const withoutName = said => said.replace(/^\W*(?:(?:hey|hi|hello|ok|okay)\W+)?(?:moon\W?)?walk\b\W*/i, '');
 
 async function hearYou() {
   const mine = ++turn;
   hush();
-  text.placeholder = 'I’m listening…';
+  const type = hint => { text.placeholder = hint; be('island', ''); goButton(); };
+  text.placeholder = 'Listening';
+  be('listening', '');
   let recording;
   try {
     const promise = listen();
-    setTimeout(() => { goButton(); wake(); }, 120);
+    goButton();
     recording = await promise;
   } catch {
-    if (mine === turn) text.placeholder = 'No microphone. Type to me instead.';
-    return goButton();
+    if (mine === turn) type('No microphone. Type to me instead.');
+    return;
   }
   if (mine !== turn) return;
-  goButton();
-  if (!recording) { text.placeholder = 'What do you want done?'; return; }
+  if (!recording) return type('What do you want done?');
   text.placeholder = 'Got it…';
+  goButton();
+  aim(orb.awake, 0, 40, 13);
   try {
-    const heard = await invoke('listen', recording);
-    if (mine !== turn || text.value) return;
-    if (heard) return send(heard);
-    text.placeholder = 'I didn’t catch that. Say it again?';
-  } catch (e) { if (mine === turn) be('island', plain(e)); }
+    const heard = withoutName(await invoke('listen', recording));
+    if (mine !== turn) return;
+    heard ? send(heard) : type('I didn’t catch that. Say it again?');
+  } catch (e) { if (mine === turn) { type('Type to me instead.'); be('island', plain(e)); } }
 }
 
 async function send(words) {
@@ -388,7 +528,7 @@ async function send(words) {
   if (failed === 'stopped' || failed === 'declined') return be('idle', '');
   if (failed === 'grabbed') { clip('stopped'); return caption('You’ve got the mouse. I’ve stopped.', 2600); }
   if (failed === 'offline') clip('offline');
-  if (failed) return caption(plain(failed), 6000);
+  if (failed) return caption(plain(failed), 6000, true);
   if (!said) { clip('done'); said = 'Done.'; }
   await caption(said, 1400 + said.length * 45);
 }
@@ -403,11 +543,12 @@ function speak(words) {
 }
 
 /** Shows words under the bar, then tidies itself away. */
-async function caption(words, least) {
+async function caption(words, least, needs = false) {
   const mine = turn;
   await lookBehind();
   $('#status').textContent = '';
   be('words', words);
+  needsYou(needs);
   await Promise.all([wait(least), Promise.race([saying, wait(30000)])]);
   await wait(500);
   // Still reading? It waits until the mouse leaves.
@@ -420,16 +561,17 @@ function closeIsland() { turn++; stopListening(); text.blur(); be('idle', ''); }
 function summon() {
   if (!living) return;
   if (working) return invoke('stop');
-  mode === 'island' ? closeIsland() : openIsland();
+  mode === 'island' || mode === 'listening' ? closeIsland() : openIsland();
 }
 
 on('moon', ({ payload: p }) => {
   if (p.kind === 'summon') return summon();
+  if (p.kind === 'named') { if (living && !listening()) working ? invoke('stop') : openIsland(); return; }
   if (!working) return;
   if (p.kind === 'thinking') bar.classList.add('thinking');
   if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = p.text; if (mode !== 'status') be('status', ''); }
   if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
-  if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = 'Your call'; clip('confirm'); lookBehind().then(() => { be('ask', p.text); invoke('focus'); $('#no').focus(); }); }
+  if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = 'Your call'; clip('confirm'); lookBehind().then(() => { be('ask', p.text); needsYou(true); invoke('focus'); $('#no').focus(); }); }
 });
 
 const answer = yes => { invoke('answer', { yes }); $('#status').textContent = yes ? 'On it' : 'Leaving it'; be('status', ''); };
@@ -438,54 +580,77 @@ $('#no').onclick = () => answer(false);
 $('#open').onclick = summon;
 $('#row').onsubmit = e => {
   e.preventDefault();
-  if (mode !== 'island') return;
+  if (mode !== 'island' && mode !== 'listening') return;
   if (text.value.trim()) send(text.value.trim());
   else if (listening()) stopListening(true);
   else hearYou();
 };
-text.oninput = () => { if (listening()) { turn++; stopListening(); } hush(); goButton(); };
+// Start typing and it makes room.
+text.oninput = () => {
+  if (mode === 'listening') { turn++; stopListening(); text.placeholder = 'What do you want done?'; be('island', ''); }
+  hush();
+  goButton();
+};
+$('#orb').addEventListener('click', () => { if (mode === 'listening' && living) closeIsland(); });
 addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !living) return;
   if (dropped) return closeDrop();
   if (mode === 'ask') return answer(false);
-  if (mode === 'island' || mode === 'words') closeIsland();
+  if (['island', 'listening', 'words'].includes(mode)) closeIsland();
 });
 
 // ---------- the drop: options and usage ----------
 
 let dropped = null;
-const PANEL = { options: 330, usage: 300 };
-const moonAt = () => A.e[0].to + (mode === 'island' ? 28 : 25) - cx();
-const under = () => A.e[3].to + 12;
+const PANEL = { options: 474, usage: 300, mic: 0 };
+/** The middle of the moon on the bar. */
+function moonAt() {
+  const [l, t, r, b] = A.e.map(e => e.to), row = MODES[mode].row / 2;
+  if (sideways()) return [side === 'left' ? 20 : r - 44 + (r > innerWidth ? 0 : 24), t + 25];
+  return [l + (mode === 'island' ? 28 : 25), side === 'bottom' ? innerHeight - (b > innerHeight ? 0 : 14) - row : (t < 0 ? 0 : t) + row];
+}
+/** Next to the bar, on the side that faces the screen. `along` is how far from its middle. */
+function beside(w, h, along = 0) {
+  const [l, t, r, b] = A.e.map(e => e.to), [x, y] = anchor();
+  if (side === 'top') return [x + along - w / 2, b + 12, x + along + w / 2, b + 12 + h];
+  if (side === 'bottom') return [x + along - w / 2, t - 12 - h, x + along + w / 2, t - 12];
+  if (side === 'left') return [r + 12, y + along - h / 2, r + 12 + w, y + along + h / 2];
+  return [l - 12 - w, y + along - h / 2, l - 12, y + along + h / 2];
+}
 
 function closeDrop() {
   if (!dropped) return;
   dropped = null;
+  tryMicrophone(false);
   $('#moon').ariaExpanded = 'false';
   show(drop, '');
-  // Poured back up into the bar
-  flow(B, { x: moonAt(), y: A.e[3].to - 18, w: 0, h: 0, r: 0 }, 1.6);
+  // Poured back into the bar
+  flow(B, around(...moonAt(), 0, 0), 0, 1.6);
 }
 
 $('#moon').onclick = async () => {
   if (dropped) return closeDrop();
   if (mode === 'island') { turn++; stopListening(); }
   dropped = 'pill';
+  if (sideways() && mode !== 'idle') be('idle', '');
   await lookBehind();
   $('#moon').ariaExpanded = 'true';
-  const [x, y] = [cx() + moonAt(), A.e[3].v - 20];
-  for (const [i, v] of [x - 9, y, x + 9, y + 18].entries()) snap(B.e[i], v);
+  const at = moonAt(), [x, y] = anchor();
+  around(...at, 18, 18).forEach((v, i) => snap(B.e[i], v));
   snap(B.r, 9);
   show(drop, 'options');
   aim(dark, .5, 90, 19);
-  flow(B, { x: moonAt() + 34, y: under(), w: 118, h: 42, r: 21 });
+  flow(B, beside(118, 42, sideways() ? at[1] - y : at[0] + 34 - x), 21);
 };
 $('#options').onclick = () => { dropped = 'panel'; show(drop, 'panel'); tab('options'); };
 
 async function tab(name) {
-  for (const t of ['options', 'usage']) { $(`#t-${t}`).ariaSelected = String(t === name); $(`#p-${t}`).inert = t !== name; }
-  flow(B, { x: 0, y: under(), w: 340, h: PANEL[name], r: 34 });
+  for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && name === 'mic'));
+  for (const t of ['options', 'usage', 'mic']) $(`#p-${t}`).inert = t !== name;
+  flow(B, beside(340, PANEL[name]), 34);
+  if (name !== 'mic') tryMicrophone(false);
   if (name === 'options') return switches();
+  if (name === 'mic') return;
   $('#left').textContent = '';
   $('#spent').textContent = '…';
   try {
@@ -508,20 +673,87 @@ function phase(part) {
 function switches() {
   document.querySelectorAll('[role=switch]').forEach(s => { s.ariaChecked = String(s.dataset.set === 'autostart' ? state.autostart : state.settings[s.dataset.set]); });
   $('#who').textContent = state.user?.email || '';
+  $('#mic-name').textContent = state.settings.mic || 'Same as Windows';
+  document.querySelectorAll('[data-side]:not(#bar)').forEach(b => { b.ariaChecked = String(b.dataset.side === side); });
 }
 document.querySelectorAll('[role=switch]').forEach(s => s.onclick = async () => {
   const name = s.dataset.set, value = s.ariaChecked !== 'true';
-  try { await invoke('set', { name, on: value }); } catch { return; }
+  s.ariaChecked = String(value);
+  try { await invoke('set', { name, value }); } catch { return switches(); }
   name === 'autostart' ? state.autostart = value : state.settings[name] = value;
   if (name === 'voice' && !value) hush();
+  if (name === 'wake') await guard();
   switches();
 });
+
+/** Listens for "Hey Moonwalk", if you asked it to. */
+async function guard() {
+  const wanted = living && state.settings.wake;
+  $('#wake-note').textContent = '';
+  try { await waitForName(wanted ? sound => invoke('hear', sound).catch(() => {}) : null); }
+  catch { $('#wake-note').textContent = 'No microphone'; }
+}
+
+$('#mic-row').onclick = async () => {
+  // Windows only tells their names once a microphone has been opened.
+  let problem = '';
+  const opening = tryMicrophone(true).catch(() => { problem = 'I can’t hear that one. Is it plugged in?'; });
+  await Promise.race([opening, wait(1500)]);
+  wake();
+  if (dropped !== 'panel') return tryMicrophone(false);
+  const names = await microphones().catch(() => []);
+  const list = $('#mics');
+  const draw = () => {
+    list.replaceChildren(...['', ...names].map(name => {
+      const b = Object.assign(document.createElement('button'), { textContent: name || 'Same as Windows', role: 'radio', ariaChecked: String(name === (state.settings.mic || '')) });
+      b.onclick = async () => {
+        try { await invoke('set', { name: 'mic', value: name }); } catch { return; }
+        state.settings.mic = name;
+        useMicrophone(name);
+        draw();
+      };
+      return b;
+    }));
+    $('#mic-note').textContent = problem || (names.length ? 'Say something.' : 'I can’t find a microphone.');
+  };
+  draw();
+  PANEL.mic = 158 + Math.min(5, names.length + 1) * 46;
+  tab('mic');
+};
+
+/** Lets go of one edge of the screen and pours itself onto another. */
+async function moveTo(where) {
+  if (where === side || !living) return;
+  living = false;
+  closeDrop();
+  if (mode !== 'idle') { turn++; stopListening(); text.blur(); be('idle', ''); }
+  await wait(320);
+  await invoke('stage', { size: 'full' });
+  await wait(140);
+  await lookBehind();
+  // off the old edge first
+  aim(edge, 0, 420, 40);
+  flow(A, dock(84, 84, 40), 42, .9);
+  show(main, '');
+  await wait(300);
+  await invoke('set', { name: 'side', value: where }).catch(() => {});
+  state.settings.side = where;
+  liveOn(where);
+  be('idle', '', .5);
+  await wait(420);
+  show(main, 'bar');
+  await wait(900);
+  await invoke('stage', { size: 'home' });
+  living = true;
+  if (where === 'bottom') caption('The bottom? Bold.', 1700);
+}
+document.querySelectorAll('button[data-side]').forEach(b => { b.onclick = () => moveTo(b.dataset.side); });
 
 async function backToStage() {
   closeDrop();
   living = false;
   turn++;
-  hush(); stopListening();
+  hush(); stopListening(); guard();
   be('idle', '');
   await wait(450);
   await invoke('stage', { size: 'full' });
@@ -538,6 +770,6 @@ $('#out').onclick = async () => {
   if (!state.user) await door();
   await home();
 };
-$('#quit').onclick = () => invoke('quit');
+$('#quit').onclick = goodbye;
 
 opening();

@@ -1,0 +1,3 @@
+# One exe that needs nothing else installed. The wake word library is built this way too.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

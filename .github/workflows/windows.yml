@@ -23,6 +23,15 @@ jobs:
             ~/.cargo/registry
             app/target
           key: windows-${{ hashFiles('app/Cargo.lock') }}
+      - name: Fetch the wake word engine, and check it is the one we tested
+        shell: pwsh
+        run: |
+          $name = 'sherpa-onnx-v2.0.4-win-x64-static-MT-Release-lib.tar.bz2'
+          $folder = "$env:RUNNER_TEMP/engine"
+          New-Item -ItemType Directory $folder | Out-Null
+          Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$name" -OutFile "$folder/$name"
+          if ((Get-FileHash "$folder/$name").Hash -ne 'e20324f24f74efd6977b7b17bd21f0304e019c49f57f03fc81b40302c29a2be3') { throw 'The engine is not the one we tested.' }
+          "SHERPA_ONNX_ARCHIVE_DIR=$folder" >> $env:GITHUB_ENV
       - run: cargo build --release --locked
       - run: cargo test --release --locked -- --nocapture --test-threads=1
       - name: Open it, and measure it

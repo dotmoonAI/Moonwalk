@@ -21,6 +21,8 @@
       <button data-provider="github" hidden>Continue with GitHub</button>
       <button id="retry" hidden>Try again</button>
     </div>
+    <button id="leave">Not now</button>
+    <small class="by">Made by DotMoon</small>
   </section>
 
   <section id="intro" class="view">
@@ -46,6 +48,7 @@
       <span id="status" role="status"></span>
       <input id="text" aria-label="Tell Moonwalk what you want done" autocomplete="off" maxlength="4000">
       <canvas id="wave" aria-hidden="true"></canvas>
+      <b id="need" aria-hidden="true">!</b>
       <button id="go" aria-label="Talk"><svg viewBox="0 0 24 24"><path class="mic" d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/><path class="send" d="M12 19V5M6 11l6-6 6 6"/><path class="halt" d="M8 8h8v8H8z"/></svg></button>
     </form>
     <p id="words" role="log"></p>
@@ -53,16 +56,27 @@
   </section>
 </main>
 
+<button id="orb" aria-label="Stop listening"><b aria-hidden="true">!</b></button>
+
 <aside id="drop" class="shape">
   <button id="options" class="view">Options</button>
   <section id="panel" class="view" aria-label="Moonwalk settings">
     <nav role="tablist"><button role="tab" id="t-options" aria-controls="p-options">Options</button><button role="tab" id="t-usage" aria-controls="p-usage">Usage</button></nav>
     <div id="p-options" role="tabpanel">
       <button role="switch" data-set="voice"><span>Speak out loud</span><i></i></button>
+      <button role="switch" data-set="wake"><span>Answer to “Hey Moonwalk”</span><small id="wake-note"></small><i></i></button>
       <button role="switch" data-set="autostart"><span>Open with Windows</span><i></i></button>
+      <button id="mic-row"><span>Microphone</span><small id="mic-name"></small></button>
+      <div class="line"><span id="lives">Lives on the</span><div id="sides" role="radiogroup" aria-labelledby="lives"><button role="radio" data-side="top" aria-label="Top" title="Top"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="4"/><rect class="at" x="8.5" y="4.5" width="7" height="3" rx="1.5"/></svg></button><button role="radio" data-side="left" aria-label="Left" title="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="4"/><rect class="at" x="3" y="8.5" width="3" height="7" rx="1.5"/></svg></button><button role="radio" data-side="right" aria-label="Right" title="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="4"/><rect class="at" x="18" y="8.5" width="3" height="7" rx="1.5"/></svg></button><button role="radio" data-side="bottom" aria-label="Bottom" title="Bottom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="4"/><rect class="at" x="8.5" y="16.5" width="7" height="3" rx="1.5"/></svg></button></div></div>
       <button id="replay"><span>Play the intro again</span></button>
       <button id="out"><span>Sign out</span><small id="who"></small></button>
       <button id="quit"><span>Quit Moonwalk</span></button>
+      <small class="by">Made by DotMoon</small>
+    </div>
+    <div id="p-mic" role="tabpanel" aria-label="Microphone">
+      <div id="mics" role="radiogroup" aria-label="Microphone"></div>
+      <canvas id="meter" aria-hidden="true"></canvas>
+      <p id="mic-note" role="status"></p>
     </div>
     <div id="p-usage" role="tabpanel">
       <svg id="phase" viewBox="-52 -52 104 104" aria-hidden="true"><circle r="50"/><path/></svg>

@@ -16,7 +16,9 @@ Made by [DotMoon](https://moonwalk-omega.vercel.app) · [Meet Moonwalk](https://
 
 ## What it does
 
-- **Lives at the top of your screen.** A small liquid-glass notch that opens when you need it. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd>, or tap it.
+- **Lives on the edge of your screen.** A small liquid-glass notch that opens when you need it. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd>, or tap it. Top, left, right or bottom: you choose.
+- **Answers to its name.** Turn on “Hey Moonwalk” in Options. Your computer listens for the name by itself, and nothing you say is sent anywhere until you've called it.
+- **Shows when it needs you.** A little “!” appears on the notch when something is your call.
 - **Talk or type.** It listens until you pause. No microphone? Just type.
 - **Has its own cursor.** A little crescent does the work, and your mouse stays where you left it whenever the app allows.
 - **Lets go.** Grab the mouse and it stops.

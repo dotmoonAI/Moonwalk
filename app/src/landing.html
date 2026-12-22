@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{title}} · Moonwalk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cmask id='m'%3E%3Ccircle r='10' fill='%23fff'/%3E%3Ccircle cx='3.7' cy='-3.9' r='8.3'/%3E%3C/mask%3E%3Ccircle r='10' fill='%23888' mask='url(%23m)'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;src:url(data:font/woff2;base64,{{font}}) format("woff2")}
+*{margin:0}
+html{background:#000;color:#fff;color-scheme:dark;font:500 19px/1.45 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{height:100vh;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+main{position:fixed;inset:auto 0 max(9vh,48px);text-align:center;padding:0 24px}
+h1{font-size:clamp(52px,9vw,124px);font-weight:600;letter-spacing:-.045em;line-height:1}
+h1 span{display:inline-block;white-space:pre;animation:rise 1s calc(1.15s + var(--i)*.11s) cubic-bezier(.2,.8,.2,1) both}
+p{color:#c9c9cf;margin-top:16px;animation:rise 1s 1.9s cubic-bezier(.2,.8,.2,1) both}
+small{position:fixed;left:0;right:0;top:32px;text-align:center;font-size:14px;color:#ffffff80;animation:rise 1s 2.3s both}
+@keyframes rise{from{opacity:0;translate:0 .4em;filter:blur(12px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<body data-state="{{state}}">
+<canvas aria-hidden="true"></canvas>
+<small>Moonwalk, made by DotMoon</small>
+<main><h1 aria-label="{{title}}"></h1><p>{{text}}</p></main>
+<script type="module">
+history.replaceState(null, '', '/'); // the sign-in code has been used, so it leaves the address bar
+/*MOON*/
+const heading = document.querySelector('h1'), canvas = document.querySelector('canvas');
+heading.append(...heading.getAttribute('aria-label').split(' ').map((w, i) => Object.assign(document.createElement('span'), { textContent: (i ? ' ' : '') + w, style: `--i:${i}`, ariaHidden: 'true' })));
+const worked = document.body.dataset.state === 'in', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+if (gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, `#version 300 es
+in vec2 v; void main() { gl_Position = vec4(v, 0., 1.); }`], [gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; precision highp sampler2D;
+out vec4 result;
+uniform vec4 at;      // the moon: centre x, y, radius, how full
+uniform vec4 now;     // seconds, turn, pixels per point, how far the light has spread
+uniform vec2 size;
+${MOON}
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, size.y * now.z - gl_FragCoord.y) / now.z, v = p - at.xy;
+  float l = length(v), out_ = max(l - at.z, 0.) / at.z;
+  vec3 c = vec3(0.);
+  for (float i = 0.; i < 3.; i++) {
+    float s = 70. + i * 58.; vec2 q = (p + vec2(now.x * (1.5 + i), 0.)) / s, id = floor(q), f = fract(q) - .5;
+    float h = hash(id + i * 31.); vec2 o = vec2(hash(id + 3.1), hash(id + 8.7)) - .5;
+    c += smoothstep(1.1, .1, length(f - o * .8) * s) * step(.72, h) * (.2 + .7 * hash(id + 5.)) * (.75 + .25 * sin(now.x * 1.3 + h * 90.));
+  }
+  c *= now.w;
+  c += vec3(.58, .72, 1.) * (exp(-out_ * 2.6) * .10 + exp(-out_ * 12.) * .10) * at.w * now.w;      // moonlight
+  float ring = out_ * at.z - now.x * 420.;                                                         // a wave of light as it arrives
+  c += vec3(.70, .82, 1.) * exp(-ring * ring / 2600.) * .13 * exp(-now.x * .9) * at.w;
+  vec4 m = moon(v, at.z, at.w, now.y, now.z);
+  c = c * (1. - m.a) + m.rgb;
+  c += (hash(gl_FragCoord.xy) - .5) / 200.;
+  result = vec4(c, 1.);
+}`]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.bindAttribLocation(program, 0, 'v'); gl.linkProgram(program); gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const u = n => gl.getUniformLocation(program, n), [at, now, size] = ['at', 'now', 'size'].map(u);
+  gl.uniform1i(u('surface'), 1);
+  const bytes = Uint8Array.from(atob('{{surface}}'), c => c.charCodeAt(0));
+  await loadSurface(gl, new Blob([bytes], { type: 'image/webp' }), 1);
+  const ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
+  let start, lean = [0, 0], aim = [0, 0];
+  addEventListener('pointermove', e => { aim = [e.clientX / innerWidth - .5, e.clientY / innerHeight - .5]; });
+  const frame = time => {
+    start ??= time;
+    const t = calm ? 9 : (time - start) / 1000, d = Math.min(devicePixelRatio, 2), w = innerWidth, h = innerHeight;
+    if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); gl.viewport(0, 0, canvas.width, canvas.height); }
+    lean = lean.map((v, i) => v + (aim[i] - v) * .05);
+    // The logo's crescent rises, and the light slides across until the moon is full. If it failed, it stays a crescent.
+    const R = Math.min(w * .3, h * .27), up = 1 - Math.pow(1 - Math.min(1, t / 1.8), 4), full = worked ? ease((t - .5) / 2.6) : 0;
+    gl.uniform4f(at, w / 2 - lean[0] * 26, h * (1.25 - .87 * up) - lean[1] * 20, R, full);
+    gl.uniform4f(now, t, t * .06 - 1.1 + lean[0] * .35, d, ease(t / 2.2));
+    gl.uniform2f(size, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!calm) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+</script>

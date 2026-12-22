@@ -141,7 +141,7 @@ try {
     check('the voice reached the page', await ask(false, `heard.some(h => h.includes('"kind":"sound"'))`));
   });
   await scene('live, while you talk', async () => {
-    sh('input keyevent 3'); await wait(1500);
+    sh('input keyevent 3'); sh('am force-stop com.android.settings'); await wait(1500);
     seen.live.length = 0;
     // There is no microphone here, so the page hands over a recording the way it does with a real one.
     const say = more => ask(false, `__TAURI__.core.invoke('hear', { id: 9e12, ${more} }); 0`);
@@ -152,7 +152,7 @@ try {
     await say(`bytes: new Uint8Array(16000), speech: true`); await say(`end: true`);
     await until('it finishes', () => ask(false, `result === 'There’s your internet.'`), 20_000);
     check('it heard all of it, from the start', seen.live.find(x => x.tag === 'finished')?.sound === 48000, JSON.stringify(seen.live).slice(0, 800));
-    sh('input keyevent 3');
+    sh('input keyevent 3'); sh('am force-stop com.android.settings'); await wait(1500);
   });
   // From here on there is no live line, so the app has to manage without.
   live.on = false;

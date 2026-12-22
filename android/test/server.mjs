@@ -44,9 +44,9 @@ function answer(line) {
 function hear(line, m) {
   if (m.setup) return [{ setupComplete: {} }];
   const input = m.realtimeInput;
-  if (input?.activityStart) { line.sound = 0; line.text = ''; }
+  if (input?.activityStart) { if (line.tag === 'finished') line.done = []; line.sound = 0; line.text = ''; }
   if (input?.audio) line.sound += Buffer.from(input.audio.data, 'base64').length;
-  if (input?.text) { line.text = input.text; line.tag = input.text.match(/\[(.*?)\]/)[1]; if (line.tag === 'finished' && input.text.includes('They typed')) line.done = []; if (input.text.includes('Window: ')) line.screen = input.text.slice(input.text.indexOf('Window: ')); }
+  if (input?.text) { line.text = input.text; line.tag = input.text.match(/\[(.*?)\]/)[1]; if (input.text.includes('Window: ')) line.screen = input.text.slice(input.text.indexOf('Window: ')); }
   if (input?.activityEnd) { seen.live.push({ tag: line.tag, text: line.text, sound: line.sound }); return answer(line); }
   for (const f of m.toolResponse?.functionResponses ?? []) { line.done.push(f.name); seen.live.push({ did: f.name, result: f.response.result }); if (f.response.screen) line.screen = f.response.screen; return answer(line); }
 }

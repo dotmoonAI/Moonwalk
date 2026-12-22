@@ -10,6 +10,7 @@ mod net;
 mod os;
 mod safety;
 mod update;
+mod watch;
 mod words;
 
 use agent::{Control, Why};
@@ -26,7 +27,7 @@ use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewUrl, Webvi
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Once it lives on an edge of the screen, the window is only this big.
-const HOME: (f64, f64) = (760.0, 650.0);
+const HOME: (f64, f64) = (760.0, 700.0);
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -61,6 +62,7 @@ struct App {
     file: PathBuf,
     ear: Mutex<Option<ear::Ear>>,
     memory: Arc<memory::Memory>,
+    watches: Arc<watch::Watches>,
     /// What you said since it last updated its notes.
     unread: Mutex<Vec<String>>,
     /// Where the glass is, in window pixels. Clicks anywhere else go through.
@@ -108,6 +110,7 @@ async fn sign_in(app: AppHandle, state: State<'_, App>, provider: String) -> Rep
 #[tauri::command]
 async fn sign_out(state: State<'_, App>) -> Reply<()> {
     state.control.stop(Why::Asked);
+    state.watches.stop();
     state.chat.lock().unwrap().clear();
     state.unread.lock().unwrap().clear();
     state.lines.hang_up().await;
@@ -166,20 +169,39 @@ fn focus(app: AppHandle) -> Reply<()> {
     moon(&app)?.set_focus().map_err(|e| e.to_string())
 }
 
-/// Who is asking, as far as it may remember, and its notes about them.
-async fn known(state: &App) -> (Option<String>, memory::Notes, u64) {
+/// Who is asking, as far as it may remember, and its notes about them. Routines are there either way, because you asked for each of them.
+async fn known(state: &App) -> (Option<String>, memory::Notes, u64, agent::Kept) {
     let remembers = state.settings.lock().unwrap().memory;
-    let who = if remembers { state.net.who().await.ok() } else { None };
+    let who = state.net.who().await.ok();
+    let kept = agent::Kept { routines: who.as_ref().map(|w| state.memory.routines(w)).unwrap_or_default(), watching: state.watches.all() };
+    let who = who.filter(|_| remembers);
     let (notes, when) = who.as_ref().map(|w| state.memory.read(w)).unwrap_or_default();
-    (who, notes, when)
+    (who, notes, when, kept)
+}
+
+/// The jobs its hands have nothing to do with: routines, and keeping an eye on things.
+fn own(app: &AppHandle, who: Option<String>, chat: Vec<Value>, tell: agent::Say) -> agent::Own {
+    let app = app.clone();
+    Arc::new(move |step| {
+        let state = app.state::<App>();
+        let said = step.text.as_deref().unwrap_or("");
+        let me = || who.as_deref().ok_or("they are not signed in".to_string());
+        Some(match step.action.as_str() {
+            "save_routine" => me().and_then(|who| state.memory.save_routine(who, said)),
+            "forget_routine" => me().and_then(|who| state.memory.forget_routine(who, said)),
+            "tell_me_when" => state.watches.start(said, desktop::target(), state.desktop.clone(), state.net.clone(), chat.clone(), tell.clone()),
+            "stop_watching" => if state.watches.stop() { Ok("stopped".into()) } else { Err("there was nothing being watched".into()) },
+            _ => return None,
+        })
+    })
 }
 
 /// Opens the live line while you are still talking or typing.
 #[tauri::command]
 async fn warm(state: State<'_, App>, time: String) -> Reply<()> {
-    let (_, notes, _) = known(&state).await;
+    let (_, notes, _, kept) = known(&state).await;
     let chat = state.chat.lock().unwrap().clone();
-    state.lines.warm(&state.net, &agent::about(&notes, &chat, &time)).await;
+    state.lines.warm(&state.net, &agent::about(&notes, &kept, &chat, &time)).await;
     Ok(())
 }
 
@@ -198,18 +220,22 @@ fn talk(state: State<'_, App>, id: u64, bytes64: Option<String>, speech: Option<
 async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time: String) -> Reply<String> {
     os::allowed()?;
     let chat = state.chat.lock().unwrap().clone();
-    let (who, notes, when) = known(&state).await;
+    let (who, notes, when, kept) = known(&state).await;
     let events = app.clone();
     let tell: agent::Say = Arc::new(move |value| { let _ = events.emit_to("moon", "moon", value); });
     let talk = text.is_empty().then(|| state.lines.talk(id));
-    let request = agent::Request { id, text, talk, time, chat: chat.clone(), notes: notes.clone() };
-    let (goal, said) = agent::run(request, state.desktop.clone(), state.net.clone(), state.lines.clone(), state.control.clone(), tell).await?;
-    {
-        let mut chat = state.chat.lock().unwrap();
-        chat.push(json!({ "user": goal, "moonwalk": said }));
-        let extra = chat.len().saturating_sub(8);
-        chat.drain(..extra);
-    }
+    let own = own(&app, state.net.who().await.ok(), chat.clone(), tell.clone());
+    let request = agent::Request { id, text, talk, time, chat: chat.clone(), notes: notes.clone(), kept, own };
+    let result = agent::run(request, state.desktop.clone(), state.net.clone(), state.lines.clone(), state.control.clone(), tell).await;
+    let did = state.control.take_did();
+    let (goal, said) = match result {
+        Ok(done) => { remember_turn(&state, &done.0, &done.1, did.steps); done }
+        Err(why) => {
+            // Stopped halfway, it still has to know what to undo.
+            if !did.steps.is_empty() { remember_turn(&state, &did.asked, "(I was stopped before I was done.)", did.steps) }
+            return Err(why);
+        }
+    };
     // It takes notes now and then, or right away when you tell it something about yourself.
     let said_lately = who.is_some().then(|| {
         let mut unread = state.unread.lock().unwrap();
@@ -230,14 +256,43 @@ async fn ask(app: AppHandle, state: State<'_, App>, id: u64, text: String, time:
     Ok(said)
 }
 
+/// Adds to the conversation so far. Only the newest work is kept in detail, because that is what "undo that" is about.
+fn remember_turn(state: &App, asked: &str, said: &str, did: Vec<String>) {
+    let mut chat = state.chat.lock().unwrap();
+    let mut turn = json!({ "user": asked, "moonwalk": said });
+    if !did.is_empty() {
+        for old in chat.iter_mut().filter_map(Value::as_object_mut) { old.remove("did"); }
+        turn["did"] = did.into();
+    }
+    chat.push(turn);
+    let extra = chat.len().saturating_sub(8);
+    chat.drain(..extra);
+}
+
 /// Everything said so far, while the user is still talking. No words means never mind.
 #[tauri::command]
 fn more(state: State<'_, App>, id: u64, text: String, done: bool) { state.control.hear(id, &text, done) }
 
 #[tauri::command]
-async fn notes(state: State<'_, App>) -> Reply<memory::Notes> {
-    Ok(state.memory.read(&state.net.who().await?).0)
+async fn notes(state: State<'_, App>) -> Reply<Value> {
+    let who = state.net.who().await?;
+    let mut all = serde_json::to_value(state.memory.read(&who).0).map_err(|e| e.to_string())?;
+    all["routines"] = state.memory.routines(&who).into();
+    Ok(all)
 }
+
+#[tauri::command]
+async fn forget(state: State<'_, App>, name: String) -> Reply<()> {
+    state.lines.hang_up().await;
+    state.memory.forget_routine(&state.net.who().await?, &name).map(drop)
+}
+
+/// What it is keeping an eye on.
+#[tauri::command]
+fn watching(state: State<'_, App>) -> Vec<String> { state.watches.all() }
+
+#[tauri::command]
+fn look_away(state: State<'_, App>) { state.watches.stop(); }
 
 /// Shows the two files, so you can read or change them yourself.
 #[tauri::command]
@@ -410,7 +465,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, erase, speak, warm, talk, usage, set, hear, newest, update, quit
+            gift, start, sign_in, sign_out, stage, solid, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;
@@ -431,6 +486,7 @@ fn main() {
                 ear: Mutex::default(),
                 memory: Arc::new(memory::Memory::new(memories)),
                 unread: Mutex::default(),
+                watches: Arc::default(),
                 solid: Mutex::default(),
             });
             // Another app may already own the shortcut. Moonwalk still opens from the notch.

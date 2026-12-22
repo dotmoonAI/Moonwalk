@@ -339,6 +339,7 @@ impl<H: Hands> Turn<'_, H> {
         if let Some(calls) = message["toolCall"]["functionCalls"].as_array() { self.work(calls).await? }
         if let Some(words) = content["inputTranscription"]["text"].as_str().map(str::trim).filter(|w| !w.is_empty()) {
             self.words = words.into();
+            self.control.asked(words);
             (self.tell)(json!({ "kind": "heard", "text": words }));
         }
         for part in content["modelTurn"]["parts"].as_array().into_iter().flatten() {
@@ -428,6 +429,7 @@ impl<H: Hands> Turn<'_, H> {
         }
         if self.sure() { self.hands.working(true) }
         let result = self.hands.act(step.clone()).await?.unwrap_or_else(|e| format!("failed: {e}"));
+        self.control.did(&step, &self.screen, &result);
         self.screen = self.hands.settle().await?;
         self.drew |= step.action == "drag" || step.id.is_none() && step.x.is_some();
         self.poked |= step.action == "drag" || step.id.is_none() && step.x.is_some();

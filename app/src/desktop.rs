@@ -61,7 +61,7 @@ pub fn remember_target() {
     }
 }
 
-fn target() -> isize {
+pub fn target() -> isize {
     remember_target();
     let window = TARGET.load(Ordering::Relaxed);
     if os::exists(window) { window } else { os::nothing() }
@@ -146,6 +146,37 @@ pub struct Worker {
     shot: Option<([i32; 4], f64)>,
 }
 
+const LONGEST_SIDE: f64 = 1280.0;
+fn fit(w: i32, h: i32) -> (i32, i32) {
+    let scale = (LONGEST_SIDE / w.max(h) as f64).min(1.0);
+    ((w as f64 * scale) as i32, (h as f64 * scale) as i32)
+}
+fn jpeg(pixels: &[u8], width: i32, height: i32) -> Option<Shot> {
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 72).encode(pixels, width as u16, height as u16, jpeg_encoder::ColorType::Bgra).ok()?;
+    Some(Shot { jpeg, width, height })
+}
+/// Makes a picture smaller by averaging, so small writing stays readable.
+fn shrink(pixels: &[u8], w: i32, h: i32, width: i32, height: i32) -> Vec<u8> {
+    if (w, h) == (width, height) { return pixels.to_vec() }
+    let mut out = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let rows = y * h / height..((y + 1) * h / height).max(y * h / height + 1);
+        for x in 0..width {
+            let (from, to) = (x * w / width, ((x + 1) * w / width).max(x * w / width + 1));
+            let (mut sum, mut n) = ([0u32; 4], 0);
+            for row in rows.clone() {
+                for p in pixels[((row * w + from) * 4) as usize..((row * w + to) * 4) as usize].chunks_exact(4) {
+                    for (s, v) in sum.iter_mut().zip(p) { *s += *v as u32 }
+                    n += 1;
+                }
+            }
+            out.extend(sum.map(|s| (s / n) as u8));
+        }
+    }
+    out
+}
+
 /// One line, without the extra spaces, and not too long.
 pub fn tidy(raw: &str, max: usize) -> String {
     let clean = raw.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -210,16 +241,36 @@ impl Worker {
         if w < 8 || h < 8 {
             return None;
         }
-        let scale = (1280.0 / w.max(h) as f64).min(1.0);
-        let (width, height) = ((w as f64 * scale) as i32, (h as f64 * scale) as i32);
+        let scale = (LONGEST_SIDE / w.max(h) as f64).min(1.0);
+        let (width, height) = fit(w, h);
         // Without Moonwalk itself in the way, where the system can leave it out.
         let pixels = os::grab_behind(BAR.load(Ordering::Relaxed), r, width, height).or_else(|| os::grab(r, width, height))?;
-        let mut jpeg = Vec::new();
-        jpeg_encoder::Encoder::new(&mut jpeg, 72)
-            .encode(&pixels, width as u16, height as u16, jpeg_encoder::ColorType::Bgra)
-            .ok()?;
+        let shot = jpeg(&pixels, width, height)?;
         self.shot = Some((r, scale));
-        Some(Shot { jpeg, width, height })
+        Some(shot)
+    }
+
+    /// What a window shows right now, without disturbing the work going on in another one. `None` once it is closed.
+    pub fn glance(&mut self, window: isize) -> Option<Snapshot> {
+        if !os::exists(window) { return None }
+        let mut snap = Snapshot { title: os::window_title(window), process: os::process_name(window), windows: os::windows(), ..Default::default() };
+        let mut nodes = vec![];
+        for part in os::popups(window).into_iter().chain([window]) { self.eyes.read(part, &mut snap, &mut nodes) }
+        Some(snap)
+    }
+
+    /// A picture of a window, even when others cover it, where the system can do that. Otherwise only while it is in front.
+    pub fn glimpse(&self, window: isize) -> Option<Shot> {
+        let r = os::window_rect(window);
+        let (w, h) = (r[2] - r[0], r[3] - r[1]);
+        if w < 8 || h < 8 { return None }
+        if let Some((pixels, w, h)) = os::grab_window(window) {
+            let (width, height) = fit(w, h);
+            return jpeg(&shrink(&pixels, w, h, width, height), width, height);
+        }
+        if window != target() { return None }
+        let (width, height) = fit(w, h);
+        jpeg(&os::grab_behind(BAR.load(Ordering::Relaxed), r, width, height).or_else(|| os::grab(r, width, height))?, width, height)
     }
 
     // ---------- hands ----------

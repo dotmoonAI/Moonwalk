@@ -21,14 +21,14 @@ for (const [, words] of ui.matchAll(/(?:textContent|placeholder|ariaLabel) = '([
 // The app and the server. Their {} may hold anything.
 const plain = s => s.replace(/\$?\{[^}]*\}|\$\w+/g, '{}').replace('“{}”', '{}');
 const shaped = Object.keys(PORTUGUESE).filter(k => k.includes('{}')).map(k => k.split('{}')[0]);
-for (const file of ['agent', 'safety', 'net', 'main', 'memory', 'ear', 'desktop', 'update', 'os/windows', 'os/linux', 'os/mac']) {
+for (const file of ['agent', 'safety', 'net', 'main', 'memory', 'ear', 'desktop', 'update', 'watch', 'os/windows', 'os/linux', 'os/mac']) {
   const code = read(`../src/${file}.rs`).split('#[cfg(test)]')[0];
-  for (const [, words] of code.matchAll(/(?:Err\(|ok_or\(|map_err\(\|_\| |Some\(|=> |unwrap_or\()(?:format!\()?"([A-Z][^"\n]*)"/g)) if (!/^(SOFTWARE|GET )/.test(words)) need(`${file}.rs`, plain(words));
+  for (const [, words] of code.matchAll(/(?:Err\(|return |\{ (?="[^"]* )|ok_or\(|map_err\(\|_\| |Some\(|=> |unwrap_or\()(?:format!\()?"([A-Z][^"\n]*)"/g)) if (!/^(SOFTWARE|GET )/.test(words)) need(`${file}.rs`, plain(words));
 }
 need('phone.js', /#p-memory \.by'\)\.textContent = '([^']+)'/.exec(phone)[1]);
-for (const file of ['Agent', 'Live', 'Memory', 'Moon', 'Net', 'Page', 'Phone', 'Safety']) {
+for (const file of ['Agent', 'Live', 'Memory', 'Moon', 'Net', 'Page', 'Phone', 'Safety', 'Watch']) {
   const code = read(`../../android/app/src/main/kotlin/com/dotmoon/moonwalk/${file}.kt`);
-  const said = [...code.matchAll(/(?:Problem\(|false to |\?: )"([A-Z][^"\n]*)"/g)];
+  const said = [...code.matchAll(/(?:Problem\(|return |false to |\?: )"([A-Z][^"\n]*)"/g)];
   if (file === 'Safety') said.push(...code.split('fun question')[1].split('\n    }')[0].matchAll(/"([A-Z][^"]*)"/g));
   if (file === 'Agent') said.push(...code.split('fun label')[1].split('/** Whether')[0].matchAll(/(?:->|if \([^)]*\)\)|else) "([A-Z][^"]*ing\b[^"]*)"/g));
   for (const [, words] of said) if (!shaped.some(s => s && !words.includes('$') && words.startsWith(s))) need(`${file}.kt`, plain(words));

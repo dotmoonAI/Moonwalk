@@ -787,6 +787,7 @@ on('moon', ({ payload: p }) => {
   if (phone?.heard(p)) return;
   if (p.kind === 'summon') return summon();
   if (p.kind === 'named') { if (living && !listening()) working ? invoke('stop') : openIsland(); return; }
+  if (p.kind === 'news') { news.push(translated(p.text)); return tellNews(); }
   if (!working) return;
   if (p.kind === 'heard') { if (mode === 'listening') murmur(p.text, true); return; }
   if (p.kind === 'sound') { if (state.settings.voice) { live = turn; pour(Uint8Array.from(atob(p.bytes64), c => c.charCodeAt(0))); wake(); } return; }
@@ -799,6 +800,20 @@ on('moon', ({ payload: p }) => {
   if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
   if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = t('Your call'); clip('confirm'); lookBehind().then(() => { be('ask', translated(p.text)); needsYou(true); if (!phone) { invoke('focus'); $('#no').focus(); } }); }
 });
+
+const news = [];
+/** Something you asked to be told about has happened. It waits until you are done talking to it. */
+async function tellNews() {
+  if (tellNews.busy) return;
+  tellNews.busy = true;
+  while (news.length) {
+    if (!living || mode !== 'idle' || working || dropped) { await wait(700); continue; }
+    const words = news.shift();
+    speak(words);
+    await caption(words, 15000);
+  }
+  tellNews.busy = false;
+}
 
 const answer = yes => { invoke('answer', { yes }); $('#status').textContent = t(yes ? 'On it' : 'Leaving it'); be('status', ''); };
 $('#yes').onclick = () => answer(true);
@@ -870,12 +885,24 @@ $('#moon').onclick = async () => {
   aim(dark, .5, 90, 19);
   flow(B, beside(118, 42, sideways() ? at[1] - y : at[0] + 34 - x), 21);
 };
-$('#options').onclick = () => { dropped = 'panel'; show(drop, 'panel'); tab('options'); };
+$('#options').onclick = async () => {
+  dropped = 'panel';
+  show(drop, 'panel');
+  await showWatching();
+  if (dropped === 'panel') tab('options');
+};
+/** What it is keeping an eye on, while there is something. A tap makes it stop. */
+async function showWatching() {
+  const all = await invoke('watching').catch(() => []);
+  $('#watching').hidden = !all.length;
+  $('#watching small').textContent = $('#watching').title = all.join(', ');
+}
+$('#watching').onclick = async () => { await invoke('look_away').catch(() => {}); await showWatching(); if (dropped === 'panel') tab('options'); };
 
 async function tab(name) {
   for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && ['mic', 'memory'].includes(name)));
   for (const t of ['options', 'usage', 'mic', 'memory']) $(`#p-${t}`).inert = t !== name;
-  if (phone && name === 'options') PANEL.options = 82 + $('#p-options').offsetHeight;
+  if (name === 'options') PANEL.options = phone ? 82 + $('#p-options').offsetHeight : $('#watching').hidden ? 566 : 612;
   flow(B, beside(phone ? phone.wide(340) : 340, PANEL[name]), 34);
   if (name !== 'mic') tryMicrophone(false);
   if (name === 'options') return switches();
@@ -956,16 +983,35 @@ $('#mic-row').onclick = async () => {
 $('#memory-row').onclick = async () => {
   const notes = await invoke('notes').catch(() => ({ soul: [], memory: [] }));
   if (dropped !== 'panel') return;
-  const lines = [...notes.memory, ...notes.soul];
+  const lines = [...notes.memory, ...notes.soul], routines = notes.routines || [];
+  $('#taught').hidden = !routines.length;
+  $('#routines').replaceChildren(...routines.map(routine));
   $('#notes').replaceChildren(...lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
   $('#notes').classList.toggle('empty', !lines.length);
   if (!lines.length) $('#notes').textContent = t('Nothing yet. We just met.');
   unsure();
-  $('#erase').disabled = !lines.length;
+  $('#erase').disabled = !lines.length && !routines.length;
   $('#p-memory').inert = false;
   PANEL.memory = 82 + $('#p-memory').offsetHeight;
   tab('memory');
 };
+/** A job you taught it. Tap it and it does it. */
+function routine(line) {
+  const at = line.indexOf(':'), name = line.slice(0, at).trim();
+  const row = Object.assign(document.createElement('div'), { className: 'routine' });
+  const go = Object.assign(document.createElement('button'), { title: line.slice(at + 1).trim() });
+  go.append(Object.assign(document.createElement('b'), { textContent: name }), Object.assign(document.createElement('small'), { textContent: line.slice(at + 1).trim() }));
+  go.onclick = async () => { closeDrop(); await lookBehind(); byHand = true; send(name); };
+  const away = Object.assign(document.createElement('button'), { className: 'away', textContent: '×', ariaLabel: t('Forget {}', name) });
+  away.onclick = async () => {
+    if (!away.classList.contains('sure')) { away.classList.add('sure'); away.textContent = t('Forget?'); return; }
+    await invoke('forget', { name }).catch(() => {});
+    $('#memory-row').onclick();
+  };
+  away.onblur = () => { away.classList.remove('sure'); away.textContent = '×'; };
+  row.append(go, away);
+  return row;
+}
 $('#see').onclick = () => invoke('open_notes').catch(() => {});
 // Erasing takes two taps, because it can't be undone.
 const unsure = () => { $('#erase').classList.remove('sure'); $('#erase').textContent = t('Erase it all'); };

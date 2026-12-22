@@ -6,7 +6,7 @@
 //   FISH_API_KEY       speaking and listening
 // Optional: BRAIN_MODELS (they have to see pictures), LIVE_MODELS, VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { asked, COMPUTER, dragging, instructions, live as conversation, NOTES, PHONE, plan, REMEMBER } from './prompts.ts';
+import { asked, COMPUTER, dragging, instructions, keeping, live as conversation, NOTES, PHONE, plan, REMEMBER, SEEN, WATCH } from './prompts.ts';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
 // Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
@@ -15,7 +15,7 @@ const MODELS = env('BRAIN_MODELS', 'gemini-4-hydrogen,gemini-helium,nvidia/nemot
 const LIVE_MODELS = env('LIVE_MODELS', 'gemini-4-live,gemini-live-1').split(',').map(m => m.trim()).filter(Boolean);
 const VOICE = env('VOICE_ID', '536d3a5e000945adb7038665781a4aca');
 const LIMIT = Number(env('WEEKLY_LIMIT', '2000'));
-const COST = { think: 2, speak: 1, listen: 1, remember: 1, live: 5 };
+const COST = { think: 2, speak: 1, listen: 1, remember: 1, watch: 1, live: 5 };
 
 const secret = (() => {
   try { return Object.values(JSON.parse(env('SUPABASE_SECRET_KEYS', '{}')))[0] as string; } catch { return ''; }
@@ -91,22 +91,29 @@ function excuse(who: string, status: number, reason: string) {
 }
 
 /** The conversation so far, whatever the app sent. */
-const before = (chat: unknown) => (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({ user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000) }));
+const before = (chat: unknown) => (Array.isArray(chat) ? chat : []).slice(-8).map(c => ({
+  user: String(c?.user ?? '').slice(0, 1000), moonwalk: String(c?.moonwalk ?? '').slice(0, 1000),
+  ...(Array.isArray(c?.did) && c.did.length && { did: c.did.slice(-60).map((d: unknown) => String(d).slice(0, 400)) }),
+}));
+/** Their routines, and what it is keeping an eye on. Only apps from 0.6 on send them, and only those can do it. */
+const kept = (routines: unknown, watching: unknown) => Array.isArray(routines) && {
+  routines: routines.slice(0, 30).map(r => String(r).slice(0, 2100)), watching: (Array.isArray(watching) ? watching : []).slice(0, 5).map(w => String(w).slice(0, 300)),
+};
 
 async function think(request: Request) {
-  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live, sees } = await fields(request, 3_000_000);
+  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live, sees, routines, watching } = await fields(request, 3_000_000);
   if (typeof goal !== 'string' || !goal) throw new Problem(400, 'Tell me what you want done.');
   const sky = await weather(place);
   const now = {
     goal: wanted(goal, chat), talking: talking === true, now: { time: short(time), battery: short(battery), weather: sky }, soul: lines(soul), memory: lines(memory),
-    earlier: chat, speak: asked([...before(chat).map(c => c.user), goal]), done: history.slice(-30), screen: String(screen).slice(0, 60_000),
+    ...kept(routines, watching), earlier: before(chat), speak: asked([...before(chat).map(c => c.user), goal]), done: history.slice(-30), screen: String(screen).slice(0, 60_000),
   };
   const content: Part[] = [{ text: JSON.stringify(now) }];
   if (picture?.jpeg) {
     content.push({ text: `Picture of the window, ${Number(picture.width)} by ${Number(picture.height)} pixels:` });
     content.push({ jpeg: String(picture.jpeg) });
   }
-  const base = device === 'android' ? PHONE : COMPUTER, on = sees === true ? dragging(base) : base;
+  const base = device === 'android' ? PHONE : COMPUTER, drags = sees === true ? dragging(base) : base, on = Array.isArray(routines) ? keeping(drags) : drags;
   if (live === true) return brain({ instructions: instructions(on), content, name: 'plan', schema: plan(on.does), max: 3000 }, true, stream);
   return json(await answer(instructions(on), content, 'plan', plan(on.does), 3000));
 }
@@ -317,15 +324,15 @@ const answer = (instructions: string, content: Part[], name: string, schema: unk
  * for half an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
  */
 async function live(request: Request) {
-  const { soul, memory, chat, time, battery, place, skip, device, sees } = await fields(request, 200_000);
+  const { soul, memory, chat, time, battery, place, skip, device, sees, routines, watching } = await fields(request, 200_000);
   const model = LIVE_MODELS[Number(skip) || 0];
   if (!googleKey || !model) throw new Problem(503, 'I can’t talk live right now.');
   // Phones came first, and don't say what they are.
   const on = device === 'computer' ? COMPUTER : PHONE;
   const setup = conversation(model, {
     now: { time: short(time), battery: short(battery), weather: await weather(place) }, soul: lines(soul), memory: lines(memory),
-    earlier: before(chat), speak: asked(before(chat).map(c => c.user)),
-  }, on, sees === true);
+    ...kept(routines, watching), earlier: before(chat), speak: asked(before(chat).map(c => c.user)),
+  }, on, sees === true, Array.isArray(routines));
   const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const response = await outside('voice', 'https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
     method: 'POST', headers: { 'x-goog-api-key': googleKey, 'content-type': 'application/json' },
@@ -337,6 +344,19 @@ async function live(request: Request) {
     device: on.thing,
     hello: { setup: { model: setup.model } }, // the rest is already locked in
   });
+}
+
+/** One look at the screen, for something they want to be told about. */
+async function watch(request: Request) {
+  const { what, screen, notifications, picture, gone, chat, time } = await fields(request, 3_000_000);
+  if (typeof what !== 'string' || !what.trim()) throw new Problem(400, 'Tell me what to look out for.');
+  const said = before(chat).map(c => c.user);
+  const content: Part[] = [{ text: JSON.stringify({
+    what: what.slice(0, 500), gone: gone === true, now: short(time), speak: asked(said), earlier: said.slice(-4),
+    screen: String(screen ?? '').slice(0, 20_000), notifications: (Array.isArray(notifications) ? notifications : []).slice(-20).map(n => String(n).slice(0, 400)),
+  }) }];
+  if (picture?.jpeg) content.push({ jpeg: String(picture.jpeg) });
+  return json(await answer(WATCH, content, 'look', SEEN, 1000));
 }
 
 async function speak(request: Request) {
@@ -372,7 +392,7 @@ Deno.serve(async request => {
       if (error) throw new Error(error.message);
       return json({ used: data?.used ?? 0, limit: LIMIT, resets: monday.toISOString() });
     }
-    const handlers = { think, speak, listen, remember, live };
+    const handlers = { think, speak, listen, remember, watch, live };
     if (!Object.hasOwn(handlers, route ?? '')) throw new Problem(404, 'There’s nothing here.');
     const name = route as keyof typeof handlers;
     await spend(user, COST[name]);

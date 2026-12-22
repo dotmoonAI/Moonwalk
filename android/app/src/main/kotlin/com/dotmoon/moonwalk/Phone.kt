@@ -43,8 +43,19 @@ class Phone(private val service: MoonService) : Hands {
 
     // ---------- eyes ----------
 
-    override suspend fun look(): Screen = withContext(Dispatchers.Default) {
-        if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) throw Problem("Unlock your phone first.")
+    private val locked get() = service.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    override suspend fun look(): Screen {
+        if (locked) throw Problem("Unlock your phone first.")
+        val (screen, found) = see()
+        nodes = found
+        return screen.also { last = it }
+    }
+
+    /** What is there right now, without disturbing any work that is going on. */
+    suspend fun glance(): Screen? = if (locked) null else see().first
+
+    private suspend fun see(): Pair<Screen, List<AccessibilityNodeInfo>> = withContext(Dispatchers.Default) {
         val elements = mutableListOf<Element>()
         val found = mutableListOf<AccessibilityNodeInfo>()
         var title = ""
@@ -60,11 +71,10 @@ class Phone(private val service: MoonService) : Hands {
             read(root, box, null, elements, found, 0)
             if (box.width() >= bounds.width() * .9 && box.height() >= bounds.height() * .8) break
         }
-        nodes = found
-        Screen(title, app, elements).also { last = it }
+        Screen(title, app, elements) to found
     }
 
-    private fun name(app: String) = try { service.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() } } catch (_: Exception) { app }
+    fun name(app: String) = try { service.packageManager.run { getApplicationLabel(getApplicationInfo(app, 0)).toString() } } catch (_: Exception) { app }
 
     private fun read(node: AccessibilityNodeInfo, window: Rect, parent: Element?, out: MutableList<Element>, found: MutableList<AccessibilityNodeInfo>, depth: Int) {
         if (out.size >= MOST || depth > 60) return
@@ -176,13 +186,17 @@ class Phone(private val service: MoonService) : Hands {
         })
     }
 
-    override suspend fun photograph(): Picture? {
+    override suspend fun photograph(): Picture? = picture()?.let { (picture, scale) -> shrunk = scale; picture }
+    suspend fun glimpse(): Picture? = picture()?.first
+
+    /** The screen, and how much smaller it became. */
+    private suspend fun picture(): Pair<Picture, Float>? {
         // Android allows about three a second.
         val full = screenshot() ?: run { delay(400); screenshot() } ?: return null
         return withContext(Dispatchers.Default) {
-            shrunk = min(1f, 1280f / max(full.width, full.height))
+            val shrunk = min(1f, 1280f / max(full.width, full.height))
             val small = Bitmap.createScaledBitmap(full, (full.width * shrunk).toInt(), (full.height * shrunk).toInt(), true)
-            Picture(ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray(), small.width, small.height)
+            Picture(ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray(), small.width, small.height) to shrunk
         }
     }
 

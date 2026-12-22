@@ -571,6 +571,14 @@ fn picture(r: [i32; 4], width: i32, height: i32, which: CGWindowListOption, wind
     Some(out)
 }
 
+/// A window by itself, even when others cover it: its pixels as BGRA rows from the top, and its size.
+pub fn grab_window(window: isize) -> Option<(Vec<u8>, i32, i32)> {
+    if window == 0 || !CGPreflightScreenCaptureAccess() { return None }
+    let r = window_rect(window);
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    picture(r, w, h, CGWindowListOption::OptionIncludingWindow, window as u32).map(|p| (p, w, h))
+}
+
 // ---------- Moonwalk's own window ----------
 
 static OWN: AtomicIsize = AtomicIsize::new(0);

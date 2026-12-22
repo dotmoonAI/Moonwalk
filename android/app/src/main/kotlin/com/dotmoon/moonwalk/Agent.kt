@@ -57,6 +57,14 @@ class Control {
     private var stop: CompletableDeferred<Why>? = null
     private var answer: CompletableDeferred<Boolean>? = null
 
+    /** What they asked, and what was done for it so far, so that it can be undone or repeated later, even when it was stopped halfway. */
+    var asked = ""
+    private var did = listOf<String>()
+    @Synchronized fun did(step: Step, before: Screen, result: String) {
+        if (!result.startsWith("failed")) Agent.deed(step, before)?.let { did = (did + it).takeLast(60) }
+    }
+    @Synchronized fun takeDid(): List<String> = did.also { did = emptyList() }
+
     /** Takes the words so far. No words means never mind. Once a request is done, or replaced, it stays that way. */
     fun hear(id: Long, text: String, done: Boolean) = words.update {
         if (id > it.id || (id == it.id && !it.done)) Words(id, text.trim().take(4000), done) else it
@@ -114,14 +122,19 @@ class Request(
     val around: JSONObject,
     /** What was already done for it, by a live conversation that broke off. */
     val history: JSONArray = JSONArray(),
+    /** What they taught it, and what it is keeping an eye on. */
+    val routines: List<String> = emptyList(), val watching: List<String> = emptyList(),
 )
+
+/** The jobs only Moonwalk itself can do, such as remembering a routine. Null means it is one for its hands. */
+typealias Own = (Step) -> String?
 
 /**
  * Looks, thinks and acts at the same time. Each step runs as soon as it is written, while the rest of
  * the plan is still on its way, and whatever you say in the meantime goes straight in.
  * `think` gives the plan in pieces: {"say"}, then {"step"} for each step, then {"finished"}.
  */
-class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JSONObject>, private val control: Control, private val tell: (JSONObject) -> Unit) {
+class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JSONObject>, private val control: Control, private val own: Own = { null }, private val tell: (JSONObject) -> Unit) {
 
     /** Runs one request to the end. Returns everything they asked, and the answer. */
     suspend fun run(request: Request): Pair<String, String> {
@@ -143,6 +156,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
         while (true) {
             val now = control.words.value
             if (now.id != request.id || now.text.isEmpty()) throw Problem("stopped")
+            control.asked = now.text
             val talking = !now.done
             if (talking && ++early > EARLY_TURNS) { more(now); continue }
             if (!talking && ++turns > MAX_TURNS) throw Problem("That took too many steps, so I stopped. Try a smaller piece of it.")
@@ -152,7 +166,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             tell(event("thinking"))
             // Games, maps and drawings don't describe themselves, so it gets to see them.
             if (picture == null && screen.elements.count { it.name.isNotEmpty() } < 5) picture = hands.photograph()
-            val body = JSONObject().put("device", "android").put("live", true).put("sees", true).put("goal", now.text).put("talking", talking)
+            val body = JSONObject().put("device", "android").put("live", true).put("sees", true).put("routines", JSONArray(request.routines)).put("watching", JSONArray(request.watching)).put("goal", now.text).put("talking", talking)
                 .put("soul", JSONArray(request.notes.soul)).put("memory", JSONArray(request.notes.memory))
                 .put("chat", request.chat).put("history", history).put("screen", describe(screen))
             picture?.let { body.put("picture", JSONObject().put("jpeg", Base64.getEncoder().encodeToString(it.jpeg)).put("width", it.width).put("height", it.height)) }
@@ -239,7 +253,9 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
         if (turn.dropped) { turn.results.put("not done: they changed their mind"); return false }
         hands.working(true)
         try {
-            turn.results.put(hands.act(step))
+            val result = own(step) ?: hands.act(step)
+            control.did(step, screen, result)
+            turn.results.put(result)
         } catch (e: Problem) {
             turn.results.put("failed: ${e.text}")
             turn.failed = true
@@ -292,6 +308,34 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             }
         }
 
+        /** What a step did, in words that are enough to undo it or do it again. */
+        fun deed(step: Step, before: Screen): String? {
+            fun cut(s: String) = if (s.length > 150) s.take(150) + "…" else s
+            val said = cut(step.text.orEmpty())
+            val element = step.id?.let { before.elements.getOrNull(it) }
+            val on = element?.let { "${it.role} \"${cut(it.name)}\"" }
+            val place = "in ${before.title.ifEmpty { before.app }}"
+            return when (step.action) {
+                "click", "double_click", "long_press" -> {
+                    val was = element?.state.orEmpty().let { if (it.isEmpty()) "" else ", which was [$it]" }
+                    "${step.action.replace('_', ' ')} ${on ?: "a spot in the picture"}$was $place"
+                }
+                "type" -> when {
+                    element?.password == true -> null
+                    element != null -> "typed \"$said\" into $on, which said \"${cut(element.value)}\" before, $place"
+                    else -> "typed \"$said\" $place"
+                }
+                "keys" -> "pressed $said $place"
+                "drag" -> "dragged along $said $place"
+                "open" -> "opened $said, coming from ${before.title}"
+                "save_routine" -> "saved the routine $said"
+                "forget_routine" -> "forgot the routine $said"
+                "tell_me_when" -> "started watching for: $said"
+                "stop_watching" -> "stopped watching"
+                else -> null
+            }
+        }
+
         /** A few words for the island while a step runs. */
         fun label(step: Step, screen: Screen): String {
             fun short(s: String) = if (s.length > 28) s.take(28) + "…" else s
@@ -307,6 +351,10 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
                     else -> short(step.text.orEmpty().removePrefix("https://").removePrefix("www."))
                 }
                 "look" -> "Looking"
+                "save_routine" -> "Learning it"
+                "forget_routine" -> "Forgetting it"
+                "tell_me_when" -> "Keeping an eye on it"
+                "stop_watching" -> "Looking away"
                 else -> "Waiting"
             }
         }

@@ -14,6 +14,7 @@ use windows::{
     core::{w, Interface, BOOL, BSTR, HSTRING, PWSTR},
     Win32::{
         Foundation::*,
+        Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS},
         Globalization::GetUserDefaultUILanguage,
         Graphics::{Dwm::DwmFlush, Gdi::*},
         System::{Com::*, LibraryLoader::GetModuleHandleW, Threading::*, Variant::VARIANT},
@@ -497,6 +498,33 @@ pub fn grab(r: [i32; 4], width: i32, height: i32) -> Option<Vec<u8>> {
         let _ = DeleteDC(memory);
         ReleaseDC(None, screen);
         (copied && rows == height).then_some(pixels)
+    }
+}
+
+/// A window by itself, even when others cover it: its pixels as BGRA rows from the top, and its size.
+pub fn grab_window(window: isize) -> Option<(Vec<u8>, i32, i32)> {
+    let r = window_rect(window);
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    if w < 8 || h < 8 || unsafe { IsIconic(hwnd(window)) }.as_bool() { return None }
+    unsafe {
+        let screen = GetDC(None);
+        let memory = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(memory, bitmap.into());
+        // 2 also gets what apps draw with the graphics card.
+        let printed = PrintWindow(hwnd(window), memory, PRINT_WINDOW_FLAGS(2)).as_bool();
+        SelectObject(memory, old);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        let rows = GetDIBits(memory, bitmap, 0, h as u32, Some(pixels.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(memory);
+        ReleaseDC(None, screen);
+        // Some apps answer with nothing but black.
+        (printed && rows == h && pixels.chunks_exact(4).any(|p| p[..3] != [0, 0, 0])).then_some((pixels, w, h))
     }
 }
 

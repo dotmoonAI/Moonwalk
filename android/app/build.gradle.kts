@@ -7,8 +7,8 @@ android {
         applicationId = "com.dotmoon.moonwalk"
         minSdk = 30 // the first Android that lets an accessibility service take a picture of the screen
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.3"
+        versionCode = 7
+        versionName = "0.3.0"
         // Both are public by design. Row Level Security protects the data.
         buildConfigField("String", "SERVER", "\"https://fylqlenmittrkeksbmyw.supabase.co\"")
         buildConfigField("String", "KEY", "\"sb_publishable_Y5QWrq6JsFb824tDzddhzQ_rqTtEWPU\"")

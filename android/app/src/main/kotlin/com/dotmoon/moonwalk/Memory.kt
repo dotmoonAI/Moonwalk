@@ -17,6 +17,7 @@ data class Edit(val file: String, val line: Int?, val text: String?)
 /**
  * What Moonwalk remembers about you: two small files on this phone that it edits over time.
  * SOUL.md is how it is with you. MEMORY.md is what it knows about you.
+ * ROUTINES.md is what you taught it: jobs with a name, one on each line.
  */
 class Memory(private val folder: File) {
     /** Goes up when the memory is erased, so a thought from before can't bring it back. */
@@ -44,9 +45,41 @@ class Memory(private val folder: File) {
         }
     }
 
+    /** Each as its name, a colon, and how it goes. */
+    @Synchronized fun routines(who: String): List<String> = lines(File(folder(who), "ROUTINES.md"))
+
+    /** Keeps a job under its name. The same name again replaces it. */
+    @Synchronized fun saveRoutine(who: String, text: String): String {
+        val tidy = text.trim().split(Regex("\\s+")).joinToString(" ")
+        val name = tidy.substringBefore(':', "").trim(' ', '-', '#', '"', '“', '”')
+        val how = tidy.substringAfter(':', "").trim()
+        if (name.isEmpty() || how.isEmpty()) throw Problem("a routine needs its name, a colon, and then how it goes")
+        if (name.length > 60) throw Problem("that name is too long")
+        if (how.length > LONGEST_ROUTINE) throw Problem("that is too long for one routine; say it shorter, or split it in two")
+        if (secret(how)) throw Problem("passwords and card numbers are never written down; leave that part to them")
+        val all = routines(who).toMutableList()
+        val at = all.indexOfFirst { sameName(it, name) }
+        if (at >= 0) all[at] = "$name: $how"
+        else if (all.size >= MOST_ROUTINES) throw Problem("there is only room for $MOST_ROUTINES routines; one has to go first")
+        else all += "$name: $how"
+        writeRoutines(who, all)
+        return "saved as \"$name\""
+    }
+
+    @Synchronized fun forgetRoutine(who: String, name: String): String {
+        val all = routines(who)
+        val left = all.filterNot { sameName(it, name) }
+        if (left.size == all.size) throw Problem("there is no routine called \"${name.trim()}\"")
+        writeRoutines(who, left)
+        return "forgotten"
+    }
+
+    private fun writeRoutines(who: String, all: List<String>) =
+        File(folder(who).apply { mkdirs() }, "ROUTINES.md").writeText("# What you taught me\n\n" + all.joinToString("") { "- $it\n" })
+
     @Synchronized fun erase(who: String) {
         erased++
-        for (name in listOf("SOUL.md", "MEMORY.md")) {
+        for (name in listOf("SOUL.md", "MEMORY.md", "ROUTINES.md")) {
             val file = File(folder(who), name)
             if (file.exists() && !file.delete()) throw Problem("I couldn’t erase it. Try again.")
         }
@@ -55,6 +88,10 @@ class Memory(private val folder: File) {
     companion object {
         private const val MOST = 40
         private const val LONGEST = 200
+        private const val MOST_ROUTINES = 30
+        private const val LONGEST_ROUTINE = 2000
+
+        private fun sameName(line: String, name: String) = line.substringBefore(':').trim().equals(name.trim(), ignoreCase = true)
         private val telling = listOf(
             "remember", "forget", "call me", "my name", "i like", "i love", "i hate", "i prefer", "always", "never", "stop saying", "don't say",
             "lembra", "lembre", "esquece", "esqueça", "me chama", "me chame", "meu nome", "gosto", "odeio", "prefiro", "sempre", "nunca",

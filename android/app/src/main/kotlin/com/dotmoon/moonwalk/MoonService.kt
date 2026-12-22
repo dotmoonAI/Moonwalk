@@ -81,7 +81,18 @@ class MoonService : AccessibilityService(), Host {
         vanish()
     }
     override fun onInterrupt() {}
-    override fun onAccessibilityEvent(event: AccessibilityEvent) { if (event.packageName != packageName) changed = SystemClock.uptimeMillis() }
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.packageName == packageName) return
+        if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) { changed = SystemClock.uptimeMillis(); return }
+        // It only listens to these while you asked it to look out for something.
+        if (Moon.watches.all().isEmpty()) { notices = emptyList(); return }
+        val words = event.text.joinToString(" ").trim().take(300)
+        if (words.isNotEmpty()) notices = (notices + "${phone.name(event.packageName?.toString().orEmpty())}: $words").takeLast(20)
+    }
+    /** The notifications that arrived while it was watching. */
+    @Volatile var notices = emptyList<String>()
+    /** Whether the phone is locked or its screen is off. */
+    val absent get() = away
 
     /** Nobody gets to use it on a locked phone. */
     private val screen = object : BroadcastReceiver() {

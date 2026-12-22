@@ -54,7 +54,7 @@ class Gone(val history: JSONArray) : Exception()
  * One conversation over an open line. It hears you while you talk, takes the steps that are already certain, and answers in
  * its own voice. When it acted before you finished, it hears the recording from its beginning again, so no word gets lost.
  */
-class Live(private val hands: Hands, private val line: Line, private val control: Control, private val tell: (JSONObject) -> Unit) {
+class Live(private val hands: Hands, private val line: Line, private val control: Control, private val tell: (JSONObject) -> Unit, private val own: Own = { null }) {
     /** What it was last shown, so the same screen isn't sent twice. */
     private var shown = ""
     private val opened = System.nanoTime()
@@ -226,6 +226,7 @@ class Live(private val hands: Hands, private val line: Line, private val control
             if (content == null) return
             content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let {
                 words = it.trim()
+                control.asked = words
                 tell(Agent.event("heard", words))
             }
             content.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
@@ -293,7 +294,8 @@ class Live(private val hands: Hands, private val line: Line, private val control
             }
             control.allow(step, element, screen, hands, tell)
             if (sure) hands.working(true)
-            val result = try { hands.act(step) } catch (e: Problem) { "failed: ${e.text}" }
+            val result = try { own(step) ?: hands.act(step) } catch (e: Problem) { "failed: ${e.text}" }
+            control.did(step, screen, result)
             screen = hands.settle()
             if (step.action == "drag" || step.id == null && step.x != null) { poked = true; drew = true }
             history.put(JSONObject().put("say", "").put("steps", JSONArray().put(step.json())).put("results", JSONArray().put(result)))

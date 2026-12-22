@@ -1,5 +1,6 @@
 //! What Moonwalk remembers about you: two small files on this computer that it edits over time.
 //! SOUL.md is how it is with you. MEMORY.md is what it knows about you. You can open, change or erase them.
+//! ROUTINES.md is what you taught it: jobs with a name, one on each line.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -11,6 +12,8 @@ use std::{
 
 const MOST: usize = 40;
 const LONGEST: usize = 200;
+const MOST_ROUTINES: usize = 30;
+const LONGEST_ROUTINE: usize = 2000;
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize)]
 pub struct Notes {
@@ -66,10 +69,48 @@ impl Memory {
         Ok(())
     }
 
+    /// Each as its name, a colon, and how it goes.
+    pub fn routines(&self, who: &str) -> Vec<String> {
+        let _still = self.erased.lock().unwrap();
+        lines(&self.folder(who).join("ROUTINES.md"))
+    }
+
+    /// Keeps a job under its name. The same name again replaces it.
+    pub fn save_routine(&self, who: &str, text: &str) -> Result<String, String> {
+        let _still = self.erased.lock().unwrap();
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (name, how) = text.split_once(':').map(|(n, h)| (n.trim().trim_matches(['-', '#', '"', '“', '”', ' ']), h.trim())).unwrap_or_default();
+        if name.is_empty() || how.is_empty() { return Err("a routine needs its name, a colon, and then how it goes".into()) }
+        if name.chars().count() > 60 { return Err("that name is too long".into()) }
+        if how.chars().count() > LONGEST_ROUTINE { return Err("that is too long for one routine; say it shorter, or split it in two".into()) }
+        if secret(how) { return Err("passwords and card numbers are never written down; leave that part to them".into()) }
+        let file = self.folder(who).join("ROUTINES.md");
+        let mut all = lines(&file);
+        let line = format!("{name}: {how}");
+        match all.iter().position(|l| same_name(l, name)) {
+            Some(at) => all[at] = line,
+            None if all.len() >= MOST_ROUTINES => return Err(format!("there is only room for {MOST_ROUTINES} routines; one has to go first")),
+            None => all.push(line),
+        }
+        write_routines(&file, &all)?;
+        Ok(format!("saved as \"{name}\""))
+    }
+
+    pub fn forget_routine(&self, who: &str, name: &str) -> Result<String, String> {
+        let _still = self.erased.lock().unwrap();
+        let file = self.folder(who).join("ROUTINES.md");
+        let mut all = lines(&file);
+        let before = all.len();
+        all.retain(|l| !same_name(l, name));
+        if all.len() == before { return Err(format!("there is no routine called \"{}\"", name.trim())) }
+        write_routines(&file, &all)?;
+        Ok("forgotten".into())
+    }
+
     pub fn erase(&self, who: &str) -> Result<(), String> {
         let mut erased = self.erased.lock().unwrap();
         *erased += 1;
-        for name in ["SOUL.md", "MEMORY.md"] {
+        for name in ["SOUL.md", "MEMORY.md", "ROUTINES.md"] {
             match fs::remove_file(self.folder(who).join(name)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err("I couldn’t erase it. Is the file open somewhere?".into()),
                 _ => {}
@@ -85,6 +126,13 @@ pub fn worth_noting(said: &str) -> bool {
     ["remember", "forget", "call me", "my name", "i like", "i love", "i hate", "i prefer", "always", "never", "stop saying", "don't say",
      "lembra", "lembre", "esquece", "esqueça", "me chama", "me chame", "meu nome", "gosto", "odeio", "prefiro", "sempre", "nunca"]
         .iter().any(|w| said.contains(&format!(" {w} ")))
+}
+
+fn same_name(line: &str, name: &str) -> bool { line.split(':').next().unwrap_or("").trim().to_lowercase() == name.trim().to_lowercase() }
+
+fn write_routines(file: &Path, all: &[String]) -> Result<(), String> {
+    if let Some(folder) = file.parent() { fs::create_dir_all(folder).map_err(|e| e.to_string())? }
+    fs::write(file, all.iter().fold("# What you taught me\n\n".to_string(), |text, line| text + "- " + line + "\n")).map_err(|e| e.to_string())
 }
 
 fn lines(file: &Path) -> Vec<String> {
@@ -172,5 +220,30 @@ mod tests {
         assert_eq!(apply(vec![], [edit("memory", None, Some("Born on 12/04/2001"))].iter()).len(), 1);
         let many = apply((0..60).map(|i| format!("fact {i}")).collect(), [].iter());
         assert_eq!((many.len(), many[0].as_str()), (MOST, "fact 20"));
+    }
+
+    #[test]
+    fn learns_routines() {
+        let folder = std::env::temp_dir().join(format!("moonwalk-routines-{}", std::process::id()));
+        let memory = Memory::new(folder.clone());
+        assert!(memory.routines("a@b.c").is_empty());
+        memory.save_routine("a@b.c", "Stream setup: open OBS,\n then open https://twitch.tv").unwrap();
+        assert_eq!(memory.routines("a@b.c"), ["Stream setup: open OBS, then open https://twitch.tv"]);
+        // The same name again, however it is written, replaces it.
+        memory.save_routine("a@b.c", "stream setup: open OBS").unwrap();
+        assert_eq!(memory.routines("A@b.c"), ["stream setup: open OBS"]);
+        assert!(memory.routines("someone@else").is_empty());
+        for bad in ["", "no way to do it", "x:", ": open OBS", "bank: type the password hunter2", "shop: type 4111 1111 1111 1111"] {
+            assert!(memory.save_routine("a@b.c", bad).is_err(), "{bad}");
+        }
+        assert!(memory.forget_routine("a@b.c", "dinner").is_err());
+        memory.forget_routine("a@b.c", " Stream Setup ").unwrap();
+        assert!(memory.routines("a@b.c").is_empty());
+        for i in 0..MOST_ROUTINES { memory.save_routine("a@b.c", &format!("r{i}: open OBS")).unwrap(); }
+        assert!(memory.save_routine("a@b.c", "one more: open OBS").is_err());
+        memory.save_routine("a@b.c", "r3: open Discord").unwrap();
+        memory.erase("a@b.c").unwrap();
+        assert!(memory.routines("a@b.c").is_empty());
+        let _ = fs::remove_dir_all(folder);
     }
 }

@@ -20,6 +20,10 @@ const tasks = {
     return does('click', { id: at(line.done.at(-1) === 'type' ? /"Loud"/ : /"Greet"/) });
   },
   send: line => line.done.length ? says('Sent.') : does('scroll', { text: 'down', ask: 'Send “On my way” to Bea?' }),
+  learn: line => line.done.length ? says('Learned it.') : does('save_routine', { text: 'Wave: greet everybody in the form' }),
+  wave: () => says('Waving at everybody.'),
+  watch: line => line.done.length ? says('I’ll tell you.') : does('tell_me_when', { text: 'Zoe is in the form' }),
+  rename: line => line.done.length ? says('Renamed.') : does('type', { id: id(line.screen, /"Name"/), text: 'Zoe' }),
   slow: line => line.done.length < 12 ? does('wait') : says('Done waiting.'),
   // The test's microphone only beeps, so this is what the beeps mean.
   voice: line => line.tag === 'still talking' ? (line.done.length ? [heard('Scroll'), over] : [heard('Scroll'), ...does('scroll', { text: 'down' })]) : [heard('Scroll down please'), ...says('Scrolled.')],

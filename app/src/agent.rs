@@ -39,7 +39,18 @@ pub struct Control {
     words: watch::Sender<Words>,
     stop: Mutex<Option<(Arc<Notify>, Arc<AtomicBool>, Arc<Mutex<Why>>)>>,
     answer: Mutex<Option<oneshot::Sender<bool>>>,
+    did: Mutex<Did>,
 }
+
+/// What they asked, and what was done for it so far, so that it can be undone or repeated later, even when it was stopped halfway.
+#[derive(Clone, Default, Debug)]
+pub struct Did {
+    pub asked: String,
+    pub steps: Vec<String>,
+}
+
+/// The jobs only Moonwalk itself can do, such as remembering a routine. Everything else is for its hands.
+pub type Own = Arc<dyn Fn(&Step) -> Option<Result<String, String>> + Send + Sync>;
 
 impl Default for Why {
     fn default() -> Self { Why::Asked }
@@ -67,6 +78,16 @@ impl Control {
             wake.notify_one();
         }
     }
+    /// They asked for this.
+    pub fn asked(&self, words: &str) { self.did.lock().unwrap().asked = words.into() }
+    /// This was done, on the screen that was there before it.
+    pub fn did(&self, step: &Step, before: &Snapshot, result: &str) {
+        let Some(line) = deed(step, before).filter(|_| !result.starts_with("failed")) else { return };
+        let steps = &mut self.did.lock().unwrap().steps;
+        steps.push(line);
+        if steps.len() > 60 { steps.remove(0); }
+    }
+    pub fn take_did(&self) -> Did { std::mem::take(&mut *self.did.lock().unwrap()) }
     pub fn answer(&self, yes: bool) {
         if let Some(send) = self.answer.lock().unwrap().take() {
             let _ = send.send(yes);
@@ -103,6 +124,35 @@ pub fn describe(snap: &Snapshot) -> String {
     out
 }
 
+/// What a step did, in words that are enough to undo it or do it again.
+fn deed(step: &Step, before: &Snapshot) -> Option<String> {
+    let cut = |s: &str| if s.chars().count() > 150 { s.chars().take(150).collect::<String>() + "…" } else { s.to_string() };
+    let said = cut(step.text.as_deref().unwrap_or(""));
+    let element = step.id.and_then(|i| before.elements.get(i));
+    let on = element.map(|e| format!("{} \"{}\"", e.role, cut(&e.name)));
+    let place = format!("in {}", if before.title.is_empty() { &before.process } else { &before.title });
+    Some(match step.action.as_str() {
+        "click" | "double_click" | "right_click" | "long_press" => {
+            let was = element.filter(|e| !e.state.is_empty()).map(|e| format!(", which was [{}]", e.state)).unwrap_or_default();
+            format!("{} {}{was} {place}", step.action.replace('_', " "), on.unwrap_or("a spot in the picture".into()))
+        }
+        "type" => match element {
+            Some(e) if e.password => return None,
+            Some(e) => format!("typed \"{said}\" into {}, which said \"{}\" before, {place}", on.unwrap_or_default(), cut(&e.value)),
+            None => format!("typed \"{said}\" {place}"),
+        },
+        "keys" => format!("pressed {said} {place}"),
+        "drag" => format!("dragged along {said} {place}"),
+        "open" => format!("opened {said}, coming from {}", before.title),
+        "focus" => format!("switched windows, coming from {}", before.title),
+        "save_routine" => format!("saved the routine {said}"),
+        "forget_routine" => format!("forgot the routine {said}"),
+        "tell_me_when" => format!("started watching for: {said}"),
+        "stop_watching" => "stopped watching".into(),
+        _ => return None,
+    })
+}
+
 /// A few words for the notch while a step runs.
 pub fn label(step: &Step, snap: &Snapshot) -> String {
     let name = step.id.and_then(|i| snap.elements.get(i)).map(|e| e.name.as_str()).unwrap_or("");
@@ -117,6 +167,10 @@ pub fn label(step: &Step, snap: &Snapshot) -> String {
         "open" => format!("Opening {}", short(step.text.as_deref().unwrap_or(""))),
         "focus" => "Switching windows".into(),
         "look" => "Looking".into(),
+        "save_routine" => "Learning it".into(),
+        "forget_routine" => "Forgetting it".into(),
+        "tell_me_when" => "Keeping an eye on it".into(),
+        "stop_watching" => "Looking away".into(),
         _ => "Waiting".into(),
     }
 }
@@ -139,21 +193,28 @@ pub struct Request {
     pub time: String,
     pub chat: Vec<Value>,
     pub notes: Notes,
+    pub kept: Kept,
+    pub own: Own,
 }
 
+/// What they taught it, and what it is keeping an eye on.
+#[derive(Clone, Default)]
+pub struct Kept { pub routines: Vec<String>, pub watching: Vec<String> }
+
 /// What a new live conversation should know.
-pub fn about(notes: &Notes, chat: &[Value], time: &str) -> Value {
-    json!({ "device": "computer", "sees": true, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
+pub fn about(notes: &Notes, kept: &Kept, chat: &[Value], time: &str) -> Value {
+    json!({ "device": "computer", "sees": true, "routines": kept.routines, "watching": kept.watching, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
 }
 
 /// The real eyes and hands, for the live line.
-struct Body<'a> { desktop: &'a Desktop, control: &'a Arc<Control>, halted: &'a Arc<AtomicBool>, working: &'a Arc<AtomicBool> }
+struct Body<'a> { desktop: &'a Desktop, control: &'a Arc<Control>, halted: &'a Arc<AtomicBool>, working: &'a Arc<AtomicBool>, own: &'a Own }
 
 impl Hands for Body<'_> {
     async fn look(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.first_look()).await }
     async fn settle(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.settle()).await }
     async fn photograph(&self) -> Result<Option<Shot>, String> { self.desktop.run(|w| w.photograph()).await }
     async fn act(&self, step: Step) -> Result<Result<String, String>, String> {
+        if let Some(done) = (self.own)(&step) { return Ok(done) }
         let halt = self.halted.clone();
         self.desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&step) }).await
     }
@@ -167,6 +228,8 @@ impl Hands for Body<'_> {
 
 /// Runs one request to the end. `tell` sends updates to the interface. Returns everything they asked, and the answer.
 pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<Lines>, control: Arc<Control>, tell: Say) -> Result<(String, String), String> {
+    control.take_did();
+    control.asked(&request.text);
     let words = control.begin(request.id, &request.text, request.talk.is_none());
     let (wake, halted, why) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Why::Asked)));
     if let Some(old) = control.stop.lock().unwrap().replace((wake.clone(), halted.clone(), why.clone())) {
@@ -178,9 +241,9 @@ pub async fn run(request: Request, desktop: Desktop, net: Arc<Net>, lines: Arc<L
 
     let working = Arc::new(AtomicBool::new(false));
     let everything = async {
-        let body = Body { desktop: &desktop, control: &control, halted: &halted, working: &working };
+        let body = Body { desktop: &desktop, control: &control, halted: &halted, working: &working, own: &request.own };
         let (talk, mut history) = (request.talk.clone(), vec![]);
-        let about = about(&request.notes, &request.chat, &request.time);
+        let about = about(&request.notes, &request.kept, &request.chat, &request.time);
         if let Some(done) = lines.run(&body, &net, &about, &control, &tell, talk.as_deref(), &request.text, &mut history).await? { return Ok(done) }
         // No line, or it broke off. The next one has to hear about this first, so it starts fresh.
         body.working(false);
@@ -223,6 +286,7 @@ async fn work(
         if now.id != request.id || now.text.is_empty() {
             return Err("stopped".into());
         }
+        control.asked(&now.text);
         let talking = !now.done;
         turns[talking as usize] += 1;
         if talking && turns[1] > EARLY_TURNS {
@@ -233,7 +297,7 @@ async fn work(
             return Err("That took too many steps, so I stopped. Try a smaller piece of it.".into());
         }
         tell(json!({ "kind": "thinking" }));
-        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take(), "sees": true });
+        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take(), "sees": true, "routines": request.kept.routines, "watching": request.kept.watching });
         let plan: Plan = serde_json::from_value(net.think(&body).await?).map_err(|_| "I lost my train of thought. Try again.")?;
         // "Open Spotify. No wait, Discord." That plan is for something they no longer want.
         if !continues(&now.text, &words.borrow().text) {
@@ -292,9 +356,14 @@ async fn work(
                 desktop::watch_mouse(working.clone(), move || control.stop(Why::Grabbed));
             }
             let (todo, halt) = (step.clone(), halted.clone());
-            let done = desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&todo) }).await?;
+            let done = match (request.own)(step) {
+                Some(done) => done,
+                None => desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&todo) }).await?,
+            };
             let failed = done.is_err();
-            results.push(done.unwrap_or_else(|e| format!("failed: {e}")));
+            let result = done.unwrap_or_else(|e| format!("failed: {e}"));
+            control.did(step, &snap, &result);
+            results.push(result);
             // Later steps were planned for a screen that isn't there. Look again first.
             if failed {
                 break;

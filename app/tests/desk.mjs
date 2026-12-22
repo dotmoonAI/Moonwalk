@@ -31,6 +31,8 @@ const plans = {
 };
 /** Whether it can talk live. When it can't, the app has to manage without. */
 let talks = true, about = null;
+/** Every time it asked whether something has happened yet. */
+const looks = [];
 const lines = new Set();
 /** The newer version there is, and what was downloaded of it. */
 let newer = {}, update = null;
@@ -47,6 +49,11 @@ const server = createServer((q, r) => {
     if (path.endsWith('/usage')) return json({ used: 460, limit: 2000, resets: '2026-12-28T00:00:00Z' });
     if (path.endsWith('/remember')) return json({ notes: [] });
     if (path.endsWith('/live') && talks) { about = JSON.parse(Buffer.concat(parts)); return json({ url: `ws://127.0.0.1:${server.address().port}/line`, device: 'computer', hello: { setup: { model: 'pretend' } } }); }
+    if (path.endsWith('/watch')) {
+      const b = JSON.parse(Buffer.concat(parts)), there = /"Zoe"/.test(b.screen);
+      looks.push(b);
+      return json({ happened: there, say: there ? 'Zoe is here.' : '', next: 600 });
+    }
     if (!path.endsWith('/think')) return json({ error: 'not here' }, 404);
     const b = JSON.parse(Buffer.concat(parts));
     seen.push(b);
@@ -209,12 +216,47 @@ try {
   console.log('     ', voice.map(v => `${v.tag}: ${v.sound / 32000}s`).join(', '));
   await until('and rests', `${mode} === 'idle'`);
 
+  // A routine: taught in words, then there in the settings, and one tap runs it.
+  await say('learn this');
+  await until('it learns a routine', `/Learned/.test(${words})`);
+  await until('and rests again', `${mode} === 'idle'`);
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(500);
+  await run(`document.querySelector('#memory-row').click()`); await wait(900);
+  check('it is in the settings', (await run(`return document.querySelector('.routine b')?.textContent`)) === 'Wave');
+  picture('routines');
+  await run(`document.querySelector('.routine button').click()`);
+  await until('one tap runs it', `/Waving/.test(${words})`);
+  await until('and that is done', `${mode} === 'idle'`);
+
+  // Telling you when something happens, after the work is over.
+  await say('watch for Zoe');
+  await until('it keeps an eye on it', `/tell you/.test(${words})`);
+  await until('while you go on', `${mode} === 'idle'`);
+  for (const end = Date.now() + 15_000; !looks.length && Date.now() < end;) await wait(100);
+  check('it looked, and she was not there', looks.length === 1 && looks[0].what === 'Zoe is in the form');
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(900);
+  check('you can see what it watches', (await run(`return document.querySelector('#watching small').textContent`)) === 'Zoe is in the form');
+  picture('watching');
+  await run(`document.querySelector('#moon').click()`);
+  await say('rename them');
+  await until('it speaks up once it happened', `/Zoe is here/.test(${words})`, 45_000);
+  picture('news');
+  check('without asking all the time', looks.length === 2, `it asked ${looks.length} times`);
+  check('and then it stops', (await run(`return await window.__TAURI__.core.invoke('watching')`)).length === 0);
+  await until('and rests after the news', `${mode} === 'idle'`, 30_000);
+
   // The line drops and won't come back, so it plans in turns instead.
   talks = false;
   lines.forEach(l => l.destroy());
   await wait(500);
   await say('greet Buzz');
   await until('without the line it still gets there', `/hello to Buzz/.test(${words})`);
+  // "Undo that" needs what it did, and what was there before.
+  const did = seen[0].chat.flatMap(c => c.did ?? []);
+  check('it knows what to undo', did.length === 1 && /^typed "Zoe" into edit "Name", which said "Buzz" before/.test(did[0]), JSON.stringify(seen[0].chat));
+  check('and what it was taught', seen[0].routines?.[0] === 'Wave: greet everybody in the form');
   check('in turns', seen.length === 1 && /Hello Buzz true/i.test(seen[0].screen) && !JSON.stringify(seen).includes('hunter2'));
   await wait(1500);
 

@@ -240,6 +240,11 @@ impl Net {
         self.call("remember", |r| r.json(body)).await?.json().await.map_err(|_| OFFLINE.into())
     }
 
+    /// One look at the screen, for something they want to be told about.
+    pub async fn watch(&self, body: &Value) -> Result<Value, String> {
+        self.call("watch", |r| r.json(body)).await?.json().await.map_err(|_| OFFLINE.into())
+    }
+
     /// Who is signed in, for finding their own memory.
     pub async fn who(&self) -> Result<String, String> {
         self.session.lock().await.as_ref().map(|s| s.user.email.clone()).ok_or(SIGNED_OUT.into())

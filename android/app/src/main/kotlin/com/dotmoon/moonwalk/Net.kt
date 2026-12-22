@@ -260,6 +260,8 @@ class Net(
 
     /** Sends only the user's own words and the notes, never what is on screen. A web page can't write to the memory. */
     suspend fun remember(body: JSONObject): JSONObject = call("remember", body.toString().toByteArray()).json()
+    /** One look at the screen, for something they want to be told about. */
+    suspend fun watch(body: JSONObject): JSONObject = call("watch", body.toString().toByteArray()).json()
     suspend fun speak(text: String): ByteArray = call("speak", JSONObject().put("text", text).toString().toByteArray()).bytes
     suspend fun listen(wav: ByteArray): String = call("listen", wav, "audio/wav").json().optString("text").trim()
     suspend fun usage(): JSONObject = call("usage", ByteArray(0)).json()

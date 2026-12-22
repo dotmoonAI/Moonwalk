@@ -809,6 +809,9 @@ fn pixels(x: &X, from: Drawable, at: [i32; 2], w: i32, h: i32) -> Option<Vec<u8>
     (image.data.len() == (w * h * 4) as usize).then_some(image.data)
 }
 
+/// Not every Linux keeps the covered parts of a window, so it can only be seen while it is in front.
+pub fn grab_window(_: isize) -> Option<(Vec<u8>, i32, i32)> { None }
+
 /// Makes a picture smaller by averaging.
 fn shrink(from: &[u8], w: i32, h: i32, width: i32, height: i32) -> Vec<u8> {
     let (w, h, width, height) = (w as usize, h as usize, width as usize, height as usize);

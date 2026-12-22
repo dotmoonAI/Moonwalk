@@ -20,9 +20,15 @@ object Safety {
 
     private fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
+    fun isEnter(step: Step) = step.action == "keys" && step.text?.trim()?.lowercase() == "enter"
+    /** Whether a box with this name is for looking things up, where enter changes nothing. */
+    fun looksUp(box: String) = words(box.replace(Regex("(?<=\\p{Ll})(?=\\p{Lu})"), " ")).any { it in setOf("search", "find", "url", "address", "query", "omnibox", "pesquisar", "pesquise", "pesquisa", "buscar", "busca", "procurar", "endereço") }
+
     /** Returns the question to ask, or nothing if the step is fine to just do. */
-    fun question(step: Step, element: Element?, app: String): String? {
+    fun question(step: Step, element: Element?, app: String, enter: String = ""): String? {
         step.ask?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.take(140) }
+        // In a chat the enter key can be a send button, too.
+        if (isEnter(step)) return when (enter) { "search" -> null; "send" -> "Send it?"; else -> "Press Enter?" }
         val presses = step.action in setOf("click", "double_click", "long_press")
         if (!presses) return null
         if (gates.any { it in app }) return if (element == null) "Answer this permission question?" else "Press “${element.name}”?"

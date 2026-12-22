@@ -156,6 +156,14 @@ try {
     await press(false, '#yes');
     await until('it goes on after a yes', async () => (await words()).includes('Sent'));
   });
+  await scene('a question', async () => {
+    await type('talk to him'); sh('input keyevent 66');
+    await until('the question waits for an answer', async () => (await mode()) === 'island' && (await words()).includes('What should I tell him?'));
+    await until('the keyboard is ready for it', () => /mInputShown=true/.test(sh('dumpsys input_method')));
+    await wait(1500); sh('input text anything'); await until('it hears the answer', async () => (await ask(false, `document.querySelector('#text').value`)) === 'anything');
+    picture('question'); sh('input keyevent 66');
+    await until('it knows what the answer is about', async () => (await words()).includes('Told him.'));
+  });
   await scene('letting go', async () => {
     await type('slow one'); sh('input keyevent 66');
     await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));

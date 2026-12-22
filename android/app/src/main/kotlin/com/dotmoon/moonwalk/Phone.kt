@@ -298,6 +298,17 @@ class Phone(private val service: MoonService) : Hands {
         throw Problem("that box does not take text")
     }
 
+    override fun enter(): String {
+        val action = if (Build.VERSION.SDK_INT >= 33) (service.inputMethod?.currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION else 0
+        val box = focused()
+        return when {
+            action == EditorInfo.IME_ACTION_SEND -> "send"
+            action in setOf(EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT) -> "search"
+            box != null && Safety.looksUp(listOf(box.hintText, box.contentDescription, box.viewIdResourceName?.substringAfter("id/")).joinToString(" ") { it ?: "" }) -> "search"
+            else -> ""
+        }
+    }
+
     private suspend fun key(name: String): String {
         val global = when (name) {
             "back" -> AccessibilityService.GLOBAL_ACTION_BACK

@@ -505,6 +505,7 @@ function again() { if (dropped) closeDrop(); be(mode); }
 
 let turn = 0; // whichever request or recording is newest wins
 let working = false;
+let byHand = false; // whether you typed the last request or said it
 
 function goButton() { $('#go').dataset.is = text.value.trim() ? 'send' : listening() ? 'halt' : 'mic'; $('#go').ariaLabel = { send: 'Send', halt: 'Stop listening', mic: 'Talk' }[$('#go').dataset.is]; }
 
@@ -541,22 +542,22 @@ function murmur(words, tail) {
   wake();
 }
 
-/** Listens, and gets going on the first words while you are still talking. */
-async function hearYou() {
+/** Listens, and gets going on the first words while you are still talking. A question it just asked stays in sight. */
+async function hearYou(question = '') {
   const mine = ++turn, id = Date.now();
   let over = false, newest = '', latest = Promise.resolve('');
   hush();
-  const type = hint => { text.placeholder = hint; be('island', ''); goButton(); };
+  const type = hint => { text.placeholder = question ? 'Your answer' : hint; be('island', question); goButton(); if (question) giveUp(mine); };
   if (phone && !phone.allowed.mic) { type('What do you want done?'); return phone.typing(); }
   text.placeholder = 'Listening';
-  be('listening', '');
+  be('listening', question);
   if (!phone) text.focus(); // typing always works, even now
   const part = sound => latest = invoke('listen', sound).then(withoutName).then(words => {
     if (mine !== turn || over || !words || words === newest) return words;
     newest = words;
     murmur(words, true);
     if (working) invoke('more', { id, text: words, done: false });
-    else if (/\S\s+\S/.test(words)) { text.blur(); if (phone) invoke('unfocus'); begin(id, words, false, mine); }
+    else if (/\S\s+\S/.test(words)) { byHand = false; text.blur(); if (phone) invoke('unfocus'); begin(id, words, false, mine); }
     return words;
   }).catch(() => '');
   let recording;
@@ -578,7 +579,7 @@ async function hearYou() {
     over = true;
     if (mine !== turn) return;
     if (!words) { letGo(); return type('I didn’t catch that. Say it again?'); }
-    if (!working) return send(words);
+    if (!working) { byHand = false; return send(words); }
     invoke('more', { id, text: words, done: true });
     thinking();
   } catch (e) { if (mine === turn) { letGo(); type('Type to me instead.'); be('island', plain(e)); } }
@@ -615,7 +616,27 @@ async function begin(id, words, done, mine) {
   if (failed === 'offline') clip('offline');
   if (failed) return caption(plain(failed), 6000, true);
   if (!said) { clip('done'); said = 'Done.'; }
-  await caption(said, 1400 + said.length * 45);
+  // A question waits for your answer instead of closing on you.
+  const asks = /\?[^\p{L}\p{N}]*$/u.test(said);
+  await caption(said, asks ? 900 : 1400 + said.length * 45, false, asks);
+}
+
+/** Your turn, the way you talked to it last: by voice or by hand. */
+async function yourTurn(question) {
+  if (!byHand) return hearYou(question);
+  const mine = ++turn;
+  text.value = '';
+  text.placeholder = 'Your answer';
+  be('island', question);
+  goButton();
+  if (phone) return phone.typing();
+  await invoke('focus').catch(() => {});
+  if (mine === turn) text.focus();
+}
+/** No answer is fine too. */
+async function giveUp(mine) {
+  await wait(12000);
+  if (mine === turn && mode === 'island' && !text.value) closeIsland();
 }
 
 const clip = name => { if (state.settings.voice) { play(name).catch(() => {}); wake(); } };
@@ -628,14 +649,15 @@ function speak(words) {
 }
 
 /** Shows words under the bar, then tidies itself away. */
-async function caption(words, least, needs = false) {
+async function caption(words, least, needs = false, asks = false) {
   const mine = turn;
   await lookBehind();
   $('#status').textContent = '';
   be('words', words);
   needsYou(needs);
   await Promise.all([wait(least), Promise.race([saying, wait(30000)])]);
-  await wait(500);
+  await wait(asks ? 150 : 500);
+  if (asks) { if (mine === turn && mode === 'words') await yourTurn(words); return; }
   // Still reading? It waits until the mouse leaves.
   if (mine === turn && mode === 'words' && !phone && main.matches(':hover')) await new Promise(r => main.addEventListener('mouseleave', r, { once: true }));
   if (mine === turn && mode === 'words') be('idle', '');
@@ -669,13 +691,13 @@ $('#open').onclick = summon;
 $('#row').onsubmit = e => {
   e.preventDefault();
   if (mode !== 'island' && mode !== 'listening') return;
-  if (text.value.trim()) send(text.value.trim());
+  if (text.value.trim()) { byHand = true; send(text.value.trim()); }
   else if (listening()) stopListening(true);
   else hearYou();
 };
 // Start typing and it makes room.
 text.oninput = () => {
-  if (mode === 'listening') { letGo(); text.placeholder = 'What do you want done?'; be('island', ''); }
+  if (mode === 'listening') { letGo(); text.placeholder = 'What do you want done?'; be('island'); }
   hush();
   goButton();
 };

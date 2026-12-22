@@ -18,6 +18,8 @@ const plans = {
     if (box !== null) return { say: '', steps: [step('type', { id: box, text: 'battery' })], finished: false };
     return turn < 8 && find !== null ? { say: '', steps: [step('click', { id: find })], finished: false } : end('I got lost.');
   },
+  talk: () => end('What should I tell him?'),
+  anything: b => end(b.chat?.at(-1)?.moonwalk === 'What should I tell him?' ? 'Told him.' : 'I forgot what we were doing.'),
   send: (b, turn) => turn ? end('Sent.') : { say: '', steps: [step('scroll', { text: 'down', ask: 'Send “On my way” to Bea?' })], finished: false },
   slow: (b, turn) => ({ say: '', steps: Array(8).fill(step('wait')), finished: false }),
 };

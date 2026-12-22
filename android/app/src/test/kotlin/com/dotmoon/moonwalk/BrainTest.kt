@@ -21,6 +21,16 @@ class SafetyTest {
         assertEquals("Send it to Bea?", Safety.question(click("Send it to Bea?"), null, "app"))
     }
 
+    @Test fun `enter can be a send button too`() {
+        val enter = Step("keys", text = "enter")
+        assertEquals("Send it?", Safety.question(enter, null, "chat", "send"))
+        assertEquals("Press Enter?", Safety.question(enter, null, "chat"))
+        assertNull(Safety.question(enter, null, "browser", "search"))
+        assertNull(Safety.question(Step("keys", text = "back"), null, "chat"))
+        for (box in listOf("Search settings", "url_bar", "searchBox", "Pesquisar no YouTube")) assertTrue(box, Safety.looksUp(box))
+        for (box in listOf("Message", "Research notes", "entry")) assertFalse(box, Safety.looksUp(box))
+    }
+
     @Test fun `a chat about sending is not a send button`() {
         assertNull(Safety.question(click(), Element("listitem", "Bea, Did you send it?, 14:02"), "chat"))
         assertNotNull(Safety.question(click(), Element("listitem", "Delete all data, Factory reset"), "settings"))

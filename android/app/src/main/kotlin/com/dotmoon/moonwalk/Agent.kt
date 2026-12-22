@@ -37,6 +37,8 @@ interface Hands {
     suspend fun act(step: Step): String
     /** Whether a touch by the user should count as taking over. */
     fun working(yes: Boolean)
+    /** What the enter key would do right now: "send", "search", or empty when nobody can tell. */
+    fun enter(): String = ""
     fun rest()
 }
 
@@ -217,7 +219,7 @@ class Agent(private val hands: Hands, private val think: (JSONObject) -> Flow<JS
             turn.results.put(if (turn.picture != null) "picture attached" else "could not take a picture")
             return false
         }
-        Safety.question(step, element, screen.app)?.let { question ->
+        Safety.question(step, element, screen.app, if (Safety.isEnter(step)) hands.enter() else "")?.let { question ->
             hands.working(false) // the user needs to touch the answer
             if (!ask(question)) throw Problem("declined")
         }

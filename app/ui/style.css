@@ -86,7 +86,7 @@ kbd.down{translate:0 4px;background:#fff;color:#000}
 [data-mode=listening] #moon{display:none} [data-mode=listening] #wave{position:absolute;left:61px;width:calc(100% - 122px);height:26px;margin:0} [data-mode=listening] #row{position:relative;padding:0 11px 0 61px} [data-mode=listening] #text{position:relative;z-index:1;text-align:center;font-weight:600} [data-mode=listening] #text::placeholder{color:#fff}
 :is([data-mode=status],[data-mode=words],[data-mode=ask]) #wave{width:64px}
 #words{display:none;padding:2px 20px 16px;font-size:17px;line-height:1.35;max-height:220px;overflow:auto;overflow-wrap:anywhere;user-select:text;animation:arrive .5s var(--ease)}
-:is([data-mode=words],[data-mode=ask]) #words,[data-mode=island].reply #words{display:block}
+:is([data-mode=words],[data-mode=ask]) #words,:is([data-mode=island],[data-mode=listening]).reply #words{display:block}
 @keyframes arrive{from{opacity:0;filter:blur(8px);translate:0 -6px}}
 #yesno{display:none;gap:8px;padding:0 14px 14px} [data-mode=ask] #yesno{display:flex}
 #yesno button{flex:1;padding:10px;border-radius:99px;background:#ffffff1f;font-weight:600;transition:scale .2s var(--ease)} #yesno button:active{scale:.97} #yes{background:#fff!important;color:#000}

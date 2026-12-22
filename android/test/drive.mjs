@@ -34,8 +34,15 @@ async function ask(setup, code) {
   throw new Error('no such page');
 }
 const density = () => Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160;
+/** Touches something, once it has stopped moving and nothing covers it. */
 async function press(setup, what) {
-  const [x, y] = await ask(setup, `(() => { const b = document.querySelector('${what}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  let before;
+  const [x, y] = await until(`${what} is there to touch`, async () => {
+    const spot = await ask(setup, `(() => { const e = document.querySelector('${what}'), b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return e.contains(document.elementFromPoint(x, y)) || document.elementFromPoint(x, y)?.contains(e) ? [x, y] : null; })()`);
+    const same = spot && String(spot) === before;
+    before = String(spot);
+    return same && spot;
+  });
   sh(`input tap ${Math.round(x * density())} ${Math.round(y * density())}`);
 }
 const mode = () => ask(false, `document.querySelector('#bar').dataset.mode`);

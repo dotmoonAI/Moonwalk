@@ -96,7 +96,9 @@ async function say(words) {
   await until('the shortcut opens it', `['island', 'listening'].includes(document.querySelector('#bar').dataset.mode)`);
   await wait(500);
   x('type', '--delay', '12', words);
-  await until('it hears the keys', `document.querySelector('#text').value === '${words}'`, 4000);
+  const typed = Date.now();
+  await until('it hears the keys', `document.querySelector('#text').value === '${words}'`);
+  console.log(`     the last one after ${Date.now() - typed} ms, drawing ${await run(`let n = 0; const end = performance.now() + 500; await new Promise(r => { const f = () => { n++; performance.now() < end ? requestAnimationFrame(f) : r(); }; f(); }); return n * 2`)} times a second`);
   x('key', 'Return');
 }
 const mode = `document.querySelector('#bar').dataset.mode`, words = `document.querySelector('#words').textContent`;

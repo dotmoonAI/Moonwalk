@@ -20,8 +20,17 @@ function audio() {
 // An idle audio engine still costs power, so put it to sleep.
 const rest = () => setTimeout(() => { if (!voice && !users.size) context?.suspend(); }, 400);
 
+const recorded = name => fetch(`voice/${name}.mp3`).then(r => r.arrayBuffer());
+let source = recorded;
+/** Where the lines come from, when it isn't the recordings in voice/. */
+export function recordings(from) { source = from || recorded; clips.clear(); }
+
 export async function load(name) {
-  if (!clips.has(name)) clips.set(name, fetch(`voice/${name}.mp3`).then(r => r.arrayBuffer()).then(b => audio().decodeAudioData(b)));
+  if (!clips.has(name)) {
+    const clip = source(name).then(b => audio().decodeAudioData(b));
+    clips.set(name, clip);
+    clip.catch(() => { if (clips.get(name) === clip) clips.delete(name); }); // worth another try later
+  }
   return clips.get(name);
 }
 

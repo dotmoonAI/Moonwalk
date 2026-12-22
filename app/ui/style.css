@@ -30,6 +30,7 @@ h1{font-size:46px;font-weight:600;letter-spacing:-.035em;line-height:1}
 #leave{padding:8px 14px;border-radius:99px;color:var(--soft)} #leave:hover{color:#fff}
 .by{color:#ffffff66;font-size:12.5px} #door .by{position:absolute;bottom:26px}
 @keyframes breathe{50%{opacity:.4}}
+.lang{position:absolute;right:26px;top:26px;display:flex;gap:2px} #panel .lang{right:20px;top:23px} .lang button{padding:5px 9px;border-radius:11px;font-size:13px;font-weight:600;color:#ffffff80;transition:background .2s,color .2s} .lang button:hover{color:#fff} .lang [aria-checked=true]{color:#fff;background:#ffffff24}
 
 #line{position:absolute;left:52px;bottom:44px;width:640px;font-size:52px;font-weight:600;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
 #line span{display:inline-block;white-space:pre;opacity:0;translate:0 .35em;filter:blur(10px);transition:opacity .5s,translate .7s var(--ease),filter .5s}

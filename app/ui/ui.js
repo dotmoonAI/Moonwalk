@@ -1,5 +1,6 @@
 import { draw, loadMoon, resize, setBehind } from './glass.js';
-import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
+import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
+import { choose, LINES, portuguese, t, translated } from './words.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen: on } = window.__TAURI__.event;
@@ -248,9 +249,11 @@ async function opening() {
   await Promise.all([Promise.allSettled(jobs), wait(1300)]);
   await wait(350);
   state ||= { settings: { voice: true, met: false }, providers: [], error: 'offline' };
+  useLanguage(state.portuguese);
   liveOn(state.settings.side || 'top');
   useMicrophone(state.settings.mic || '');
   if (!state.user) { grow('door'); await door(); }
+  rehearse();
   if (phone && !phone.allowed.screen) await phone.ask();
   if (state.settings.met && !phone?.intro) return home();
   grow('intro');
@@ -280,7 +283,45 @@ async function arrive() {
 }
 
 const PLAIN = { offline: 'I can’t reach the moon. Check your internet.' };
-const plain = e => PLAIN[e] || String(e);
+const plain = e => portuguese ? translated(String(e)) : PLAIN[e] || String(e);
+
+// ---------- English or Portuguese ----------
+
+let refill = () => {}; // writes the sign-in screen's own words again
+/** Portuguese has no recordings, so Moonwalk says each line once, in its own voice, and keeps it on this PC. */
+async function record(name) {
+  const key = `voice ${LINES[name]}`, kept = localStorage.getItem(key);
+  if (kept) return Uint8Array.from(atob(kept), c => c.charCodeAt(0)).buffer;
+  const sound = await invoke('speak', { text: LINES[name] });
+  try { localStorage.setItem(key, btoa(Array.from(new Uint8Array(sound), b => String.fromCharCode(b)).join(''))); } catch {}
+  return sound;
+}
+function useLanguage(yes) {
+  if (phone || !!yes === portuguese) return;
+  choose(yes);
+  hush();
+  recordings(portuguese ? record : null);
+  document.querySelectorAll('[data-lang]').forEach(b => { b.ariaChecked = String((b.dataset.lang === 'pt') === portuguese); });
+}
+/** Gets the lines ready, the ones it needs first in front. */
+async function rehearse() {
+  if (!portuguese || !state.user || !state.settings.voice) return;
+  for (const name of Object.keys(LINES)) {
+    if (state.settings.met && name.startsWith('intro')) continue;
+    if (!portuguese || !await load(name).then(() => true, () => false)) return;
+  }
+}
+if (!phone) document.querySelectorAll('.lang').forEach(l => { l.hidden = false; });
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => {
+  const yes = b.dataset.lang === 'pt';
+  if (yes === portuguese) return;
+  try { await invoke('set', { name: 'lang', value: b.dataset.lang }); } catch { return; }
+  useLanguage(yes);
+  refill();
+  switches();
+  guard();
+  rehearse();
+});
 
 function door() {
   show(main, 'door');
@@ -289,9 +330,10 @@ function door() {
       const ways = state.providers || [];
       document.querySelectorAll('[data-provider]').forEach(b => { b.hidden = !ways.includes(b.dataset.provider); });
       $('#retry').hidden = ways.length > 0;
-      $('#note').textContent = state.error ? plain(state.error) : ways.length ? 'Sign in to wake it up.' : 'No sign-in is switched on yet.';
+      $('#note').textContent = state.error ? plain(state.error) : t(ways.length ? 'Sign in to wake it up.' : 'No sign-in is switched on yet.');
       if (phone) grow('door');
     };
+    refill = fill;
     fill();
     $('#retry').onclick = async () => { state = await invoke('start'); state.user ? enter() : fill(); };
     let asked = 0;
@@ -305,7 +347,7 @@ function door() {
     document.querySelectorAll('[data-provider]').forEach(b => b.onclick = async () => {
       const mine = ++asked;
       if (phone) $('#note').textContent = 'Finish in your browser.';
-      else waitOutside(() => back('Still signing in? Finish in your browser, or start again.'));
+      else waitOutside(() => back(t('Still signing in? Finish in your browser, or start again.')));
       try {
         state.user = await invoke('sign_in', { provider: b.dataset.provider });
         stopWaiting();
@@ -341,7 +383,7 @@ function waitOutside(back) {
   clearInterval(hops);
   if (!calm) hops = setInterval(() => { orb.y.k = 210; orb.y.c = 11; orb.y.speed = -640; wake(); }, 2600);
   $('#orb').classList.add('waiting');
-  $('#orb').ariaLabel = 'Back to signing in';
+  $('#orb').ariaLabel = t('Back to signing in');
   $('#orb').onclick = back;
 }
 function stopWaiting() { clearInterval(hops); $('#orb').classList.remove('waiting'); $('#orb').onclick = null; }
@@ -428,6 +470,8 @@ async function intro() {
   const own4 = 'Touch the screen, and I let go.', own5 = 'I live up here. Tap me when you need me.';
   const fresh = new Map(phone && state.settings.voice ? [own4, own5].map(words => [words, invoke('speak', { text: words }).catch(() => null)]) : []);
   const aloud = async words => { const sound = await Promise.race([fresh.get(words), wait(2500)]); sound ? await play(sound) : await wait(2400); };
+  // A Portuguese line may still be on its way the first time. The scene goes on without it.
+  const recorded = async name => { if (!portuguese || await Promise.race([load(name).then(() => true, () => false), wait(2500)])) await play(name); else await wait(2400); };
   const scene = async (n, words, act, quiet) => {
     if (skipped) return;
     stage.className = `view on s${n}`;
@@ -435,7 +479,7 @@ async function intro() {
     line.replaceChildren(...words.split(' ').map((w, i) => Object.assign(document.createElement('span'), { textContent: w + ' ', style: `transition-delay:${i * 95}ms` })));
     line.offsetWidth;
     line.className = 'in';
-    const voice = fresh.has(words) ? aloud(words).catch(() => {}) : state.settings.voice && !quiet ? play(`intro-${n}`).catch(() => {}) : wait(2400);
+    const voice = fresh.has(words) ? aloud(words).catch(() => {}) : state.settings.voice && !quiet ? recorded(`intro-${n}`).catch(() => {}) : wait(2400);
     wake();
     await Promise.race([Promise.all([voice, act?.()]), skipping]);
     await pause(380);
@@ -453,24 +497,24 @@ async function intro() {
   place(own, ...(phone ? [44, 140] : [94, 182])); place(yours, ...you[0]);
   show(main, 'intro');
   await pause(500);
-  await scene(1, 'Hey. I’m Moonwalk.');
-  await scene(2, 'Say what you want done. Out loud, or typed.', async () => {
-    for (const c of 'Move my dentist to Friday') { if (skipped) return; $('#said span').textContent += c; await pause(62); }
+  await scene(1, t('Hey. I’m Moonwalk.'));
+  await scene(2, t('Say what you want done. Out loud, or typed.'), async () => {
+    for (const c of t('Move my dentist to Friday')) { if (skipped) return; $('#said span').textContent += c; await pause(62); }
   });
-  await scene(3, 'I do it on your screen, with a cursor of my own.', async () => {
+  await scene(3, t('I do it on your screen, with a cursor of my own.'), async () => {
     await pause(250); ownCursor.aim(1); place(own, ...spot(3)); await pause(850);
     ownCursor.tap();
     week.classList.add('held'); await pause(200);
     place(own, ...spot(4)); week.classList.add('moved'); await pause(900);
     week.classList.remove('held'); ownCursor.tap(); await pause(250); ownCursor.aim(0); place(own, spot(4)[0] + 16, spot(4)[1] + 16);
   });
-  await scene(4, phone ? own4 : 'Grab the mouse, and I let go.', async () => {
+  await scene(4, phone ? own4 : t('Grab the mouse, and I let go.'), async () => {
     ownCursor.aim(1); place(own, spot(2)[0], spot(2)[1] + 60); place(yours, ...you[1]); await pause(750);
     stage.classList.add('gone'); place(yours, ...you[2]);
   }, !!phone);
   if (!skipped) {
     // The last line plays while the whole window pours itself into the top of the screen.
-    await scene(5, phone ? own5 : side === 'top' ? 'I live up here.' : 'I live over here.', async () => {
+    await scene(5, phone ? own5 : t(side === 'top' ? 'I live up here.' : 'I live over here.'), async () => {
       await pause(1150);
       for (const key of document.querySelectorAll('kbd')) { key.classList.add('down'); await pause(430); }
       await pause(250);
@@ -493,9 +537,9 @@ async function home() {
   living = true;
   outside = false;
   guard();
-  if (!window.shortcutWorks) return caption('Another app is using Ctrl + Shift + Space, so tap me instead.', 4500);
+  if (!window.shortcutWorks) return caption(t('Another app is using Ctrl + Shift + Space, so tap me instead.'), 4500);
   if (state.settings.voice) { play('hello-1').catch(() => {}); wake(); }
-  await openIsland(state.user?.name ? `Hey, ${state.user.name}. What are we doing?` : 'Hey. What are we doing?', false);
+  await openIsland(state.user?.name ? t('Hey, {}. What are we doing?', state.user.name) : t('Hey. What are we doing?'), false);
 }
 addEventListener('resize', () => { recentre(); resize(); if (phone && living) again(); report(); paint(); wake(); });
 /** Settles where it belongs now, such as after the phone was turned. */
@@ -507,9 +551,9 @@ let turn = 0; // whichever request or recording is newest wins
 let working = false;
 let byHand = false; // whether you typed the last request or said it
 
-function goButton() { $('#go').dataset.is = text.value.trim() ? 'send' : listening() ? 'halt' : 'mic'; $('#go').ariaLabel = { send: 'Send', halt: 'Stop listening', mic: 'Talk' }[$('#go').dataset.is]; }
+function goButton() { $('#go').dataset.is = text.value.trim() ? 'send' : listening() ? 'halt' : 'mic'; $('#go').ariaLabel = t({ send: 'Send', halt: 'Stop listening', mic: 'Talk' }[$('#go').dataset.is]); }
 
-async function openIsland(hint = 'What do you want done?', hear = true) {
+async function openIsland(hint = t('What do you want done?'), hear = true) {
   closeDrop();
   await lookBehind();
   text.value = '';
@@ -520,7 +564,7 @@ async function openIsland(hint = 'What do you want done?', hear = true) {
 }
 
 // The name can end up at the start of the recording.
-const withoutName = said => said.replace(/^\W*(?:(?:hey|hi|hello|ok|okay)\W+)?(?:moon\W?)?walk\b\W*/i, '');
+const withoutName = said => said.replace(/^\W*(?:(?:hey|hi|hello|ok|okay|oi|olá|ei)\W+)?(?:moon\W?)?walk\b\W*/i, '');
 
 let request = 0; // the one being worked on
 /** Drops whatever is going on: the recording, and the work it started. */
@@ -547,9 +591,9 @@ async function hearYou(question = '') {
   const mine = ++turn, id = Date.now();
   let over = false, newest = '', latest = Promise.resolve('');
   hush();
-  const type = hint => { text.placeholder = question ? 'Your answer' : hint; be('island', question); goButton(); if (question) giveUp(mine); };
-  if (phone && !phone.allowed.mic) { type('What do you want done?'); return phone.typing(); }
-  text.placeholder = 'Listening';
+  const type = hint => { text.placeholder = question ? t('Your answer') : hint; be('island', question); goButton(); if (question) giveUp(mine); };
+  if (phone && !phone.allowed.mic) { type(t('What do you want done?')); return phone.typing(); }
+  text.placeholder = t('Listening');
   be('listening', question);
   if (!phone) text.focus(); // typing always works, even now
   if (phone) return streamYou(mine, id, type);
@@ -567,23 +611,23 @@ async function hearYou(question = '') {
     goButton();
     recording = await promise;
   } catch {
-    if (mine === turn) { letGo(); type('No microphone. Type to me instead.'); phone?.typing(); }
+    if (mine === turn) { letGo(); type(t('No microphone. Type to me instead.')); phone?.typing(); }
     return;
   }
   if (mine !== turn) return;
-  if (!recording) return type('What do you want done?');
-  if (!working) text.placeholder = 'Got it…';
+  if (!recording) return type(t('What do you want done?'));
+  if (!working) text.placeholder = t('Got it…');
   goButton();
   aim(orb.awake, 0, 40, 13);
   try {
     const words = (recording.known && await latest) || withoutName(await invoke('listen', recording.sound));
     over = true;
     if (mine !== turn) return;
-    if (!words) { letGo(); return type('I didn’t catch that. Say it again?'); }
+    if (!words) { letGo(); return type(t('I didn’t catch that. Say it again?')); }
     if (!working) { byHand = false; return send(words); }
     invoke('more', { id, text: words, done: true });
     thinking();
-  } catch (e) { if (mine === turn) { letGo(); type('Type to me instead.'); be('island', plain(e)); } }
+  } catch (e) { if (mine === turn) { letGo(); type(t('Type to me instead.')); be('island', plain(e)); } }
 }
 
 /** On a phone what you say goes out while you say it, so it can hear you, and act, before you are done. */
@@ -602,11 +646,11 @@ async function streamYou(mine, id, type) {
     goButton();
     recording = await promise;
   } catch {
-    if (mine === turn) { letGo(); type('No microphone. Type to me instead.'); phone.typing(); }
+    if (mine === turn) { letGo(); type(t('No microphone. Type to me instead.')); phone.typing(); }
     return;
   }
   if (mine !== turn) return;
-  if (!recording) return type('What do you want done?');
+  if (!recording) return type(t('What do you want done?'));
   hear({ end: true });
   act();
   aim(orb.awake, 0, 40, 13);
@@ -614,7 +658,7 @@ async function streamYou(mine, id, type) {
 }
 
 function thinking() {
-  $('#status').textContent = 'Thinking';
+  $('#status').textContent = t('Thinking');
   bar.classList.add('thinking');
   be('status', '');
 }
@@ -639,14 +683,14 @@ async function begin(id, words, done, mine) {
   bar.classList.remove('thinking');
   if (listening()) { turn++; stopListening(); }
   if (failed === 'stopped' || failed === 'declined') { hush(); return be('idle', ''); }
-  if (failed === 'unheard') { be('island', ''); text.placeholder = 'Sorry, say that again?'; return goButton(); }
+  if (failed === 'unheard') { be('island', ''); text.placeholder = t('Sorry, say that again?'); return goButton(); }
   if (failed === 'grabbed' && phone) return caption('You’ve got it. I’ve stopped.', 1800);
-  if (failed === 'grabbed') { clip('stopped'); return caption('You’ve got the mouse. I’ve stopped.', 2600); }
+  if (failed === 'grabbed') { clip('stopped'); return caption(t('You’ve got the mouse. I’ve stopped.'), 2600); }
   if (failed === 'offline') clip('offline');
   if (failed) return caption(plain(failed), 6000, true);
   const aloud = live === mine; // you heard it already
   if (aloud) saying = poured();
-  if (!said) { clip('done'); said = 'Done.'; }
+  if (!said) { clip('done'); said = t('Done.'); }
   // A question waits for your answer instead of closing on you.
   const asks = /\?[^\p{L}\p{N}]*$/u.test(said);
   await caption(said, asks ? 900 : aloud ? 1200 : 1400 + said.length * 45, false, asks);
@@ -657,7 +701,7 @@ async function yourTurn(question) {
   if (!byHand) return hearYou(question);
   const mine = ++turn;
   text.value = '';
-  text.placeholder = 'Your answer';
+  text.placeholder = t('Your answer');
   be('island', question);
   goButton();
   if (phone) return phone.typing();
@@ -729,14 +773,14 @@ on('moon', ({ payload: p }) => {
   if (p.kind === 'sound') { if (state.settings.voice) { live = turn; pour(Uint8Array.from(atob(p.bytes64), c => c.charCodeAt(0))); wake(); } return; }
   if (p.kind === 'saying') return sayingNow(p.text);
   // Still listening: it only says what it is up to.
-  if (mode === 'listening') { if (p.kind === 'doing') murmur(p.text); return; }
+  if (mode === 'listening') { if (p.kind === 'doing') murmur(translated(p.text)); return; }
   if (p.kind === 'thinking') bar.classList.add('thinking');
-  if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = p.text; if (mode !== 'status') be('status', ''); }
+  if (p.kind === 'doing') { bar.classList.remove('thinking'); $('#status').textContent = translated(p.text); if (mode !== 'status') be('status', ''); }
   if (p.kind === 'say') { speak(p.text); $('#status').textContent = p.text; }
-  if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = 'Your call'; clip('confirm'); lookBehind().then(() => { be('ask', p.text); needsYou(true); if (!phone) { invoke('focus'); $('#no').focus(); } }); }
+  if (p.kind === 'ask') { bar.classList.remove('thinking'); $('#status').textContent = t('Your call'); clip('confirm'); lookBehind().then(() => { be('ask', translated(p.text)); needsYou(true); if (!phone) { invoke('focus'); $('#no').focus(); } }); }
 });
 
-const answer = yes => { invoke('answer', { yes }); $('#status').textContent = yes ? 'On it' : 'Leaving it'; be('status', ''); };
+const answer = yes => { invoke('answer', { yes }); $('#status').textContent = t(yes ? 'On it' : 'Leaving it'); be('status', ''); };
 $('#yes').onclick = () => answer(true);
 $('#no').onclick = () => answer(false);
 $('#open').onclick = summon;
@@ -750,7 +794,7 @@ $('#row').onsubmit = e => {
 // Start typing and it makes room.
 text.oninput = () => {
   if (phone && text.value.length === 1) invoke('warm');
-  if (mode === 'listening') { letGo(); text.placeholder = 'What do you want done?'; be('island'); }
+  if (mode === 'listening') { letGo(); text.placeholder = t('What do you want done?'); be('island'); }
   hush();
   goButton();
 };
@@ -822,9 +866,9 @@ async function tab(name) {
     const u = await invoke('usage');
     const part = Math.min(1, u.used / u.limit);
     phase(part);
-    $('#spent').textContent = part >= 1 ? 'All used up' : `${part > 0 ? Math.max(1, Math.round(part * 100)) : 0}% used`;
-    $('#left').textContent = `Starts fresh ${new Date(u.resets).toLocaleDateString('en', { weekday: 'long' })}.`;
-  } catch (e) { phase(0); $('#spent').textContent = 'Can’t tell yet'; $('#left').textContent = plain(e); }
+    $('#spent').textContent = part >= 1 ? t('All used up') : t('{}% used', part > 0 ? Math.max(1, Math.round(part * 100)) : 0);
+    $('#left').textContent = t('Starts fresh {}.', new Date(u.resets).toLocaleDateString(portuguese ? 'pt-BR' : 'en', { weekday: 'long' }));
+  } catch (e) { phase(0); $('#spent').textContent = t('Can’t tell yet'); $('#left').textContent = plain(e); }
 }
 $('#t-options').onclick = () => tab('options');
 $('#t-usage').onclick = () => tab('usage');
@@ -838,8 +882,8 @@ function phase(part) {
 function switches() {
   document.querySelectorAll('[role=switch]').forEach(s => { s.ariaChecked = String(s.dataset.set === 'autostart' ? state.autostart : state.settings[s.dataset.set]); });
   $('#who').textContent = state.user?.email || '';
-  $('#memory-now').textContent = state.settings.memory ? 'On' : 'Off';
-  $('#mic-name').textContent = state.settings.mic || 'Same as Windows';
+  $('#memory-now').textContent = t(state.settings.memory ? 'On' : 'Off');
+  $('#mic-name').textContent = state.settings.mic || t('Same as Windows');
   document.querySelectorAll('[data-side]:not(#bar)').forEach(b => { b.ariaChecked = String(b.dataset.side === side); });
   phone?.switches();
 }
@@ -848,7 +892,7 @@ document.querySelectorAll('[role=switch]').forEach(s => s.onclick = async () => 
   s.ariaChecked = String(value);
   try { await invoke('set', { name, value }); } catch { return switches(); }
   name === 'autostart' ? state.autostart = value : state.settings[name] = value;
-  if (name === 'voice' && !value) hush();
+  if (name === 'voice') value ? rehearse() : hush();
   if (name === 'wake') await guard();
   switches();
 });
@@ -858,13 +902,13 @@ async function guard() {
   const wanted = living && state.settings.wake;
   $('#wake-note').textContent = '';
   try { await waitForName(wanted ? sound => invoke('hear', sound).catch(() => {}) : null); }
-  catch { $('#wake-note').textContent = 'No microphone'; }
+  catch { $('#wake-note').textContent = t('No microphone'); }
 }
 
 $('#mic-row').onclick = async () => {
   // Windows only tells their names once a microphone has been opened.
   let problem = '';
-  const opening = tryMicrophone(true).catch(() => { problem = 'I can’t hear that one. Is it plugged in?'; });
+  const opening = tryMicrophone(true).catch(() => { problem = t('I can’t hear that one. Is it plugged in?'); });
   await Promise.race([opening, wait(1500)]);
   wake();
   if (dropped !== 'panel') return tryMicrophone(false);
@@ -872,7 +916,7 @@ $('#mic-row').onclick = async () => {
   const list = $('#mics');
   const draw = () => {
     list.replaceChildren(...['', ...names].map(name => {
-      const b = Object.assign(document.createElement('button'), { textContent: name || 'Same as Windows', role: 'radio', ariaChecked: String(name === (state.settings.mic || '')) });
+      const b = Object.assign(document.createElement('button'), { textContent: name || t('Same as Windows'), role: 'radio', ariaChecked: String(name === (state.settings.mic || '')) });
       b.onclick = async () => {
         try { await invoke('set', { name: 'mic', value: name }); } catch { return; }
         state.settings.mic = name;
@@ -881,7 +925,7 @@ $('#mic-row').onclick = async () => {
       };
       return b;
     }));
-    $('#mic-note').textContent = problem || (names.length ? 'Say something.' : 'I can’t find a microphone.');
+    $('#mic-note').textContent = problem || (t(names.length ? 'Say something.' : 'I can’t find a microphone.'));
   };
   draw();
   PANEL.mic = 158 + Math.min(5, names.length + 1) * 46;
@@ -894,18 +938,18 @@ $('#memory-row').onclick = async () => {
   const lines = [...notes.memory, ...notes.soul];
   $('#notes').replaceChildren(...lines.map(l => Object.assign(document.createElement('p'), { textContent: l })));
   $('#notes').classList.toggle('empty', !lines.length);
-  if (!lines.length) $('#notes').textContent = 'Nothing yet. We just met.';
+  if (!lines.length) $('#notes').textContent = t('Nothing yet. We just met.');
   unsure();
   $('#erase').disabled = !lines.length;
   $('#p-memory').inert = false;
-  PANEL.memory = (phone ? 82 : 66) + $('#p-memory').offsetHeight;
+  PANEL.memory = 82 + $('#p-memory').offsetHeight;
   tab('memory');
 };
 $('#see').onclick = () => invoke('open_notes').catch(() => {});
 // Erasing takes two taps, because it can't be undone.
-const unsure = () => { $('#erase').classList.remove('sure'); $('#erase').textContent = 'Erase it all'; };
+const unsure = () => { $('#erase').classList.remove('sure'); $('#erase').textContent = t('Erase it all'); };
 $('#erase').onclick = async () => {
-  if (!$('#erase').classList.contains('sure')) { $('#erase').classList.add('sure'); $('#erase').textContent = 'Sure? No undo'; return; }
+  if (!$('#erase').classList.contains('sure')) { $('#erase').classList.add('sure'); $('#erase').textContent = t('Sure? No undo'); return; }
   try { await invoke('erase'); } catch (e) { $('#erase').classList.remove('sure'); $('#erase').textContent = plain(e); return; }
   $('#memory-row').onclick();
 };
@@ -935,7 +979,7 @@ async function moveTo(where) {
   await wait(900);
   await invoke('stage', { size: 'home' });
   living = true;
-  if (where === 'bottom') caption('The bottom? Bold.', 1700);
+  if (where === 'bottom') caption(t('The bottom? Bold.'), 1700);
 }
 document.querySelectorAll('button[data-side]').forEach(b => { b.onclick = () => moveTo(b.dataset.side); });
 

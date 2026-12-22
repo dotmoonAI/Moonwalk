@@ -238,13 +238,21 @@ fn read_callback(line: &str) -> Option<Result<String, String>> {
 /// The page the browser shows after signing in. Everything it needs travels inside it.
 fn landing(worked: bool) -> String {
     use base64::engine::general_purpose::STANDARD;
+    let (title, text, by) = match (crate::words::portuguese(), worked) {
+        (false, true) => ("You’re in.", "Moonwalk is awake. You can close this tab.", "Moonwalk, made by DotMoon"),
+        (false, false) => ("That didn’t work.", "Go back to Moonwalk and try again.", "Moonwalk, made by DotMoon"),
+        (true, true) => ("Pronto, entrou.", "O Moonwalk acordou. Pode fechar esta aba.", "Moonwalk, feito pela DotMoon"),
+        (true, false) => ("Não deu certo.", "Volte para o Moonwalk e tente de novo.", "Moonwalk, feito pela DotMoon"),
+    };
     include_str!("../ui/landing.html")
         .replace("/*MOON*/", &include_str!("../ui/moon.js").replace("export ", ""))
         .replace("{{surface}}", &STANDARD.encode(include_bytes!("../ui/moon.webp")))
         .replace("{{font}}", &STANDARD.encode(include_bytes!("../ui/hanken-latin.woff2")))
         .replace("{{state}}", if worked { "in" } else { "out" })
-        .replace("{{title}}", if worked { "You’re in." } else { "That didn’t work." })
-        .replace("{{text}}", if worked { "Moonwalk is awake. You can close this tab." } else { "Go back to Moonwalk and try again." })
+        .replace("{{lang}}", if crate::words::portuguese() { "pt-BR" } else { "en" })
+        .replace("{{title}}", title)
+        .replace("{{text}}", text)
+        .replace("{{by}}", by)
 }
 
 async fn wait_for_code(listener: TcpListener) -> Result<String, String> {

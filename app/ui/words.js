@@ -1,0 +1,159 @@
+// What Moonwalk says in Portuguese. The English is the key, and {} is a name, an app or a key.
+// tests/words.mjs fails when something it can say is missing here.
+const PORTUGUESE = {
+  // signing in
+  'Continue with Google': 'Continuar com Google',
+  'Continue with GitHub': 'Continuar com GitHub',
+  'Try again': 'Tentar de novo',
+  'Not now': 'Agora não',
+  'Made by DotMoon': 'Feito pela DotMoon',
+  'Sign in to wake it up.': 'Entre para acordar a lua.',
+  'No sign-in is switched on yet.': 'Ainda não dá para entrar.',
+  'Still signing in? Finish in your browser, or start again.': 'Ainda entrando? Termine no navegador ou comece de novo.',
+  'Back to signing in': 'Voltar para o login',
+  'Sign in again.': 'Entre de novo.',
+  'signed out': 'Entre de novo.',
+  'Sign-in failed.': 'Não deu para entrar.',
+  'Unknown sign-in.': 'Não conheço esse login.',
+  'Another program is using port {}. Close it and try again.': 'Outro programa está usando a porta {}. Feche ele e tente de novo.',
+  'Windows gave no random numbers.': 'O Windows não gerou os números aleatórios.',
+  'Sign-in took too long. Try again.': 'O login demorou demais. Tente de novo.',
+
+  // the intro
+  'Hey. I’m Moonwalk.': 'Oi. Eu sou o Moonwalk.',
+  'Say what you want done. Out loud, or typed.': 'Diga o que você quer. Falando ou digitando.',
+  'Move my dentist to Friday': 'Passa meu dentista pra sexta',
+  'I do it on your screen, with a cursor of my own.': 'Eu faço na sua tela, com um cursor só meu.',
+  'Grab the mouse, and I let go.': 'Pegou no mouse, eu solto.',
+  'I live up here.': 'Eu moro aqui em cima.',
+  'I live over here.': 'Eu moro aqui.',
+  Mon: 'Seg', Tue: 'Ter', Wed: 'Qua', Thu: 'Qui', Fri: 'Sex',
+  'Stand-up': 'Reunião', 'Band practice': 'Ensaio', 'Lunch, Bea': 'Almoço, Bia', Dentist: 'Dentista',
+  Space: 'Espaço',
+  Skip: 'Pular',
+
+  // talking to it
+  'Moonwalk menu': 'Menu do Moonwalk',
+  'Talk to Moonwalk': 'Falar com o Moonwalk',
+  'Tell Moonwalk what you want done': 'Diga ao Moonwalk o que você quer',
+  Talk: 'Falar', Send: 'Enviar', 'Stop listening': 'Parar de ouvir',
+  'Hey, {}. What are we doing?': 'Oi, {}. O que vamos fazer?',
+  'Hey. What are we doing?': 'Oi. O que vamos fazer?',
+  'What do you want done?': 'O que você quer que eu faça?',
+  Listening: 'Ouvindo',
+  'Got it…': 'Entendi…',
+  Thinking: 'Pensando',
+  'Your answer': 'Sua resposta',
+  'I didn’t catch that. Say it again?': 'Não entendi. Fala de novo?',
+  'Sorry, say that again?': 'Desculpa, fala de novo?',
+  'No microphone. Type to me instead.': 'Sem microfone. Digite pra mim.',
+  'Type to me instead.': 'Digite pra mim.',
+  'Your call': 'Você decide',
+  'Yes, do it': 'Sim, pode fazer',
+  'On it': 'Já vou',
+  'Leaving it': 'Deixei pra lá',
+  'Done.': 'Pronto.',
+  'You’ve got the mouse. I’ve stopped.': 'Você pegou o mouse. Eu parei.',
+  'Another app is using Ctrl + Shift + Space, so tap me instead.': 'Outro app já usa Ctrl + Shift + Espaço. Clique em mim.',
+  'The bottom? Bold.': 'Embaixo? Que ousadia.',
+
+  // what it is doing
+  Clicking: 'Clicando', 'Clicking {}': 'Clicando em {}',
+  Typing: 'Digitando', 'Pressing {}': 'Apertando {}',
+  Scrolling: 'Rolando a página', 'Opening {}': 'Abrindo {}',
+  'Switching windows': 'Trocando de janela', Looking: 'Olhando', Waiting: 'Esperando',
+  'Type into a command window?': 'Digitar numa janela de comandos?',
+  'Press {}?': 'Apertar {}?',
+
+  // settings
+  Options: 'Opções', Usage: 'Uso', 'Moonwalk settings': 'Ajustes do Moonwalk',
+  Language: 'Idioma',
+  'Speak out loud': 'Falar em voz alta',
+  'Answer to “Hey Moonwalk”': 'Atender “Hey Moonwalk”',
+  'Open with Windows': 'Abrir com o Windows',
+  Memory: 'Memória', On: 'Ligada', Off: 'Desligada',
+  Microphone: 'Microfone', 'Same as Windows': 'O mesmo do Windows', 'No microphone': 'Sem microfone',
+  'Lives on the': 'Fica',
+  Top: 'Em cima', Left: 'Na esquerda', Right: 'Na direita', Bottom: 'Embaixo',
+  'Play the intro again': 'Ver a abertura de novo',
+  'Sign out': 'Sair da conta',
+  'Quit Moonwalk': 'Fechar o Moonwalk',
+  'I can’t hear that one. Is it plugged in?': 'Não ouço esse. Está conectado?',
+  'Say something.': 'Fala alguma coisa.',
+  'I can’t find a microphone.': 'Não achei nenhum microfone.',
+  'Remember me': 'Lembrar de mim',
+  'Open the files': 'Abrir arquivos', 'Erase it all': 'Apagar tudo', 'Sure? No undo': 'Certeza? Não volta',
+  'Saved on this PC. My AI reads it when I work.': 'Fica neste PC. Minha IA lê quando trabalho.',
+  'Nothing yet. We just met.': 'Nada ainda. A gente mal se conhece.',
+  '{}% used': '{}% usado', 'All used up': 'Acabou', 'Can’t tell yet': 'Ainda não sei',
+  'Starts fresh {}.': 'Recomeça {}.',
+
+  // when something goes wrong
+  offline: 'Não consigo chegar na lua. Confira sua internet.',
+  'I couldn’t erase it. Is the file open somewhere?': 'Não consegui apagar. O arquivo está aberto?',
+  'That took too many steps, so I stopped. Try a smaller piece of it.': 'Eram passos demais, então parei. Tente uma parte menor.',
+  'I lost my train of thought. Try again.': 'Perdi o fio da meada. Tente de novo.',
+  'Moonwalk lost its hands. Restart it.': 'O Moonwalk perdeu as mãos. Abra ele de novo.',
+  'The wake word didn’t load.': 'O “Hey Moonwalk” não carregou.',
+  'That setting can’t be that.': 'Esse ajuste não pode ser assim.',
+  'Windows didn’t allow that.': 'O Windows não deixou.',
+  'My brain isn’t plugged in yet. The Moonwalk server still needs setting up.': 'Meu cérebro ainda não está ligado. Falta configurar o servidor do Moonwalk.',
+  'The Moonwalk server had a problem ({}).': 'O servidor do Moonwalk teve um problema ({}).',
+  'The answer got lost on the way.': 'A resposta se perdeu no caminho.',
+  'That’s your week used up. I’m back on Monday.': 'Sua semana acabou. Volto na segunda.',
+  'That’s too much for me at once.': 'É muita coisa de uma vez pra mim.',
+  'I couldn’t read that.': 'Não consegui ler isso.',
+  'Tell me what you want done.': 'Me diga o que você quer.',
+  'The server is missing its {}.': 'Falta {} no servidor.',
+  'My brain isn’t answering. Try again.': 'Meu cérebro não responde. Tente de novo.',
+  'The key to my {} doesn’t work. DotMoon has to fix it.': 'Uma das minhas chaves não funciona. A DotMoon precisa arrumar.',
+  'My free {} is used up for today. Try me tomorrow.': 'Minha parte grátis de hoje acabou. Me chama amanhã.',
+  'My {} is blocked by a privacy setting on OpenRouter. DotMoon has to allow free models there.': 'Um ajuste de privacidade no OpenRouter me bloqueou. A DotMoon precisa liberar.',
+  'My {} ran out of credit. DotMoon has to top it up.': 'Meu crédito acabou. A DotMoon precisa recarregar.',
+  'My {} is out of breath. Give it a minute.': 'Fiquei sem fôlego. Me dá um minuto.',
+  'My {} isn’t answering. Try again.': 'Não tive resposta. Tente de novo.',
+  'Something broke on my side. Try again.': 'Algo quebrou do meu lado. Tente de novo.',
+  'Windows could not open {}': 'O Windows não conseguiu abrir {}',
+  'Nothing to say.': 'Não tenho nada pra dizer.',
+};
+
+/** The lines English has recordings of. */
+export const LINES = {
+  'intro-1': 'Oi. Eu sou o Moonwalk.',
+  'intro-2': 'Diga o que você quer. Falando ou digitando, tanto faz.',
+  'intro-3': 'Eu faço na sua tela, com um cursor só meu.',
+  'intro-4': 'Pegou no mouse, eu solto.',
+  'intro-5': 'Eu moro aqui em cima. Control, Shift, Espaço, e eu apareço.',
+  'hello-1': 'Oi. O que vamos fazer?',
+  done: 'Pronto.',
+  stopped: 'Você pegou o mouse. Eu parei.',
+  confirm: 'Dessa eu preciso de um sim.',
+  offline: 'Não consigo chegar na lua. Confira sua internet.',
+};
+
+export let portuguese = false;
+
+/** Something the interface says. */
+export const t = (words, name = '') => ((portuguese && PORTUGUESE[words]) || words).replace('{}', () => name);
+
+const shapes = Object.keys(PORTUGUESE).filter(k => k.includes('{}')).map(k => [k, new RegExp(`^${k.split('{}').map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+)')}$`, 's')]);
+/** The same for a finished sentence from the app or the server, which may already have a name in it. */
+export function translated(words) {
+  if (!portuguese || Object.hasOwn(PORTUGUESE, words)) return t(words);
+  for (const [key, shape] of shapes) { const found = shape.exec(words); if (found) return t(key, found[1]); }
+  return words;
+}
+
+// The page is written in English. This remembers each piece, so it can go back and forth.
+const pieces = [];
+const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+while (walk.nextNode()) {
+  const n = walk.currentNode;
+  if (n.nodeType === 3) { const words = n.data.trim(); if (PORTUGUESE[words]) pieces.push(() => { n.data = t(words); }); continue; }
+  for (const name of ['aria-label', 'title']) { const words = n.getAttribute(name); if (PORTUGUESE[words]) pieces.push(() => n.setAttribute(name, t(words))); }
+}
+export function choose(yes) {
+  portuguese = !!yes;
+  document.documentElement.lang = portuguese ? 'pt-BR' : 'en';
+  for (const say of pieces) say();
+}

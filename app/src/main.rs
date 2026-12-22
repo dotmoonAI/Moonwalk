@@ -8,6 +8,7 @@ mod keys;
 mod memory;
 mod net;
 mod safety;
+mod words;
 
 use agent::{Control, Why};
 use desktop::Desktop;
@@ -39,11 +40,13 @@ struct Settings {
     /// Keeps notes about you on this computer.
     memory: bool,
     side: Side,
+    /// Follows Windows until you choose.
+    lang: words::Lang,
     /// The microphone's name. Empty means the one Windows uses.
     mic: String,
 }
 impl Default for Settings {
-    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, mic: String::new() } }
+    fn default() -> Self { Self { voice: true, met: false, wake: false, memory: true, side: Side::Top, lang: words::Lang::Windows, mic: String::new() } }
 }
 
 struct App {
@@ -70,7 +73,7 @@ fn moon(app: &AppHandle) -> Reply<WebviewWindow> {
 #[tauri::command]
 async fn start(state: State<'_, App>) -> Reply<Value> {
     let settings = state.settings.lock().unwrap().clone();
-    let base = json!({ "settings": settings, "autostart": autostart::on(), "version": env!("CARGO_PKG_VERSION") });
+    let base = json!({ "settings": settings, "portuguese": words::portuguese(), "autostart": autostart::on(), "version": env!("CARGO_PKG_VERSION") });
     let with = |more: Value| {
         let mut all = base.clone();
         all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -252,6 +255,7 @@ async fn set(app: AppHandle, state: State<'_, App>, name: String, value: Value) 
     let mut all = serde_json::to_value(&*settings).map_err(|e| e.to_string())?;
     *all.get_mut(&name).ok_or("unknown setting")? = value;
     *settings = serde_json::from_value(all).map_err(|_| "That setting can’t be that.")?;
+    words::choose(settings.lang);
     std::fs::write(&state.file, serde_json::to_vec(&*settings).unwrap_or_default()).map_err(|e| e.to_string())
 }
 
@@ -369,6 +373,7 @@ fn main() {
             let file = folder.join("settings.json");
             let settings: Settings = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
             let (side, wake) = (settings.side, settings.wake);
+            words::choose(settings.lang);
             let memories = folder.join("memory");
             app.manage(App {
                 net: Arc::new(Net::new(folder)),

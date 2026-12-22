@@ -29,4 +29,12 @@ await call('set', { name: 'wake', value: true });
 console.log('wake word loaded');
 await call('set', { name: 'wake', value: false });
 await call('stage', { size: 'full' });
+// Portuguese, the way a person picks it, and the choice has to stick.
+for (const [lang, words] of [['en', 'Not now'], ['pt', 'Agora não']]) {
+  await run(`document.querySelector('#door [data-lang=${lang}]').click()`);
+  await wait(500);
+  const [shown, kept] = await run(`return [document.querySelector('#leave').textContent, (await window.__TAURI__.core.invoke('start')).portuguese]`);
+  console.log(lang, 'says', shown);
+  if (shown !== words || kept !== (lang === 'pt')) throw new Error(`${lang} should say ${words}`);
+}
 socket.close();

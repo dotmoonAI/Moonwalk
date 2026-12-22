@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>{{title}} · Moonwalk</title>
@@ -20,7 +20,7 @@ small{position:fixed;left:0;right:0;top:32px;text-align:center;font-size:14px;co
 </style>
 <body data-state="{{state}}">
 <canvas aria-hidden="true"></canvas>
-<small>Moonwalk, made by DotMoon</small>
+<small>{{by}}</small>
 <main><h1 aria-label="{{title}}"></h1><p>{{text}}</p></main>
 <script type="module">
 history.replaceState(null, '', '/'); // the sign-in code has been used, so it leaves the address bar

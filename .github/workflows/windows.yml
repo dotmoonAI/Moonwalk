@@ -32,6 +32,8 @@ jobs:
           Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/$name" -OutFile "$folder/$name"
           if ((Get-FileHash "$folder/$name").Hash -ne 'e20324f24f74efd6977b7b17bd21f0304e019c49f57f03fc81b40302c29a2be3') { throw 'The engine is not the one we tested.' }
           "SHERPA_ONNX_ARCHIVE_DIR=$folder" >> $env:GITHUB_ENV
+      - name: Check that everything it says is also in Portuguese
+        run: node tests/words.mjs
       - run: cargo build --release --locked
       - name: Set aside the one we ship
         shell: pwsh

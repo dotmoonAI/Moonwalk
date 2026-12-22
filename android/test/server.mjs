@@ -13,10 +13,10 @@ const plans = {
   },
   search(b, turn) {
     if (turn === 0) return { say: '', steps: [step('keys', { text: 'home' }), step('open', { text: 'Settings' })], finished: false };
-    const box = id(b.screen, /^\d+ edit /), find = id(b.screen, /Search settings/i);
+    const box = id(b.screen, /^\d+ edit /), find = id(b.screen, /Search settings/i) ?? id(b.screen, /Navigate up/i); // Settings can open where it was left
     if (/battery/i.test(b.screen.split('\n').find(l => / edit /.test(l)) || '')) return end('Typed it.');
     if (box !== null) return { say: '', steps: [step('type', { id: box, text: 'battery' })], finished: false };
-    return turn < 5 && find !== null ? { say: '', steps: [step('click', { id: find })], finished: false } : end('I got lost.');
+    return turn < 8 && find !== null ? { say: '', steps: [step('click', { id: find })], finished: false } : end('I got lost.');
   },
   send: (b, turn) => turn ? end('Sent.') : { say: '', steps: [step('scroll', { text: 'down', ask: 'Send “On my way” to Bea?' })], finished: false },
   slow: (b, turn) => ({ say: '', steps: Array(8).fill(step('wait')), finished: false }),

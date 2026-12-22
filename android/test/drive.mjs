@@ -33,9 +33,12 @@ async function ask(setup, code) {
   }
   throw new Error('no such page');
 }
+const size = () => sh('wm size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number);
+/** Touches the screen away from Moonwalk, that far down. */
+const beside = down => { const [w, h] = size(); sh(`input tap ${Math.round(w * .46)} ${Math.round(h * down)}`); };
 const density = () => Number(sh('wm density').match(/(\d+)\s*$/)[1]) / 160;
 /** Touches something, once it has stopped moving and nothing covers it. */
-async function press(setup, what) {
+async function press(setup, what, ms = 0) {
   let before;
   const [x, y] = await until(`${what} is there to touch`, async () => {
     const spot = await ask(setup, `(() => { const e = document.querySelector('${what}'), b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return e.contains(document.elementFromPoint(x, y)) || document.elementFromPoint(x, y)?.contains(e) ? [x, y] : null; })()`);
@@ -43,7 +46,8 @@ async function press(setup, what) {
     before = String(spot);
     return same && spot;
   });
-  sh(`input tap ${Math.round(x * density())} ${Math.round(y * density())}`);
+  const at = `${Math.round(x * density())} ${Math.round(y * density())}`;
+  sh(ms ? `input swipe ${at} ${at} ${ms}` : `input tap ${at}`);
 }
 const mode = () => ask(false, `document.querySelector('#bar').dataset.mode`);
 const words = () => ask(false, `document.querySelector('#words').textContent`);
@@ -53,13 +57,14 @@ const listen = () => ask(false, `if (!window.heard) { window.heard = []; const w
   phoneReply = (id, worked, value) => { if (!worked || typeof value === 'string') heard.push(worked + ' ' + value); reply(id, worked, value); };
   addEventListener('focusin', e => heard.push('focus ' + (e.target.id || e.target.tagName)));
   addEventListener('blur', () => heard.push('the window lost focus'));
+  for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu']) document.addEventListener(what, e => heard.push(what + ' ' + (e.target.id || e.target.tagName)), true);
   addEventListener('unhandledrejection', e => heard.push('lost ' + e.reason)); }`);
 async function type(text) {
   await listen();
   if (await mode() !== 'island') { sh(`am start -n ${APP}/.OpenActivity`); await until('the island opens', async () => ['island', 'listening'].includes(await mode())); }
   await press(false, '#text');
   await until('the keyboard is there', () => /mInputShown=true/.test(sh('dumpsys input_method')));
-  await wait(400);
+  await wait(1500); // a real finger needs longer too
   sh(`input text ${text.replaceAll(' ', '%s')}`);
   await until('it hears the keys', async () => (await ask(false, `document.querySelector('#text').value`)) === text);
 }
@@ -81,7 +86,7 @@ async function scene(name, act) {
     try { console.log(sh('dumpsys input_method | grep -E "mInputShown|mServedView|mCurFocusedWindow" ; dumpsys window | grep mCurrentFocus')); } catch {}
     try { picture('failed'); console.log((await ask(false, `heard.splice(0).join('\\n')`)).slice(-2500)); } catch (e) { console.log(e.message); }
     console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1200) })).join('\n'));
-    sh('input tap 500 1900'); await wait(500); sh('input keyevent 3');
+    sh('input keyevent 4'); await wait(800); beside(0.62); await wait(800); sh('input keyevent 3');
   }
   try {
     sh('pkill -INT screenrecord || true');
@@ -94,6 +99,7 @@ async function scene(name, act) {
 try {
   sh('cmd overlay enable com.android.internal.display.cutout.emulation.hole');
   sh('settings put global window_animation_scale 1');
+  if (process.env.SCREEN) { const [wide, dense] = process.env.SCREEN.split('@'); sh(`wm size ${wide}`); sh(`wm density ${dense}`); }
   sh(`pm grant ${APP} android.permission.RECORD_AUDIO`);
   await wait(3000);
   sh(`am start -n ${APP}/.OpenActivity`);
@@ -122,7 +128,7 @@ try {
   await press(true, '#skip').catch(() => console.log('     (it was over before Skip could be touched)'));
   await until('it moves in around the camera', async () => (await mode()) === 'island', 30_000);
   await wait(1200); picture('hello');
-  sh('input tap 500 1900');
+  beside(0.79);
 
   await scene('a task in Settings', async () => {
     await type('internet please');
@@ -154,9 +160,18 @@ try {
     await type('slow one'); sh('input keyevent 66');
     await until('it is working', () => seen.think.some(b => b.goal.startsWith('slow')));
     await wait(900);
-    sh('input tap 500 1500');
+    beside(0.62);
     await until('a touch stops it', async () => (await words()).includes('I’ve stopped'), 5000);
     picture('stopped');
+  });
+  await scene('a slow press', async () => {
+    sh(`am start -n ${APP}/.OpenActivity`);
+    await until('the island opens', async () => ['island', 'listening'].includes(await mode()));
+    await press(false, '#text', 900);
+    await until('the keyboard is there', () => /mInputShown=true/.test(sh('dumpsys input_method')));
+    console.log((await ask(false, `heard.join(', ')`)).slice(-600));
+    sh('input keyevent 4'); await wait(1200); beside(0.62);
+    await until('a touch beside it closes it', async () => (await mode()) === 'idle', 8000);
   });
   await scene('hearing', async () => {
     await press(false, '#open');
@@ -165,11 +180,11 @@ try {
     check('it is still listening', (await mode()) === 'listening', await ask(false, `document.querySelector('#text').placeholder`));
     const ears = sh('dumpsys audio').split('\n').filter(l => /silenced/i.test(l) && l.includes('moonwalk'));
     check('Android lets it hear over another app', ears.some(l => /silenced:false|not silenced/i.test(l)), ears.join(' | ') || 'no recording at all');
-    sh('input tap 500 2100');
+    beside(0.88);
   });
   await scene('options', async () => {
     await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
-    sh('input tap 500 2100');
+    beside(0.88);
     await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);
   });
   check('nothing crashed', !/FATAL EXCEPTION[\s\S]{0,300}moonwalk/.test(String(adb('logcat', '-d', '-b', 'crash'))));

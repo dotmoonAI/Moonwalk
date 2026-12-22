@@ -173,8 +173,17 @@
     });
 
     /** The keyboard, when you want to type. */
-    phone.typing = async () => { await call('focus').catch(() => {}); $('#text').focus(); call('keyboard'); };
-    $('#text').addEventListener('click', () => phone.typing());
+    let bringing = false;
+    phone.typing = async () => {
+      if (bringing) return;
+      bringing = true;
+      await call('focus').catch(() => {});
+      $('#text').focus();
+      await call('keyboard').catch(() => {});
+      bringing = false;
+    };
+    // However the finger leaves the box: a slow press is no click, but it means the same.
+    for (const what of ['click', 'pointerup', 'pointercancel', 'contextmenu']) $('#text').addEventListener(what, () => phone.typing());
 
     phone.switches = () => {
       $('[data-set=weather]').ariaChecked = String(phone.weather && phone.allowed.place);

@@ -2,7 +2,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { seen } from './server.mjs';
-const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26 });
+const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 60_000 });
 const sh = line => String(adb('shell', line)).trim();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const APP = 'com.dotmoon.moonwalk', SERVICE = `${APP}/${APP}.MoonService`;
@@ -23,8 +23,8 @@ async function ask(setup, code) {
   for (const page of await (await fetch('http://127.0.0.1:9333/json')).json()) {
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     try {
-      await new Promise((r, no) => { socket.onopen = r; socket.onerror = no; });
-      const run = expression => new Promise(r => { socket.onmessage = m => r(JSON.parse(m.data).result); socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+      await new Promise((r, no) => { setTimeout(no, 5000, new Error('the page doesn’t answer')); socket.onopen = r; socket.onerror = () => no(new Error('the page is gone')); });
+      const run = expression => new Promise((r, no) => { setTimeout(no, 5000, new Error('the page closed before it answered')); socket.onclose = () => no(new Error('the page closed')); socket.onmessage = m => r(JSON.parse(m.data).result); socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
       if ((await run('window.PHONE?.setup')).result?.value !== setup) continue;
       const answer = await run(code);
       if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description);

@@ -78,6 +78,7 @@ async function scene(name, act) {
   } catch (e) {
     failed.push(name);
     console.log('FAIL', name, '·', e.message);
+    try { console.log(sh('dumpsys input_method | grep -E "mInputShown|mServedView|mCurFocusedWindow" ; dumpsys window | grep mCurrentFocus')); } catch {}
     try { picture('failed'); console.log((await ask(false, `heard.splice(0).join('\\n')`)).slice(-2500)); } catch (e) { console.log(e.message); }
     console.log(seen.think.slice(-2).map(b => JSON.stringify({ goal: b.goal, history: b.history, screen: b.screen.slice(0, 1200) })).join('\n'));
     sh('input tap 500 1900'); await wait(500); sh('input keyevent 3');

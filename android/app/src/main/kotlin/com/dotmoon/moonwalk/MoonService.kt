@@ -254,9 +254,13 @@ class MoonService : AccessibilityService(), Host {
     // ---------- typing ----------
 
     private var focused: CompletableDeferred<Unit>? = null
+    private val shut get() = stageAt.flags and FLAG_NOT_FOCUSABLE != 0
+    private val typing by lazy { getSystemService(InputMethodManager::class.java) }
+
     override suspend fun focus() {
         val stage = stage ?: return
-        if (stage.hasWindowFocus()) return
+        // Just after letting go, the window can still have the focus it is about to lose.
+        if (!shut && stage.hasWindowFocus()) return
         val waiting = CompletableDeferred<Unit>().also { focused = it }
         stageAt.flags = stageAt.flags and FLAG_NOT_FOCUSABLE.inv()
         windows.updateViewLayout(stage, stageAt)
@@ -265,18 +269,25 @@ class MoonService : AccessibilityService(), Host {
     }
     override fun unfocus() {
         val stage = stage ?: return
-        if (stageAt.flags and FLAG_NOT_FOCUSABLE != 0) return
+        if (shut) return
+        // Closed on purpose: a keyboard that only loses its window can count as open the next time.
+        typing.hideSoftInputFromWindow(stage.windowToken, 0)
+        keyboard = 0
         stageAt.flags = stageAt.flags or FLAG_NOT_FOCUSABLE
         windows.updateViewLayout(stage, stageAt)
+        arrange()
     }
+    private var opening: Job? = null
+    /** Android ignores this until the page is the one being typed into, which a slow phone takes a while over. */
     override fun keyboard() {
-        val typing = getSystemService(InputMethodManager::class.java)
-        Moon.scope.launch {
-            repeat(8) {
+        opening?.cancel()
+        opening = Moon.scope.launch {
+            var asked = 0
+            repeat(40) {
                 val page = page ?: return@launch
-                if (keyboard > 0 || stageAt.flags and FLAG_NOT_FOCUSABLE != 0) return@launch
+                if (shut || (asked > 0 && keyboard > 0) || asked == 6) return@launch
                 page.requestFocus()
-                typing.showSoftInput(page, 0)
+                if (stage?.hasWindowFocus() == true && typing.showSoftInput(page, 0)) asked++
                 delay(120)
             }
         }

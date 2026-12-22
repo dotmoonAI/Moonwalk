@@ -1,3 +1,4 @@
+import { CARD, FullMoon } from './full.js';
 import { draw, loadMoon, resize, setBehind } from './glass.js';
 import { gift, LEAVES, LENGTH, TIED } from './gift.js';
 import { hearing, hush, level, listen, listening, load, microphones, play, pour, poured, recordings, stopListening, talking, tryMicrophone, useMicrophone, waitForName } from './sound.js';
@@ -860,9 +861,19 @@ function beside(w, h, along = 0) {
   return [l - 12 - w, y + along - h / 2, l - 12, y + along + h / 2];
 }
 
-function closeDrop() {
+async function closeDrop() {
   if (!dropped) return;
   dropped = null;
+  const shone = full;
+  full = null;
+  if (shone?.canvas.isConnected && $('#full').classList.contains('on')) {
+    // The moon goes back up into the bar it lives in.
+    $('#full').classList.remove('lit');
+    const [x, y] = moonAt(), [l, t] = B.e.map(e => e.v);
+    await shone.leave([x - l, y - t, 6], 620);
+  }
+  shone?.free();
+  if (dropped || full) return;
   tryMicrophone(false);
   $('#moon').ariaExpanded = 'false';
   show(drop, '');
@@ -885,8 +896,60 @@ $('#moon').onclick = async () => {
   aim(dark, .5, 90, 19);
   flow(B, beside(118, 42, sideways() ? at[1] - y : at[0] + 34 - x), 21);
 };
+// ---------- Full Moon ----------
+
+let full = null;
+/** Made ready with the options, so that it comes in the moment you tap it. */
+function dawn() {
+  full?.free();
+  const canvas = document.createElement('canvas');
+  canvas.ariaHidden = 'true';
+  $('#full canvas').replaceWith(canvas);
+  full = new FullMoon(canvas);
+}
+/** The little moon in the options, seen from the card. */
+function littleMoon() {
+  const r = $('#full-row i').getBoundingClientRect(), d = drop.getBoundingClientRect();
+  return [r.x - d.x + r.width / 2, r.y - d.y + r.height / 2, r.width / 2];
+}
+$('#full h2').append(...[...'Full Moon'].map((c, i) => { const s = Object.assign(document.createElement('span'), { textContent: c }); s.style.setProperty('--i', i); return s; }));
+$('#full-row').onclick = async () => {
+  if (dropped !== 'panel') return;
+  if (!full) dawn();
+  const mine = full, from = littleMoon();
+  await mine.ready;
+  if (full !== mine || dropped !== 'panel') return;
+  dropped = 'full';
+  drop.classList.add('away');
+  show(drop, 'full');
+  aim(dark, .97, 60, 17);
+  flow(B, beside(phone ? phone.wide(CARD[0]) : CARD[0], CARD[1]), 40, .8);
+  mine.enter(from);
+  // The words arrive with the light.
+  await wait(calm ? 0 : 1500);
+  if (full === mine && dropped === 'full') $('#full').classList.add('lit');
+};
+$('#full-back').onclick = async () => {
+  if (dropped !== 'full' || full.leaving) return;
+  const mine = full;
+  $('#full').classList.remove('lit');
+  wait(calm ? 0 : 260).then(() => { if (dropped === 'full') { aim(dark, .5, 60, 17); flow(B, beside(phone ? phone.wide(340) : 340, PANEL.options), 34, .8); } });
+  await mine.leave(littleMoon(), 760);
+  if (full !== mine || dropped !== 'full') return;
+  dropped = 'panel';
+  drop.classList.remove('away');
+  show(drop, 'panel');
+  tab('options');
+  dawn();
+};
+$('#full-moon').onclick = $('#full-soon').onclick = () => full?.poke();
+$('#full').onpointermove = e => { if (full && e.pointerType === 'mouse') { const r = $('#full').getBoundingClientRect(); full.aim = [(e.clientX - r.x) / r.width * 2 - 1, (e.clientY - r.y) / r.height * 2 - 1]; } };
+$('#full').onpointerleave = () => { if (full) full.aim = [0, 0]; };
+
 $('#options').onclick = async () => {
   dropped = 'panel';
+  drop.classList.remove('away');
+  dawn();
   show(drop, 'panel');
   await showWatching();
   if (dropped === 'panel') tab('options');
@@ -902,7 +965,7 @@ $('#watching').onclick = async () => { await invoke('look_away').catch(() => {})
 async function tab(name) {
   for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && ['mic', 'memory'].includes(name)));
   for (const t of ['options', 'usage', 'mic', 'memory']) $(`#p-${t}`).inert = t !== name;
-  if (name === 'options') PANEL.options = phone ? 82 + $('#p-options').offsetHeight : $('#watching').hidden ? 566 : 612;
+  if (name === 'options') PANEL.options = 82 + $('#p-options').offsetHeight;
   flow(B, beside(phone ? phone.wide(340) : 340, PANEL[name]), 34);
   if (name !== 'mic') tryMicrophone(false);
   if (name === 'options') return switches();

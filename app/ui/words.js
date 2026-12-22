@@ -73,6 +73,7 @@ const PORTUGUESE = {
   'Answer to “Hey Moonwalk”': 'Atender “Hey Moonwalk”',
   'Open at startup': 'Abrir ao ligar',
   Memory: 'Memória', On: 'Ligada', Off: 'Desligada',
+  Soon: 'Em breve', 'Coming soon': 'Em breve', 'Moonwalk at its brightest.': 'O Moonwalk no seu maior brilho.', 'Turn the moon': 'Girar a lua', Back: 'Voltar',
   Routines: 'Rotinas', 'Forget {}': 'Esquecer {}', 'Forget?': 'Esquecer?', 'Watching for you': 'De olho',
   'I’ve been watching for twelve hours, so I stopped. Tell me if I should go on.': 'Faz doze horas que estou de olho, então parei. Me fala se é para continuar.',
   'I lost sight of it, so I can’t tell you when it happens.': 'Perdi de vista, então não consigo te avisar.',

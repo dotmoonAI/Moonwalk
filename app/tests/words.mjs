@@ -6,7 +6,7 @@ const PORTUGUESE = new Function(`${source.slice(source.indexOf('const PORTUGUESE
 const missing = [], need = (where, words) => { if (!Object.hasOwn(PORTUGUESE, words)) missing.push(`${where}: ${words}`); };
 
 // The page. These are the same in both.
-const same = new Set(['Moonwalk', 'Ctrl', 'Shift', 'EN', 'PT', 'English', 'Português']);
+const same = new Set(['Moonwalk', 'Full Moon', 'Ctrl', 'Shift', 'EN', 'PT', 'English', 'Português']);
 const phone = read('../../android/app/src/main/assets/phone.js');
 const page = read('../ui/index.html').replace(/<title>.*?<\/title>/, '') + [...phone.matchAll(/make\(([`'])(.*?)\1\)/gs)].map(m => m[2]).join('\n');
 for (const [, words] of page.matchAll(/>([^<>]*\p{L}[^<>]*)</gu)) if (!same.has(words.trim())) need('index.html', words.trim());

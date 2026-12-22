@@ -247,6 +247,22 @@ try {
   check('and then it stops', (await run(`return await window.__TAURI__.core.invoke('watching')`)).length === 0);
   await until('and rests after the news', `${mode} === 'idle'`, 30_000);
 
+  // The Full Moon card: in, tapped, and out again both ways.
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(1000);
+  await run(`document.querySelector('#full-row').click()`);
+  await until('Full Moon rises', `!!document.querySelector('#full.on.lit')`, 8000);
+  await wait(1700); picture('full moon');
+  check('and really moves', await run(`const c = document.querySelector('#full canvas'), g = c.getContext('webgl2'), at = () => { const p = new Uint8Array(4 * 80 * 80); g.readPixels(c.width / 2 - 40, c.height * .66 - 40, 80, 80, g.RGBA, g.UNSIGNED_BYTE, p); return p; }; return await new Promise(done => requestAnimationFrame(() => { const p = at(); done(p.some(x => x > 90)); }))`));
+  await run(`document.querySelector('#full-moon').click()`); await wait(300);
+  await run(`document.querySelector('#full-back').click()`);
+  await until('and sets, back to the options', `!!document.querySelector('#panel.on') && !document.querySelector('#drop.away')`, 6000);
+  await wait(700); picture('options after');
+  await run(`document.querySelector('#full-row').click()`); await wait(1200);
+  await run(`document.querySelector('#moon').click()`);
+  await until('and goes when you close it', `!document.querySelector('#full.on')`, 6000);
+  check('and leaves nothing behind', (await run(`return document.querySelector('#full canvas').getContext('webgl2').isContextLost()`)) === true);
+
   // The line drops and won't come back, so it plans in turns instead.
   talks = false;
   lines.forEach(l => l.destroy());

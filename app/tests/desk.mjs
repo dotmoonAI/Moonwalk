@@ -84,21 +84,21 @@ const run = win ? async code => {
   const line = connect({ port: 9222, host: '127.0.0.1', allowHalfOpen: true }, () => line.end(code));
   line.on('data', d => { said += d; }).on('error', no).on('end', () => { const a = JSON.parse(said || 'null'); a && 'ok' in a ? r(a.ok) : no(new Error(a?.error || 'the page never answered')); });
 });
-/** Frozen? Then this says what every thread is waiting for, once. */
-let stuck = false;
+/** Frozen? Then this says what every thread is waiting for. The page first, before it goes on. */
+let stuck = 0;
 const freeze = () => {
-  if (stuck || win) return;
-  stuck = true;
-  for (const name of ['moonwalk', 'WebKitWebProcess']) try {
+  if (stuck > 2 || win) return;
+  stuck++;
+  for (const name of ['WebKitWebProcess', 'moonwalk']) try {
     const pid = execFileSync('pgrep', ['-n', '-f', `${name}( |$)`], { encoding: 'utf8' }).trim();
     const [tool, ...args] = [...process.getuid() ? ['sudo', '-n'] : [], 'gdb', '-p', pid, '-batch', '-ex', 'set pagination off', '-ex', 'thread apply all bt 30'];
     const all = execFileSync(tool, args, { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] });
-    writeFileSync(`${PICTURES}/frozen-${name}.txt`, all);
-    console.log(`frozen, so ${name} is in frozen-${name}.txt`);
+    writeFileSync(`${PICTURES}/frozen-${name}-${stuck}.txt`, all);
+    console.log(`frozen, so ${name} is in frozen-${name}-${stuck}.txt`);
   } catch (e) { console.log(`frozen, but no look inside ${name}:`, String(e.message).slice(0, 200)); }
 };
 /** The page's answer. It normally takes a few milliseconds. */
-const answer = async code => { const late = setTimeout(freeze, 6000); try { return await run(code); } finally { clearTimeout(late); } };
+const answer = async code => { const late = setTimeout(freeze, 3000); try { return await run(code); } finally { clearTimeout(late); } };
 const until = async (what, code, ms = 20_000) => {
   let last;
   for (const end = Date.now() + ms; Date.now() < end; await wait(120)) { last = await answer(`return ${code}`).catch(e => e.message); if (last && typeof last !== 'string') return console.log('ok  ', what), last; }

@@ -17,7 +17,7 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -33,15 +33,28 @@ jobs:
           if ((Get-FileHash "$folder/$name").Hash -ne 'e20324f24f74efd6977b7b17bd21f0304e019c49f57f03fc81b40302c29a2be3') { throw 'The engine is not the one we tested.' }
           "SHERPA_ONNX_ARCHIVE_DIR=$folder" >> $env:GITHUB_ENV
       - run: cargo build --release --locked
+      - name: Set aside the one we ship
+        shell: pwsh
+        run: New-Item -ItemType Directory target/ship -Force | Out-Null; Copy-Item target/release/moonwalk.exe target/ship/
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: windows-${{ hashFiles('app/Cargo.lock') }}
       - run: cargo test --release --locked -- --nocapture --test-threads=1
       - name: Open it, and measure it
         shell: pwsh
         run: ./tests/open.ps1
+      - run: cargo build --release --locked --features driven
+      - name: Drive it
+        shell: pwsh
+        run: ./tests/drive.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Moonwalk
-          path: app/target/release/moonwalk.exe
+          path: app/target/ship/moonwalk.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

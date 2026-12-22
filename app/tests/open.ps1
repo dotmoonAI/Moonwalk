@@ -27,12 +27,3 @@ Start-Sleep 10; Picture '2-door'
 if ($app.HasExited) { throw "Moonwalk closed itself with code $($app.ExitCode)" }
 "Login screen: $(Memory)"
 Stop-Process $app -Force; Start-Sleep 2
-
-# Now with a pretend microphone, driven from outside.
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222 --use-fake-device-for-media-stream'
-$app = Start-Process target/release/moonwalk.exe -PassThru
-node tests/click.mjs
-$result = $LASTEXITCODE
-Start-Sleep 1; Picture '3-driven'
-Stop-Process $app -Force
-if ($result) { throw 'The driven test failed.' }

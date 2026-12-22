@@ -10,6 +10,8 @@ publish = false
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Lets the test on Windows drive the window from outside. Never in the app we ship.
+driven = []
 
 [build-dependencies]
 tauri-build = "2"

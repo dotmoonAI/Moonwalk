@@ -342,6 +342,14 @@ fn watch_pointer(window: WebviewWindow, app: AppHandle) {
     });
 }
 
+fn browser_args() -> String {
+    let mut args = String::from("--autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-networking --renderer-process-limit=1");
+    if cfg!(feature = "driven") {
+        args += " --remote-debugging-port=9222 --remote-allow-origins=* --use-fake-device-for-media-stream";
+    }
+    args
+}
+
 fn main() {
     let summon = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
     tauri::Builder::default()
@@ -391,7 +399,7 @@ fn main() {
                 .skip_taskbar(true)
                 .visible(false)
                 // The page is only ever our own files, so the microphone needs no browser prompt.
-                .additional_browser_args("--autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-networking --renderer-process-limit=1")
+                .additional_browser_args(&browser_args())
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
                 .build()?;
             place(&window, true, side)?;

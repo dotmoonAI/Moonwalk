@@ -51,9 +51,11 @@ h1 span{display:block} h1 .words{width:min-content!important;white-space:normal;
 
 #next{padding:clamp(110px,22vh,240px) var(--pad) 0} #next h2,#next p.big{font-size:clamp(42px,7.4vw,136px)} #next .big{font-weight:600;letter-spacing:-.045em;line-height:1.02;color:var(--soft);text-wrap:balance} :is(:lang(hi),:lang(ja),:lang(ko),:lang(zh)) #next .big{letter-spacing:-.02em;line-height:1.2}
 #why{padding:clamp(100px,20vh,220px) var(--pad) 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:0 clamp(40px,5vw,96px)} #why div{grid-column:2} #why p{font-size:clamp(23px,2.5vw,44px);line-height:1.3;letter-spacing:-.022em} #why a{display:inline-flex;align-items:center;height:60px;padding:0 30px;border-radius:30px;background:var(--ink);color:var(--paper);font-weight:600;margin-top:44px}
+#maker{align-self:center;width:100%;max-width:540px;overflow:visible;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation} #maker :is(#logo,#app>rect,#head,.fist){fill:var(--ink)} #maker #logo{stroke:var(--ink);stroke-width:0} #logo path{stroke:var(--ink)} #logo circle{stroke:none} #eyes{fill:var(--paper)} #glad{fill:none;stroke:var(--paper);stroke-width:8;stroke-linecap:round;visibility:hidden}
+.bench{stroke:var(--ink);stroke-width:5;stroke-linecap:round} #lump{fill:var(--soft)} .stick{fill:var(--soft)} :is(.fist,#head rect,.stick){stroke:var(--paper);stroke-width:7;paint-order:stroke} #sparks{fill:none;stroke:var(--ink);stroke-width:6;stroke-linecap:round} #app .bit{fill:var(--paper);stroke:none;transform-box:fill-box;transform-origin:center} #app .line{fill:none;stroke:var(--paper);stroke-width:8;stroke-linecap:round;stroke-linejoin:round} #app .dim{opacity:.42}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;padding:clamp(110px,20vh,220px) var(--pad) 30px;font-size:16px;color:var(--soft)} footer nav{display:flex;gap:24px} @media (hover:hover){footer a:hover,header a:not(.home):hover{text-decoration:underline;text-underline-offset:.3em;text-decoration-thickness:1px}}
 
-@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr);gap:46px;padding-top:52px;padding-bottom:26px} .demo{font-size:clamp(9.5px,2.75vw,15px);margin:0 -8px} .week{padding:1.1em .9em;border-radius:22px} .demo .pill{min-height:52px;padding:8px 18px 8px 16px} .slots i{padding:.7em .55em} .demo .hand{width:28px;height:28px;margin:-14px} .demo .hand svg{width:15px;height:15px} #why{grid-template-columns:minmax(0,1fr)} #why div{grid-column:1}}
+@media (max-width:860px){.stage{grid-template-columns:minmax(0,1fr);gap:46px;padding-top:52px;padding-bottom:26px} .demo{font-size:clamp(9.5px,2.75vw,15px);margin:0 -8px} .week{padding:1.1em .9em;border-radius:22px} .demo .pill{min-height:52px;padding:8px 18px 8px 16px} .slots i{padding:.7em .55em} .demo .hand{width:28px;height:28px;margin:-14px} .demo .hand svg{width:15px;height:15px} #why{grid-template-columns:minmax(0,1fr)} #why div{grid-column:1} #maker{max-width:400px;margin:0 auto 64px}}
 @media (max-width:560px){header{padding:16px var(--pad)} #hero{padding-top:84px} .key,.go,#why a{height:54px} .pill{min-height:54px;border-radius:27px} .key{padding:0 19px} #keys,#ask{gap:8px} #code{display:none}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important} html{scroll-behavior:auto}}
@@ -84,7 +86,17 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
   </article>
 
   <section id="next"><h2></h2><p class="big"></p></section>
-  <section id="why"><div><p></p><a href="https://github.com/dotmoonAI/Moonwalk" target="_blank" rel="noopener"></a></div></section>
+  <section id="why">
+    <svg id="maker" viewBox="0 0 520 440" aria-hidden="true">
+      <path class="bench" d="M8 420H512"/>
+      <g id="piece"><path id="lump"/><g id="app"><rect width="200" height="150" rx="20"/><g class="bit"><circle cx="20" cy="18" r="4.5"/><circle cx="35" cy="18" r="4.5"/><circle cx="50" cy="18" r="4.5"/></g><g id="inside"></g></g></g>
+      <g id="body"><g id="logo"><path d="M90.55 33.35A96.5 96.5 0 1 1 -37.73 -88.82A95.5 95.5 0 0 0 90.55 33.35Z" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/><circle cx="85.30" cy="17.04" r="9.60"/><circle cx="62.65" cy="24.05" r="9.60"/><circle cx="38.94" cy="23.98" r="9.60"/><circle cx="16.34" cy="16.83" r="9.60"/><circle cx="-3.10" cy="3.26" r="9.60"/><circle cx="-17.61" cy="-15.50" r="9.60"/><circle cx="-25.85" cy="-37.73" r="9.60"/><circle cx="-27.08" cy="-61.40" r="9.60"/><circle cx="-21.18" cy="-84.37" r="9.60"/><circle cx="81.56" cy="-6.05" r="8.00"/><circle cx="61.72" cy="1.89" r="8.00"/><circle cx="40.35" cy="1.89" r="8.00"/><circle cx="20.51" cy="-6.04" r="8.00"/><circle cx="5.03" cy="-20.78" r="8.00"/><circle cx="-3.86" cy="-40.21" r="8.00"/><circle cx="-4.90" cy="-61.56" r="8.00"/><circle cx="2.06" cy="-81.76" r="8.00"/><circle cx="78.05" cy="-29.05" r="6.50"/><circle cx="61.89" cy="-18.74" r="6.50"/><circle cx="42.73" cy="-18.05" r="6.50"/><circle cx="25.86" cy="-27.16" r="6.50"/><circle cx="15.94" cy="-43.56" r="6.50"/><circle cx="15.70" cy="-62.73" r="6.50"/><circle cx="25.20" cy="-79.38" r="6.50"/><circle cx="69.52" cy="-54.20" r="5.10"/><circle cx="62.34" cy="-38.95" r="5.10"/><circle cx="45.78" cy="-35.85" r="5.10"/><circle cx="33.57" cy="-47.47" r="5.10"/><circle cx="35.86" cy="-64.17" r="5.10"/><circle cx="50.74" cy="-72.09" r="5.10"/><circle cx="49.31" cy="-51.78" r="3.90"/></g><g id="eyes"><rect x="-39" y="38" width="15" height="30" rx="7.5"/><rect x="9" y="46" width="15" height="30" rx="7.5"/></g><path id="glad" d="M-42 60q11 -17 22 0M6 68q11 -17 22 0"/></g>
+      <path id="sparks"/>
+      <g id="hammer"><rect class="stick" x="-16" y="-7" width="150" height="14" rx="7"/><circle class="fist" r="21"/></g>
+      <g id="head"><rect x="-25" y="-37" width="50" height="74" rx="11"/></g>
+      <circle class="fist" id="other" r="19"/>
+    </svg>
+    <div><p></p><a href="https://github.com/dotmoonAI/Moonwalk" target="_blank" rel="noopener"></a></div></section>
 </main>
 <footer><span translate="no">© 2026 DotMoon</span><nav><a href="/privacy"></a><a href="/terms"></a></nav></footer>
 <div class="hand" id="hand" aria-hidden="true"><svg><use href="#m"/></svg></div>
@@ -131,7 +143,7 @@ function fit() {
 
 /* ---------- Moonwalk's hand ---------- */
 const wait = ms => new Promise(r => setTimeout(r, still ? 0 : ms)), ease = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, letters = t => Intl.Segmenter ? [...new Intl.Segmenter(root.lang, { granularity: 'grapheme' }).segment(t)].map(s => s.segment) : [...t];
-const over = (ms, f) => new Promise(done => { if (still) { f(1); return done(); } const t0 = performance.now(), go = t => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); f(ease(k)); k < 1 ? requestAnimationFrame(go) : done(); }; requestAnimationFrame(go); });
+const over = (ms, f, how = ease) => new Promise(done => { if (still) { f(1); return done(); } const t0 = performance.now(), go = t => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); f(how(k)); k < 1 ? requestAnimationFrame(go) : done(); }; requestAnimationFrame(go); });
 class Hand {
   constructor(el, home) { this.el = el; this.home = home; this.x = this.y = 0; }
   put(x, y, s = 1) { this.x = x; this.y = y; this.el.style.transform = `translate(${x}px,${y}px) scale(${s})`; }
@@ -185,6 +197,60 @@ async function move() {
   }
   going = false;
 }
+
+/* ---------- DotMoon at work: it hammers lumps into apps. Press it and it hits sooner ---------- */
+const maker = $('#maker'), part = id => maker.querySelector('#' + id);
+const APPS = [      // what the second, third and fourth hit bring out
+  ['<rect x="18" y="42" width="98" height="26" rx="13"/>', '<rect class="dim" x="92" y="76" width="90" height="26" rx="13"/>', '<rect x="18" y="110" width="128" height="24" rx="12"/><circle cx="170" cy="122" r="12"/>'],
+  ['<rect class="dim" x="18" y="42" width="66" height="66" rx="12"/>', '<path d="M116 52v46l40-23z" stroke-linejoin="round"/>', '<rect class="dim" x="18" y="122" width="164" height="8" rx="4"/><circle cx="86" cy="126" r="10"/>'],
+  ['<path class="line" d="M26 98c14-52 36-58 42-22s24 34 36-4 32-26 34 12"/>', '<path d="M150 74l22-28 10 8-22 28z"/>', '<circle cx="28" cy="126" r="9"/><circle class="dim" cx="54" cy="126" r="9"/><circle class="dim" cx="80" cy="126" r="9"/>'],
+  ['<path d="M18 116h52v18H18zM88 116h94v18H88z"/>', '<path class="dim" d="M104 78h50v14h-50z"/>', '<circle cx="42" cy="98" r="14"/><circle cx="118" cy="56" r="8"/><circle cx="142" cy="56" r="8"/>'],
+];
+const LUMP = 'M12 150C-6 128 8 104 20 96C14 62 44 40 70 52C84 26 128 30 138 54C172 44 196 76 184 102C204 116 204 140 190 150Z';
+const it = { angle: -48, squash: 0, speed: 0, hop: 0, look: [0, 0], see: [0, 0], blink: 0, slide: 0, drop: 0, head: null, spark: 9, big: 1 }; let working = false, watched = false, nudge = () => {}, made = 0, stage = 0;
+function draw() {
+  const { sin, cos, PI } = Math, a = it.angle * PI / 180, hx = 258 + sin(a) * 14, hy = 262 + sin(a) * 26, q = it.squash, set = (id, t) => part(id).setAttribute('transform', t);
+  set('hammer', `translate(${hx} ${hy}) rotate(${it.angle})`); const h = it.head || [hx + cos(a) * 130, hy + sin(a) * 130, it.angle]; set('head', `translate(${h[0]} ${h[1]}) rotate(${h[2]})`);
+  set('piece', `translate(${388 + it.slide} ${420 + it.drop}) scale(${1 + q * .5} ${1 - q}) translate(-100 -150)`);
+  set('body', `translate(136 ${420 - it.hop}) scale(${1 + q * .16} ${1 - q * .3}) rotate(${it.angle * .07 + 2}) translate(0 -112) scale(1.1)`);
+  set('eyes', `translate(${it.see[0]} ${it.see[1]})`); part('eyes').style.transform = ''; for (const e of part('eyes').children) { const y = +e.dataset.y || (e.dataset.y = e.getAttribute('y')); e.setAttribute('height', 30 * (1 - it.blink) + 4 * it.blink); e.setAttribute('y', +y + 13 * it.blink); }
+  set('other', `translate(${272 + it.slide * (it.slide < 40 ? 1 : 0)} ${386 - it.hop * .6 + q * 20})`);
+  const s = it.spark, far = 34 + 66 * (1 - (1 - Math.min(1, s / .32)) ** 3) * it.big, near = 34 + 66 * Math.min(1, s / .32) ** 1.4 * it.big;
+  part('sparks').setAttribute('d', s > .32 ? '' : [-172, -152, -128, -52, -28, -8].map(d => { const c = cos(d * PI / 180), n = sin(d * PI / 180); return `M${388 + c * near * 1.25} ${298 + n * near}L${388 + c * far * 1.25} ${298 + n * far}`; }).join(''));
+}
+let tick; function life(t) {
+  if (!watched) { tick = 0; return; } requestAnimationFrame(life); const dt = Math.min(.033, tick ? (t - tick) / 1000 : 0); tick = t;
+  it.speed += (-620 * it.squash - 17 * it.speed) * dt; it.squash += it.speed * dt; it.spark += dt; it.see = it.see.map((v, i) => v + (it.look[i] - v) * (1 - Math.exp(-dt * 16)));
+  const b = t % 3700; it.blink = b < 150 ? Math.sin(b / 150 * Math.PI) : 0; draw();
+}
+const swing = (to, ms, how = ease) => { const from = it.angle; return over(ms, k => { it.angle = from + (to - from) * k; }, how); };
+const fall = t => t ** 3, rise = t => 1 - (1 - t) ** 3;
+function show(n) {      // 0 is a lump, 4 is finished
+  stage = n; part('lump').setAttribute('d', LUMP); part('lump').style.display = n ? 'none' : ''; part('app').style.display = n ? '' : 'none';
+  if (!n || !part('inside').children.length) part('inside').innerHTML = APPS[made % APPS.length].map(b => `<g class="bit">${b}</g>`).join('');
+  maker.querySelectorAll('.bit').forEach((b, i) => { const on = n > Math.max(1, i) - (i ? 0 : 1); if (on && b.style.display === 'none' && !still) b.animate({ transform: ['scale(.2)', 'scale(1.18)', 'scale(1)'] }, { duration: 340, easing: 'ease-out' }); b.style.display = on ? '' : 'none'; });
+}
+function land(hard = 1) { it.squash = .13 * hard; it.speed = 0; it.spark = 0; it.big = hard; show(stage + 1); }
+async function hit() {
+  it.look = [9, -9]; await swing(-100, 240, rise); await wait(60); it.look = [13, 5]; await swing(0, 95, fall); land(); await swing(-15, 100, rise); await swing(-48, 260);
+}
+async function oops() {       // the head comes off, and still does its job
+  it.look = [9, -9]; await swing(-100, 240, rise); const a = -100 * Math.PI / 180, x0 = 258 + Math.sin(a) * 14 + Math.cos(a) * 130, y0 = 262 + Math.sin(a) * 26 + Math.sin(a) * 130;
+  const up = over(1500, k => { const y = y0 + (262 - y0) * k - 4 * 300 * k * (1 - k); it.head = [x0 + (388 - x0) * k, y, -100 + 820 * k]; }, t => t);
+  await swing(0, 110, fall); it.look = [13, -2]; await wait(420); it.look = [13, -16]; await up; it.head = null; land(1.5); it.look = [13, 4]; await wait(650); await swing(-48, 300);
+}
+async function work() {
+  if (working) return; working = true;
+  while (watched) {
+    if (!stage) { it.slide = 0; it.look = [11, -12]; await over(330, k => { it.drop = -270 * (1 - k); part('piece').style.opacity = Math.min(1, k * 4); }, t => t * t); it.squash = .1; it.speed = 0; it.look = [12, 4]; await wait(420); }
+    while (stage < 4) { stage === 2 && made % 3 === 1 ? await oops() : await hit(); await Promise.race([wait(330), new Promise(r => { nudge = r; })]); nudge = () => {}; }
+    part('eyes').style.visibility = 'hidden'; part('glad').style.visibility = 'visible'; for (let i = 0; i < 2; i++) await over(300, k => { it.hop = 26 * Math.sin(k * Math.PI); }, t => t); it.hop = 0; await wait(700);
+    part('eyes').style.visibility = part('glad').style.visibility = ''; it.look = [14, 2]; const p = part('piece'); await over(620, k => { it.slide = 190 * k; p.style.opacity = 1 - Math.max(0, k - .35) / .65; }, t => t * t); p.style.opacity = 0; it.slide = 0; it.drop = -270; made++; show(0); await wait(160);
+  }
+  working = false;
+}
+show(still ? 4 : 0); if (!still) part('piece').style.opacity = 0; it.see = [12, 4]; draw(); maker.onclick = () => nudge();
+if (!still) new IntersectionObserver(([e]) => { const was = watched; watched = e.isIntersecting; if (watched && !was) { requestAnimationFrame(life); work(); } }, { threshold: .3 }).observe(maker);
 
 /* ---------- from Moonwalk's page the logo is still in the middle, and goes home to its corner ---------- */
 function arrive() {

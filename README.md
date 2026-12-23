@@ -27,6 +27,7 @@ Made by [DotMoon](https://dotmoon.vercel.app) · [Meet Moonwalk](https://dotmoon
 - **Has its own cursor.** A little crescent does the work, and your mouse stays where you left it whenever the app allows.
 - **Lets go.** Grab the mouse and it stops.
 - **Shows your week as a moon.** It fills up as you use it, and starts new every Monday.
+- **Tidies your files.** With [Manilla](https://dotmoon.vercel.app/manilla) on your PC, say "clean up my downloads" and it does. It asks before it moves anything, and you can undo it all.
 - **Asks first.** Before it sends, buys, deletes or installs, it needs a yes. It never reads or types passwords.
 
 <div align="center"><img src=".github/images/usage.jpg" width="560" alt="The Usage tab: a crescent moon showing 23% used."></div>

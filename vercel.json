@@ -30,6 +30,30 @@
     {
       "source": "/Pallow/:path*",
       "destination": "https://pallow.vercel.app/pallow/:path*"
+    },
+    {
+      "source": "/manilla",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla"
+    },
+    {
+      "source": "/manilla/",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla"
+    },
+    {
+      "source": "/manilla/:path*",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla/:path*"
+    },
+    {
+      "source": "/Manilla",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla"
+    },
+    {
+      "source": "/Manilla/",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla"
+    },
+    {
+      "source": "/Manilla/:path*",
+      "destination": "https://dotmoon-manilla.vercel.app/manilla/:path*"
     }
   ]
 }

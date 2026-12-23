@@ -5,5 +5,23 @@
   "buildCommand": "",
   "outputDirectory": "docs",
   "cleanUrls": true,
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- docs vercel.json"
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- docs vercel.json",
+  "rewrites": [
+    {
+      "source": "/pallow",
+      "destination": "https://pallow.vercel.app/pallow"
+    },
+    {
+      "source": "/pallow/:path*",
+      "destination": "https://pallow.vercel.app/pallow/:path*"
+    },
+    {
+      "source": "/Pallow",
+      "destination": "https://pallow.vercel.app/pallow"
+    },
+    {
+      "source": "/Pallow/:path*",
+      "destination": "https://pallow.vercel.app/pallow/:path*"
+    }
+  ]
 }

@@ -201,7 +201,8 @@ try {
     await type('send it'); sh('input keyevent 66');
     await until('it asks before sending', async () => (await mode()) === 'ask');
     await wait(900); picture('ask');
-    await press(false, '#yes');
+    // Pressed slowly, which Android doesn't call a tap.
+    await press(false, '#yes', 900);
     await until('it goes on after a yes', async () => (await words()).includes('Sent'));
   });
   await scene('a question', async () => {
@@ -241,6 +242,10 @@ try {
   });
   await scene('options', async () => {
     await press(false, '#moon'); await wait(900); await press(false, '#options'); await wait(1200); picture('options');
+    await press(false, '#family-row'); await wait(1500); picture('the other apps');
+    check('the other apps are there', (await ask(false, `document.querySelectorAll('#family.on [data-app]').length`)) === 2);
+    await press(false, '#family-back'); await wait(1200);
+    check('every option can be reached', (await ask(false, `(() => { const p = document.querySelector('#p-options'); p.scrollTop = 9999; const end = document.querySelector('#quit').getBoundingClientRect().bottom; p.scrollTop = 0; return end < innerHeight; })()`)) === true);
     beside(0.88);
     await until('a touch beside it closes it', async () => (await ask(false, `document.querySelector('#moon').ariaExpanded`)) === 'false', 5000);
   });

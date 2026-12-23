@@ -28,7 +28,7 @@ use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewUrl, Webvi
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Once it lives on an edge of the screen, the window is only this big.
-const HOME: (f64, f64) = (760.0, 700.0);
+const HOME: (f64, f64) = (760.0, 760.0);
 /// The box with its words sits in the middle of a window this big, so it can open towards any side.
 const BOX: (f64, f64) = (760.0, 560.0);
 
@@ -388,6 +388,13 @@ async fn open_notes(state: State<'_, App>) -> Reply<()> {
     os::shell_open(&folder.to_string_lossy())
 }
 
+/// The page of another DotMoon app.
+#[tauri::command]
+fn visit(name: &str) -> Reply<()> {
+    if !["pallow", "manilla"].contains(&name) { return Err("no such app".into()) }
+    os::shell_open(&format!("https://dotmoon.vercel.app/{name}"))
+}
+
 /// Forgets the files and the last few requests.
 #[tauri::command]
 async fn erase(state: State<'_, App>) -> Reply<()> {
@@ -581,7 +588,7 @@ fn main() {
             }
         }).build())
         .invoke_handler(tauri::generate_handler![
-            gift, start, sign_in, sign_out, stage, solid, words, spot, call, voice, behind, focus, ask, answer, more, stop, notes, open_notes, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, reopen, quit
+            gift, start, sign_in, sign_out, stage, solid, words, spot, call, voice, behind, focus, ask, answer, more, stop, notes, open_notes, visit, forget, watching, look_away, erase, speak, warm, talk, usage, set, hear, newest, update, reopen, quit
         ])
         .setup(move |app| {
             let folder = app.path().app_data_dir()?;

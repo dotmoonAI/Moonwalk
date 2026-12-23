@@ -342,6 +342,17 @@ try {
   await until('and goes when you close it', `!document.querySelector('#full.on')`, 6000);
   check('and leaves nothing behind', (await run(`return document.querySelector('#full canvas').getContext('webgl2').isContextLost()`)) === true);
 
+  // The other apps.
+  await run(`document.querySelector('#moon').click()`); await wait(500);
+  await run(`document.querySelector('#options').click()`); await wait(1000); picture('options with the other apps');
+  await run(`document.querySelector('#family-row').click()`);
+  await until('the other apps come in', `document.querySelectorAll('#family.on [data-app]').length === 2`, 6000);
+  await wait(1200); picture('the other apps');
+  check('and nobody gets sent just anywhere', (await run(`return await window.__TAURI__.core.invoke('visit', { name: 'x' }).then(() => 'went', e => String(e))`)) === 'no such app');
+  await run(`document.querySelector('#family-back').click()`);
+  await until('and back to the options', `!!document.querySelector('#panel.on')`, 6000);
+  await run(`document.querySelector('#moon').click()`); await wait(800);
+
   // The line drops and won't come back, so it plans in turns instead.
   talks = false;
   lines.forEach(l => l.destroy());

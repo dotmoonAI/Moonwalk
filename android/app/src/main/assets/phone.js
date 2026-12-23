@@ -186,6 +186,15 @@
     // However the finger leaves the box: a slow press is no click, but it means the same.
     for (const what of ['click', 'pointerup', 'pointercancel', 'contextmenu']) $('#text').addEventListener(what, () => phone.typing());
 
+    // The same goes for every button: held a little longer it is still pressed, unless the finger slid off it.
+    let held = null;
+    addEventListener('contextmenu', e => { held = e.target.closest('button'); if (held) e.preventDefault(); }, true);
+    for (const what of ['pointerdown', 'click', 'pointercancel']) addEventListener(what, () => { held = null; }, true);
+    addEventListener('pointerup', e => {
+      const b = held;
+      if (b && b.contains(document.elementFromPoint(e.clientX, e.clientY))) setTimeout(() => { if (held === b) b.click(); }, 60);
+    }, true);
+
     phone.switches = () => {
       $('[data-set=weather]').ariaChecked = String(phone.weather && phone.allowed.place);
     };

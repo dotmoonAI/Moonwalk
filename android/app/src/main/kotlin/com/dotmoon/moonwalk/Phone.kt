@@ -403,12 +403,16 @@ class Phone(private val service: MoonService) : Hands {
             name = best.first
             intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(best.second)
         }
-        val before = last.app
+        fun front() = service.rootInActiveWindow?.packageName?.toString()
+        val home = service.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        val wanted = intent.component?.packageName
+        // On the way there the home screen can come by, which is not it yet.
+        val before = setOf(last.app, front(), home, null)
         try { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
         catch (_: ActivityNotFoundException) { throw Problem("nothing on this phone can open $what") }
         catch (_: SecurityException) { throw Problem("Android didn’t allow that") }
         // Wait for its window rather than for a fixed time.
-        withTimeoutOrNull(5_000) { while (service.rootInActiveWindow?.packageName?.toString().let { it == null || it == before }) delay(50) }
+        withTimeoutOrNull(5_000) { while (front().let { it in before && (it == null || it != wanted) }) delay(50) }
         return "opened $name"
     }
 

@@ -72,6 +72,7 @@
     <div class="lang" role="radiogroup" aria-label="Language"><button role="radio" data-lang="en" lang="en" aria-label="English" aria-checked="true">EN</button><button role="radio" data-lang="pt" lang="pt-BR" aria-label="Português" aria-checked="false">PT</button></div>
     <div id="p-options" role="tabpanel">
       <button id="full-row"><i aria-hidden="true"></i><span>Full Moon</span><small>Soon</small></button>
+      <button id="family-row"><span>More from DotMoon</span><span aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="21" y="15" width="8" height="34" rx="4"/><rect x="35" y="29.300" width="8" height="19.700" rx="4"/></svg><svg viewBox="0 0 120 106"><path d="M6 21Q6 11 16 11H40Q44.500 11 47.500 14.200L51.500 18.300Q54 21 58 21H104Q114 21 114 31V86Q114 97 103 97H17Q6 97 6 86Z"/></svg></span></button>
       <button role="switch" data-set="voice"><span>Live Speaking</span><i></i></button>
       <button role="switch" data-set="free"><span>Always listening</span><small id="free-note"></small><i></i></button>
       <button role="switch" data-set="wake"><span>Answer to “Hey Moonwalk”</span><small id="wake-note"></small><i></i></button>
@@ -111,6 +112,11 @@
     <h2 aria-label="Full Moon"></h2>
     <p>Moonwalk at its brightest.</p>
     <button id="full-soon"><span>Coming soon</span></button>
+  </section>
+  <section id="family" class="view" aria-label="More from DotMoon">
+    <button data-app="pallow"><b>Pallow</b><small>You talk. It types.</small><i aria-hidden="true"><i></i><i></i></i></button>
+    <button data-app="manilla"><b>Manilla</b><small>Your files, in color.</small><i aria-hidden="true"><svg viewBox="0 0 120 106"><path d="M6 21Q6 11 16 11H40Q44.500 11 47.500 14.200L51.500 18.300Q54 21 58 21H104Q114 21 114 31V86Q114 97 103 97H17Q6 97 6 86Z"/></svg><i></i><i></i><i></i><svg viewBox="0 0 120 106"><rect x="3" y="36" width="114" height="62" rx="11"/></svg></i></button>
+    <button id="family-back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
   </section>
 </aside>
 <script type="module" src="ui.js"></script>

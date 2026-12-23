@@ -1047,9 +1047,15 @@ function moonAt() {
   if (sideways()) return [side === 'left' ? 20 : r - 44 + (r > innerWidth ? 0 : 24), t + 25];
   return [l + (mode === 'island' ? 28 : 25), side === 'bottom' ? innerHeight - (b > innerHeight ? 0 : 14) - row : (t < 0 ? 0 : t) + row];
 }
+/** How tall something next to the bar can be before the screen ends. */
+function room() {
+  const [, t, , b] = A.e.map(e => e.to), end = phone ? 28 : 10;
+  return side === 'top' ? innerHeight - b - 12 - end : side === 'bottom' ? t - 12 - end : innerHeight - 2 * end;
+}
 /** Next to the bar, on the side that faces the screen. `along` is how far from its middle. */
 function beside(w, h, along = 0) {
   const [l, t, r, b] = A.e.map(e => e.to), [x, y] = anchor();
+  h = Math.min(h, room());
   if (side === 'top') return [x + along - w / 2, b + 12, x + along + w / 2, b + 12 + h];
   if (side === 'bottom') return [x + along - w / 2, t - 12 - h, x + along + w / 2, t - 12];
   if (side === 'left') return [r + 12, y + along - h / 2, r + 12 + w, y + along + h / 2];
@@ -1142,6 +1148,22 @@ $('#full-moon').onclick = $('#full-soon').onclick = () => full?.poke();
 $('#full').onpointermove = e => { if (full && e.pointerType === 'mouse') { const r = $('#full').getBoundingClientRect(); full.aim = [(e.clientX - r.x) / r.width * 2 - 1, (e.clientY - r.y) / r.height * 2 - 1]; } };
 $('#full').onpointerleave = () => { if (full) full.aim = [0, 0]; };
 
+// ---------- the other apps ----------
+
+$('#family-row').onclick = () => {
+  if (dropped !== 'panel') return;
+  dropped = 'family';
+  show(drop, 'family');
+  flow(B, beside(phone ? phone.wide(340) : 340, 420), 34, .8);
+};
+$('#family-back').onclick = () => {
+  if (dropped !== 'family') return;
+  dropped = 'panel';
+  show(drop, 'panel');
+  tab('options');
+};
+document.querySelectorAll('#family [data-app]').forEach(b => { b.onclick = () => { invoke('visit', { name: b.dataset.app }).catch(() => {}); closeDrop(); }; });
+
 $('#options').onclick = async () => {
   dropped = 'panel';
   drop.classList.remove('away');
@@ -1161,7 +1183,9 @@ $('#watching').onclick = async () => { await invoke('look_away').catch(() => {})
 async function tab(name) {
   for (const t of ['options', 'usage']) $(`#t-${t}`).ariaSelected = String(t === name || (t === 'options' && ['mic', 'memory'].includes(name)));
   for (const t of ['options', 'usage', 'mic', 'memory']) $(`#p-${t}`).inert = t !== name;
-  if (name === 'options') PANEL.options = 82 + $('#p-options').offsetHeight;
+  // On a small screen the options scroll.
+  drop.style.setProperty('--tall', `${room() - 82}px`);
+  if (name === 'options') { PANEL.options = 82 + $('#p-options').scrollHeight; moreBelow(); }
   flow(B, beside(phone ? phone.wide(340) : 340, PANEL[name]), 34);
   if (name !== 'mic') tryMicrophone(false);
   if (name === 'options') return switches();
@@ -1176,6 +1200,8 @@ async function tab(name) {
     $('#left').textContent = t('Starts fresh {}.', new Date(u.resets).toLocaleDateString(portuguese ? 'pt-BR' : 'en', { weekday: 'long' }));
   } catch (e) { phase(0); $('#spent').textContent = t('Can’t tell yet'); $('#left').textContent = plain(e); }
 }
+const moreBelow = () => { const p = $('#p-options'); p.classList.toggle('below', p.scrollTop + p.clientHeight < p.scrollHeight - 4); };
+$('#p-options').onscroll = moreBelow;
 $('#t-options').onclick = () => tab('options');
 $('#t-usage').onclick = () => tab('usage');
 

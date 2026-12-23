@@ -4,7 +4,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches, dpr = () =
 
 const FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2D;
-out vec4 result; uniform vec2 at; uniform float dpr, high, R, awake, turn, dark;
+out vec4 result; uniform vec2 at; uniform float dpr, high, R, awake, turn;
 uniform sampler2D surface;
 // The moon from the website: the logo's bite is a shadow that slides away as it wakes, leaving lit rock.
 const vec2 BITE = vec2(.3693441604, -.3875789224); const float BITE_R = .8278899767, HORN = .1023407383;
@@ -46,22 +46,22 @@ vec4 moon(vec2 v, float R, float k, float turn, float dpr) {
 }
 void main() {
   vec2 v = vec2(gl_FragCoord.x, high - gl_FragCoord.y) / dpr - at; if (R < 1.) { result = vec4(0.); return; }
-  float shade = dark * smoothstep(R * 1.5, R * .7, length(v - vec2(0., R * .16))); vec4 m = moon(v, R, awake, turn, dpr);
+  float shade = .42 * smoothstep(R * 1.5, R * .7, length(v - vec2(0., R * .16))); vec4 m = moon(v, R, awake, turn, dpr);
   result = vec4(m.rgb, shade * (1. - m.a) + m.a);
 }`;
 class Orb {
   constructor(canvas) {
     this.canvas = canvas; const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false }); if (!gl) return;
     const p = gl.createProgram(); for (const [kind, code] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAGMENT]]) { const s = gl.createShader(kind); gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; gl.useProgram(p); this.u = Object.fromEntries(['at', 'dpr', 'high', 'R', 'awake', 'turn', 'dark'].map(n => [n, gl.getUniformLocation(p, n)]));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; gl.useProgram(p); this.u = Object.fromEntries(['at', 'dpr', 'high', 'R', 'awake', 'turn'].map(n => [n, gl.getUniformLocation(p, n)]));
     fetch('/moon.webp').then(r => r.blob()).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(image => {
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); this.ready = true;
     }).catch(() => {});
   }
-  draw(lift, R, awake, turn, dark = .42) {
+  draw(lift, R, awake, turn) {
     if (!this.ready) return; const { gl, u, canvas } = this, d = dpr(), n = Math.round(canvas.clientWidth * d); if (canvas.width !== n) canvas.width = canvas.height = n;
-    gl.viewport(0, 0, n, n); gl.uniform2f(u.at, n / d / 2, n / d / 2 - lift); gl.uniform1f(u.dpr, d); gl.uniform1f(u.high, n); gl.uniform1f(u.R, R); gl.uniform1f(u.awake, Math.min(1, Math.max(0, awake))); gl.uniform1f(u.turn, turn); gl.uniform1f(u.dark, dark); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.viewport(0, 0, n, n); gl.uniform2f(u.at, n / d / 2, n / d / 2 - lift); gl.uniform1f(u.dpr, d); gl.uniform1f(u.high, n); gl.uniform1f(u.R, R); gl.uniform1f(u.awake, Math.min(1, Math.max(0, awake))); gl.uniform1f(u.turn, turn); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }
 
@@ -125,5 +125,5 @@ class Cursor {
     if (this.shown) { this.gone = t; } if (t - this.gone < 400) requestAnimationFrame(t => this.step(t)); else this.on = false;
   }
 }
-return { Bar, Cursor, Orb };
+return { Bar, Cursor };
 })();

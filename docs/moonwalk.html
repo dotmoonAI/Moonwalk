@@ -78,6 +78,13 @@ html:lang(ja) h2,html:lang(ko) h2,html:lang(zh) h2,html:lang(hi) h2{letter-spaci
 #company .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,72px);margin-top:9vh}
 #company p{margin-top:14px;color:var(--soft);max-width:18em;font-size:clamp(17px,1.4vw,22px)}
 
+/* the film, in a frame of the same glass, with the moon's horizon behind it */
+#film{height:100vh;height:100svh;display:grid;place-items:center}
+.screen{position:relative;width:min(100%,calc(80vh*16/9));padding:var(--rim);--rim:clamp(7px,1vw,16px);border-radius:clamp(24px,2.9vw,46px)}
+#film video{display:block;width:100%;aspect-ratio:16/9;border-radius:calc(clamp(24px,2.9vw,46px) - var(--rim));background:#000}
+#play{position:absolute;inset:0;margin:auto;width:clamp(76px,10vw,164px);height:clamp(76px,10vw,164px);border-radius:50%;background:#fff;display:grid;place-items:center;transition:scale .35s cubic-bezier(.2,1.6,.4,1)} #play[hidden]{display:none}
+#play svg{width:46%;margin-left:7%;fill:#000} @media (hover:hover){#play:hover{scale:1.1}} #play:active{scale:.95}
+
 #end{height:100vh;height:100svh;display:flex;flex-direction:column;align-items:center;text-align:center}
 #end h2{margin-top:56vh}
 #get{position:relative;margin-top:30px;height:76px;border-radius:38px;display:grid;place-items:center}
@@ -122,7 +129,7 @@ html:lang(ja) h2,html:lang(ko) h2,html:lang(zh) h2,html:lang(hi) h2{letter-spaci
 #scroll svg{position:absolute;left:3.5px;top:4px;width:12px;height:12px;display:block}
 .flat #scroll{display:none}
 /* without WebGL the page is simply black, white and still */
-.flat .pill,.flat .chat p{background:#ffffff1c;border:1px solid #ffffff3a}
+.flat .pill,.flat .screen,.flat .chat p{background:#ffffff1c;border:1px solid #ffffff3a}
 /* the same opening, without the canvas */
 .flat #get{border:1px solid #ffffff55;background:#ffffff1c} .flat #get.open #os>*{opacity:1} .flat #get.open #again{opacity:0}
 .flat #talk{border:1px solid #ffffff55}
@@ -198,6 +205,10 @@ html:lang(ja) h2,html:lang(ko) h2,html:lang(zh) h2,html:lang(hi) h2{letter-spaci
         <div><h3>Room to ramble</h3><p>There’s a weekly limit. It’s generous enough to forget about.</p></div>
       </div>
     </div>
+  </section>
+
+  <section id="film">
+    <div class="screen g"><video preload="none" playsinline poster="film.webp" src="film.mp4"></video><button id="play" aria-label="Play the film"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22 18Q22 4 34 11L88 43Q98 50 88 57L34 89Q22 96 22 82Z"/></svg></button></div>
   </section>
 
   <section id="end">
@@ -1250,7 +1261,7 @@ function size() {
   for (const e of document.querySelectorAll('h2,h3')) { e.style.fontSize = ''; for (let n = 0; n < 14 && e.scrollWidth > e.clientWidth + 1; n++) e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * .94 + 'px'; }   // long words in any language still fit
   document.body.style.height = page.offsetHeight + 'px';
   const at = e => { let x = 0, t = 0, n = e; while (n && n !== page && n !== header) { x += n.offsetLeft; t += n.offsetTop; n = n.offsetParent; } return [x, t]; };
-  for (const id of ['hero', 'press', 'cursor', 'talkative', 'company', 'end']) { const e = $('#' + id); sec[id] = [e.offsetTop, e.offsetHeight]; }
+  for (const id of ['hero', 'press', 'cursor', 'talkative', 'company', 'film', 'end']) { const e = $('#' + id); sec[id] = [e.offsetTop, e.offsetHeight]; }
   panes = [...document.querySelectorAll('.g')].map(e => { const [x, t] = at(e), w = e.offsetWidth, h = e.offsetHeight; return { pin: pins.findIndex(p => p.contains(e)), x: x + w / 2, y: t + h / 2, w: w / 2, h: h / 2, r: Math.min(h / 2, parseFloat(getComputedStyle(e).borderRadius)), hero: foot.contains(e), get: e.id === 'get' }; });
   measure(); G.free(scene); scene = G.target(W, H); blur.size(W, H);
 }
@@ -1269,6 +1280,7 @@ function journey(s) {
     [co - vh * .95,           { x: (wide ? .34 : .3) * vw, y: .92 * vh, r: big, a: -1.5, z: .9, k: 1, b: 0, t: 2.5, d: .55, w: -.32 }],
     [co + vh * .10,           { x: .5 * vw, y: .74 * vh + hz, r: hz, a: -1.02, z: .13, k: 1, b: 0, t: 2.9, d: .6, w: -1.45 }],
     [co + sec.company[1] - vh * 1.05, { x: .5 * vw, y: .74 * vh + hz, r: hz, a: -1.62, z: .16, k: 1, b: 0, t: 3.1, d: .6, w: -1.45 }],
+    [sec.film[0] + vh * .1,   { x: .5 * vw, y: .80 * vh + hz, r: hz, a: -1.9, z: .16, k: 1, b: 0, t: 3.3, d: .6, w: -1.45 }],
     [en - vh * .02,           { x: .5 * vw, y: .325 * vh, r: Math.min(vh * .185, vw * .3), a: 0, z: 1, k: 0, b: 0, t: 3.6, d: 0, w: -.32 }]
   ];
   let i = 0; while (i < stops.length - 2 && s > stops[i + 1][0]) i++;
@@ -1392,6 +1404,14 @@ function story(dt) {
     if (c >= 0) { if (into < 4.6 && turn.to < half + Math.PI - .1) turn.go(half + Math.PI, 2.8); if (into >= 4.6 && turn.to < half + 2 * Math.PI - .1) turn.go(half + 2 * Math.PI, 2.8); } }
 }
 
+/* the film: it plays where it stands, and stops when you scroll on */
+const film = $('#film video'), play = $('#play'); let fresh = false;
+play.setAttribute('aria-label', { pt: 'Ver o vídeo', es: 'Ver el vídeo', fr: 'Voir la vidéo', de: 'Video ansehen', it: 'Guarda il video' }[lang] || 'Play the film'); if (lang === 'pt') film.src = 'filme.mp4';
+play.addEventListener('click', () => { play.hidden = true; film.controls = true; film.play().catch(() => { play.hidden = false; film.controls = false; }); });
+film.addEventListener('ended', () => { film.controls = false; play.hidden = false; film.load(); });
+new IntersectionObserver(([e]) => { if (!e.isIntersecting) film.pause(); }).observe(film);
+addEventListener('resize', () => fresh = true);
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, last === undefined ? 0 : (now - last) / 1000); last = now;
@@ -1400,6 +1420,9 @@ function frame(now) {
   const target = ride ? y : clamp(scrollY, 0, page.offsetHeight - innerHeight); y = still ? target : lerp(y, target, 1 - Math.exp(-dt * (phone ? 26 : 10))); if (Math.abs(target - y) < .05) y = target;
   const f = 1 - Math.exp(-dt * 4); key[0] = lerp(key[0], keyTo[0], f); key[1] = lerp(key[1], keyTo[1], f);
   if (trip) travel(dt);
+  if (trip) film.pause();
+  if (!film.paused && y === target && !fresh) return;    // nothing moved: the whole machine is for the film
+  fresh = false;
   if (!trip || trip.to === 'moon') { pace(dt); drawAll(null, trip ? 0 : dt); }
   if (cover.isConnected) cover.remove();                 // the canvas now shows the very same logo in the very same place
 }

@@ -1,12 +1,13 @@
+/* The hall is as tall as the screen gets once a phone's browser has put its bar away; what you read stays above that bar. */
 /* Discover: a huge world comes up from below, and a name walks over its horizon. Scroll, and it turns to the next one. */
 #discover{position:relative;height:520svh;margin-top:clamp(60px,12vh,140px)}
-#discover .hall{position:sticky;top:0;height:100svh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
+#discover .hall{position:sticky;top:0;height:100vh;height:100lvh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
 #discover .hall.held{cursor:grabbing} #discover .held .say{pointer-events:none}
 #discover canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #discover h2{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(56px,15vw,260px);letter-spacing:-.055em;pointer-events:none;will-change:transform}
 
 /* What each one says, on the ground of its world. It turns with it. */
-#discover .say{position:absolute;left:0;right:0;top:var(--top);bottom:0;padding-bottom:4svh!important;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;pointer-events:none;will-change:transform;visibility:hidden}
+#discover .say{position:absolute;left:0;right:0;top:var(--top);bottom:0;padding-bottom:calc(4svh + 100lvh - 100svh)!important;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;pointer-events:none;will-change:transform;visibility:hidden}
 #discover h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #discover p{font-size:clamp(21px,2.15vw,36px);line-height:1.2;letter-spacing:-.025em;font-weight:600;max-width:17em;text-wrap:balance;position:relative} #discover small{font-size:16px;margin-top:14px;opacity:.8}
 #discover .way{position:relative;display:inline-flex;align-items:center;gap:12px;height:68px;padding:0 32px;border-radius:34px;font-weight:600;font-size:20px;margin-top:clamp(22px,3.6vh,38px);transition:scale .2s,background .2s;white-space:nowrap;pointer-events:auto} #discover a.way:active{scale:.97} #discover .way svg{width:24px;height:24px;fill:currentColor}
@@ -16,9 +17,9 @@
 /* Pallow: the sentence writes itself. */
 #discover [data-app=pallow]{color:#000} #discover [data-app=pallow] p i{font-style:normal;opacity:0} #discover [data-app=pallow] p u{display:inline-block;width:3px;height:1.05em;margin:0 -3px 0 0;vertical-align:-.16em;border-radius:2px;background:currentColor;animation:blink 1s steps(1) infinite}
 #discover [data-app=pallow] .way{background:#000;color:#fff} #discover .way>i{display:flex;align-items:flex-end;gap:4px;height:20px} #discover .way>i::before,#discover .way>i::after{content:"";width:5px;height:20px;border-radius:3px;background:#fff;transform-origin:50% 100%;animation:talk .8s ease-in-out infinite alternate} #discover .way>i::after{height:12px;animation-delay:-.5s} @keyframes talk{to{transform:scaleY(.5)}}
-#discover [data-app=next]{padding-top:12svh}
+#discover [data-app=next]{justify-content:flex-end;text-shadow:0 0 18px #000,0 1px 3px #000}
 /* Manilla: a label on a folder. */
 #discover [data-app=manilla]{color:#261900} #discover [data-app=manilla] .way{background:#fff;border-radius:3px 15px 15px 15px;height:60px;margin-top:46px;cursor:default} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
 @media (hover:hover){#discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b}}
 @media (prefers-reduced-motion:reduce){#discover{height:100svh}}
-@media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important} #discover [data-app=next]{padding-top:20svh}}
+@media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important}}

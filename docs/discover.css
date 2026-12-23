@@ -1,0 +1,28 @@
+/* Discover: our apps stand on a ring. Each one brings its own world with it. */
+#discover{position:relative;margin:0 var(--gap) var(--gap);height:max(600px,calc(100svh - 2*var(--gap)));max-height:1180px;border-radius:clamp(30px,3.6vw,56px);overflow:hidden;background:#000;color:#fff;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none;isolation:isolate;contain:paint}
+#discover.held{cursor:grabbing} #discover.held *{pointer-events:none}
+#discover>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none} #discover .front{z-index:3}
+#discover>h2{position:absolute;z-index:4;left:clamp(24px,calc(4.4vw - 6px),64px);top:clamp(24px,3.4vw,50px);font-size:clamp(22px,1.9vw,30px);letter-spacing:-.03em;line-height:1.1}
+
+/* An app on the ring. It stands on its bottom edge, and it is a button. */
+#discover .thing{position:absolute;left:0;top:0;transform-origin:50% 100%;will-change:transform;z-index:1;display:block;cursor:inherit;border-radius:24%} #discover .thing.near{z-index:4} #discover .thing:not(.here){cursor:pointer}
+#discover .thing>*{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none} #discover .thing canvas{left:-35%;top:-35%;width:170%;height:170%}
+
+/* Its name stands in the middle, so what is behind it passes behind the letters. */
+#discover .name{position:absolute;z-index:2;left:0;right:0;top:0;text-align:center;font-weight:600;letter-spacing:-.05em;line-height:1;white-space:nowrap;pointer-events:none;will-change:transform,opacity}
+#discover .name b{display:inline-block;width:.118em;border-radius:.06em;background:currentColor;margin:0 .052em;height:.72em;transform-origin:50% 100%} #discover .name b+b{height:.6em}
+
+#discover .words{position:absolute;z-index:5;left:clamp(24px,calc(4.4vw - 6px),64px);right:clamp(24px,calc(4.4vw - 6px),64px);bottom:clamp(24px,3.4vw,50px);display:flex;align-items:flex-end;justify-content:space-between;gap:20px;pointer-events:none}
+#discover .words p{font-size:clamp(22px,2.05vw,34px);line-height:1.18;letter-spacing:-.025em;font-weight:600;max-width:11.5em;text-wrap:balance} #discover .words div{display:flex;flex-direction:column;align-items:flex-end;gap:12px;flex:none;text-align:right} #discover small{font-size:16px;opacity:.72}
+#discover .on a{pointer-events:auto}
+/* Moonwalk's button is its bar, Pallow's has its two bars, and Manilla's is a folder. */
+#discover .way{display:inline-flex;align-items:center;gap:12px;height:60px;padding:0 28px;border-radius:30px;font-weight:600;transition:scale .2s;white-space:nowrap} #discover a.way:active{scale:.97}
+#discover [data-app=moonwalk] .way{background:#0c0c0e;box-shadow:inset 0 0 0 1px #ffffff1a,inset 1px 1.5px 1px -.5px #ffffff73,inset -1px -1.5px 1px -.5px #ffffff4d;padding-left:20px} #discover .way svg{width:24px;height:24px;fill:currentColor}
+#discover [data-app=pallow] .way{background:#000;color:#fff} #discover .way i{display:flex;align-items:flex-end;gap:4px;height:20px} #discover .way i::before,#discover .way i::after{content:"";width:5px;height:20px;border-radius:3px;background:#fff;transform-origin:50% 100%;animation:talk 1.1s ease-in-out infinite alternate} #discover .way i::after{height:12px;animation-delay:-.7s} @keyframes talk{to{transform:scaleY(.55)}}
+#discover [data-app=manilla] .way{position:relative;background:#fff;color:#1d1300;border-radius:4px 16px 16px 16px;height:54px;cursor:default} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:52px;height:20px;border-radius:9px 12px 0 0;background:#ffffffa6;z-index:-1}
+@media (hover:hover){#discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b}}
+
+@media (max-width:760px){
+  #discover{height:clamp(600px,calc(100svh - 2*var(--gap)),820px)}
+  #discover .words{top:69%;bottom:auto;flex-direction:column;align-items:center;text-align:center;gap:18px} #discover .words div{align-items:center;text-align:center;gap:10px} #discover .words p{max-width:13em}
+}

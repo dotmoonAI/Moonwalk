@@ -64,6 +64,8 @@ const PORTUGUESE = {
   'Learning it': 'Aprendendo', 'Forgetting it': 'Esquecendo', 'Keeping an eye on it': 'De olho', 'Looking away': 'Parando de olhar',
   'Type into a command window?': 'Digitar numa janela de comandos?',
   'Press {}?': 'Apertar {}?',
+  'Tidying up': 'Arrumando', 'Dressing a folder': 'Vestindo uma pasta', 'Putting it back': 'Colocando de volta', 'Looking through your files': 'Olhando seus arquivos',
+  'Move {}?': 'Mover {}?', 'Copy {}?': 'Copiar {}?', 'Rename {}?': 'Renomear {}?', 'Throw away {}?': 'Jogar fora {}?',
 
   // settings
   Options: 'Opções', Usage: 'Uso', 'Moonwalk settings': 'Ajustes do Moonwalk',

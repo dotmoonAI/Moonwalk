@@ -5,6 +5,7 @@ mod cursor;
 mod desktop;
 mod ear;
 mod live;
+mod manilla;
 mod memory;
 mod net;
 mod os;

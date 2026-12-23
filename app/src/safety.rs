@@ -20,6 +20,8 @@ const SHELLS: &[&str] = &["cmd.exe", "powershell.exe", "pwsh.exe", "windowstermi
 
 /// Returns the question to ask, or nothing if the step is fine to just do.
 pub fn question(step: &Step, element: Option<&Element>, process: &str) -> Option<String> {
+    // What happens to their files is said the way it is, not the way the model puts it.
+    if step.action == "files" { return crate::manilla::question(step.text.as_deref().unwrap_or("")) }
     if let Some(ask) = step.ask.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
         return Some(ask.chars().take(140).collect());
     }
@@ -124,6 +126,17 @@ mod tests {
         for (s, e) in [(step("click", ""), Some(button("Like"))), (step("click", ""), Some(button("Salvar como"))), (step("click", ""), Some(button("")),), (step("click", ""), Some(link("Unsubscribe"))), (step("click", ""), None), (step("type", "hi"), None), (step("keys", "enter"), None)] {
             assert!(!early(&s, e.as_ref(), "app.exe"), "{s:?}");
         }
+    }
+
+    #[test]
+    fn asks_about_their_files_the_way_it_is() {
+        let files = |text: &str, ask: Option<&str>| question(&Step { action: "files".into(), text: Some(text.into()), ask: ask.map(Into::into), ..Default::default() }, None, "x");
+        let away = r#"throw_away {"paths":["Documents/thesis.docx"]}"#;
+        assert_eq!(files(away, None).as_deref(), Some("Throw away thesis.docx?"));
+        assert_eq!(files(away, Some("Make it pretty?")).as_deref(), Some("Throw away thesis.docx?"));
+        assert_eq!(files("look", None), None);
+        // Never while they are still talking.
+        assert!(!early(&step("files", "look"), None, "x"));
     }
 
     #[test]

@@ -589,7 +589,8 @@ impl<'a, H: Hands> Turn<'a, H> {
                 hands.working(false); // they need the mouse to answer
                 if !agent::ask(control, tell, question).await { return Err(End::Failed("declined".into())) }
             }
-            if !talk.sound.lock().unwrap().speaking { hands.working(true) }
+            // Manilla does that by itself, so the mouse stays theirs.
+            if step.action != "files" && !talk.sound.lock().unwrap().speaking { hands.working(true) }
             let result = hands.act(step.clone()).await?.unwrap_or_else(|e| format!("failed: {e}"));
             let screen = hands.settle().await?;
             Ok(Came::Did { step, result, screen })

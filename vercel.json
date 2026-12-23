@@ -12,11 +12,19 @@
       "destination": "https://pallow.vercel.app/pallow"
     },
     {
+      "source": "/pallow/",
+      "destination": "https://pallow.vercel.app/pallow"
+    },
+    {
       "source": "/pallow/:path*",
       "destination": "https://pallow.vercel.app/pallow/:path*"
     },
     {
       "source": "/Pallow",
+      "destination": "https://pallow.vercel.app/pallow"
+    },
+    {
+      "source": "/Pallow/",
       "destination": "https://pallow.vercel.app/pallow"
     },
     {

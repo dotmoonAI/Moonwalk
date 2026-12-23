@@ -95,7 +95,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;p
       <canvas class="hand"></canvas></div>
   </article>
 
-  <section id="discover"><div class="hall"><canvas aria-hidden="true"></canvas><h2></h2></div></section>
+  <section id="discover"><div class="hall"><h2></h2><canvas class="moon" aria-hidden="true"></canvas><canvas class="land" aria-hidden="true"></canvas></div></section>
   <section id="why">
     <svg id="maker" viewBox="0 0 520 423" aria-hidden="true">
       <path class="bench" d="M8 420H512"/>
@@ -136,7 +136,7 @@ root.lang = lang === 'zh' ? 'zh-Hans' : lang;
 put('#pre', L.pre); put('#thing', L.thing); put('#mostly', L.mostly); put('.about', L.about); put('.go', L.meet); put('.stage small', L.free); put('#why p', L.why); put('#why a', L.code);
 put('footer a', L.legal[0]); put('footer a + a', L.legal[1]); $('h1').ariaLabel = `${L.pre} ${L.thing}`;
 all('.days span').forEach((e, i) => e.textContent = L.days[i]); [0, 1, 2, 3, 0, 4].forEach((n, i) => all('.slots i')[i].textContent = L.events[n]);
-Discover($('#discover'), L, { box: '10 4 80 80', path: 'M14 31A11 11 0 0 1 25 20L28.48 20A6.5 6.5 0 0 1 34.3 23.59L46.24 47.49A4.2 4.2 0 0 0 53.76 47.49L62.7 29.59A6.5 6.5 0 0 1 68.52 26L75 26A11 11 0 0 1 86 37L86 69A11 11 0 0 1 75 80L25 80A11 11 0 0 1 14 69Z' });
+Discover($('#discover'), L);
 $('#ask b').dataset.room = L.ask; $('.demo b').dataset.room = L.move;
 
 /* ---------- the headline is as big as the window allows, and can grow a bit more ---------- */

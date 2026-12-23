@@ -1,142 +1,179 @@
-/* Discover. Scroll, and a ring draws itself. Our apps stand around it, flat, side by side. Turn it with your hand, and the
-   one that comes to the top floods the screen with its own world: another background, another ring, other letters. */
+/* Discover. A world so big that you only see its horizon, and a name that walks over it. You scroll, it turns, and the next
+   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a drawing for the next. */
 const Discover = (() => {
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2, EACH = 11;
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, short = a => a - TAU * Math.round(a / TAU), pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
 /** A color by lightness, strength and angle, as the red, green and blue a canvas wants. */
 function lch(l, c, h) {
   const a = c * Math.cos(h * Math.PI / 180), b = c * Math.sin(h * Math.PI / 180), L = (l + .3963377774 * a + .2158037573 * b) ** 3, M = (l - .1055613458 * a - .0638541728 * b) ** 3, S = (l - .0894841775 * a - 1.291485548 * b) ** 3;
   return [4.0767416621 * L - 3.3077115913 * M + .2309699292 * S, -1.2684380046 * L + 2.6097574011 * M - .3413193965 * S, -.0041960863 * L - .7034186147 * M + 1.707614701 * S].map(v => 255 * clamp(v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055));
 }
-const WHITE = [255, 255, 255], BLACK = [0, 0, 0], COUNT = EACH * 4, HUES = Array.from({ length: COUNT }, (_, i) => (84 + i * 360 / COUNT) % 360), sunny = h => h > 50 && h < 120, FOLDER = HUES.map(h => lch(sunny(h) ? .86 : .76, .165, h)), ROOM = HUES.map(h => lch(sunny(h) ? .82 : .7, .165, h));
-const voice = (x, t) => Math.abs(Math.sin(t * 2.1 + x * .7) * Math.sin(t * 1.3 - x * .31)) * (.6 + .4 * Math.sin(t * .8 + x * .12));
+const voice = (x, t) => Math.abs(Math.sin(t * 2.1 + x * .7) * Math.sin(t * 1.3 - x * .31)) * (.6 + .4 * Math.sin(t * .8 + x * .12)), sunny = h => h > 50 && h < 120, HUES = [84, 28, 350, 300, 262, 225, 172, 135];
 
-/* Each world: its color, the color of its things, how square its ring is, what is behind everything, and what a piece of the ring is (width, height, roundness, color, folder or not). */
+// The names as shapes, so that they can really bend: corners and curves, 100 units to a letter's size, from the left edge of the ink.
+const SHAPES = {moonwalk:[[[0,0,0,34.9,0,69.7,8.5,69.7,17,69.7,26.7,43.7,36.5,17.6,35.5,17.6,34.4,17.6,44.2,43.7,54,69.7,62.4,69.7,70.9,69.7,70.9,34.9,70.9,0,65.1,0,59.3,0,59.3,28.1,59.3,56.2,59.8,56.1,60.3,56,50.7,31,41.1,6.1,35.5,6.1,29.8,6.1,20.2,31,10.5,56,11.1,56.1,11.6,56.2,11.6,28.1,11.6,0,5.8,0,0,0]],[[102.2,-0.9,95.2,-0.9,89.6,2.4,84,5.7,80.9,11.5,77.7,17.3,77.7,24.7,77.7,32.1,80.8,37.9,84,43.7,89.6,47,95.1,50.2,102.2,50.2,109.4,50.2,114.8,47,120.3,43.7,123.5,37.9,126.7,32.1,126.7,24.7,126.7,17.3,123.5,11.5,120.4,5.7,114.8,2.4,109.3,-0.9,102.2,-0.9],[102.3,8.9,106.4,8.9,109.4,10.8,112.4,12.7,114,16.3,115.6,19.9,115.6,24.7,115.6,29.6,114,33.2,112.4,36.7,109.4,38.6,106.4,40.5,102.3,40.5,98,40.5,95,38.6,92,36.6,90.4,33.1,88.8,29.6,88.8,24.7,88.8,19.9,90.4,16.3,92,12.7,95,10.8,98,8.9,102.3,8.9]],[[155.1,-0.9,148.1,-0.9,142.5,2.4,136.9,5.7,133.8,11.5,130.6,17.3,130.6,24.7,130.6,32.1,133.7,37.9,136.9,43.7,142.5,47,148,50.2,155.1,50.2,162.3,50.2,167.7,47,173.2,43.7,176.4,37.9,179.6,32.1,179.6,24.7,179.6,17.3,176.4,11.5,173.3,5.7,167.7,2.4,162.2,-0.9,155.1,-0.9],[155.2,8.9,159.3,8.9,162.3,10.8,165.3,12.7,166.9,16.3,168.5,19.9,168.5,24.7,168.5,29.6,166.9,33.2,165.3,36.7,162.3,38.6,159.3,40.5,155.2,40.5,150.9,40.5,147.9,38.6,144.9,36.6,143.3,33.1,141.7,29.6,141.7,24.7,141.7,19.9,143.3,16.3,144.9,12.7,147.9,10.8,150.9,8.9,155.2,8.9]],[[185.8,0,185.8,24.6,185.8,49.3,191.4,49.3,196.9,49.3,196.9,43.8,196.9,38.4,195.9,38.1,194.9,37.9,196.2,42.2,198.7,44.9,201.2,47.6,204.5,48.9,207.9,50.2,211.6,50.2,219.9,50.2,224.6,45.5,229.2,40.7,229.2,31.9,229.2,16,229.2,0,223.7,0,218.1,0,218.1,13.9,218.1,27.8,218.1,34.4,215.7,37.5,213.3,40.6,208.3,40.6,204.6,40.6,202.1,38.9,199.5,37.1,198.2,33.4,196.9,29.7,196.9,24,196.9,12,196.9,0,191.4,0,185.8,0]],[[247.9,0,240.4,24.6,232.9,49.3,238.8,49.3,244.7,49.3,249.1,33.1,253.5,17,258.5,33.1,263.5,49.3,268.3,49.3,273,49.3,278,33.2,283,17.2,287.4,33.2,291.9,49.3,297.8,49.3,303.7,49.3,296.2,24.6,288.6,0,283.6,0,278.6,0,273.5,16.8,268.3,33.6,263.2,16.8,258,0,253,0,247.9,0]],[[339.7,0,339.3,4.1,338.9,8.3,338.9,19.7,338.9,31.1,338.9,35.9,336,38.3,333.1,40.8,327.9,40.8,323.9,40.8,320.1,39.2,316.2,37.7,313,34.5,309.9,38.2,306.8,41.8,311.6,46.3,317,48.3,322.4,50.2,328.8,50.2,338.8,50.2,344.4,45.2,349.9,40.1,349.9,31.1,349.9,15.5,349.9,0,344.8,0,339.7,0],[324.4,-0.9,318.9,-0.9,314.7,1.1,310.4,3.1,308.1,6.7,305.7,10.3,305.7,15.1,305.7,19.2,307.4,22.2,309.2,25.2,312,26.9,314.4,28.4,317.6,29,320.8,29.7,324.3,29.7,332.1,29.7,339.8,29.7,339.8,25.5,339.8,21.4,332.9,21.4,325.9,21.4,324.1,21.4,322.3,21.1,320.5,20.7,319.1,19.8,318.1,19,317.5,17.8,316.8,16.6,316.8,15,316.8,11.8,319.3,9.9,321.7,8.1,325.8,8.1,329.4,8.1,332.4,9.7,335.3,11.3,337.1,14.1,338.9,16.9,338.9,20.4,340.6,17.7,342.3,14.9,341.1,9.7,338.5,6.1,335.9,2.6,332.3,0.8,328.7,-0.9,324.4,-0.9]],[[368.7,-0.9,363.9,-0.9,360.7,2.1,357.5,5,357.5,11.5,357.5,40.6,357.5,69.7,363.1,69.7,368.6,69.7,368.6,41.7,368.6,13.7,368.6,11.4,369.6,10.3,370.7,9.3,372.4,9.3,373.3,9.3,374.2,9.5,375.2,9.7,376.2,10,376.2,5.3,376.2,0.6,374.3,-0.2,372.3,-0.6,370.3,-0.9,368.7,-0.9]],[[414,0,406.5,11.7,399.1,23.5,394.9,18.9,390.7,14.2,390.7,21.3,390.7,28.3,400.8,38.8,410.8,49.3,417.9,49.3,425,49.3,416.1,40.1,407.2,30.9,417.2,15.5,427.2,0,420.6,0,414,0],[380.6,0,380.6,34.9,380.6,69.7,386.2,69.7,391.7,69.7,391.7,34.9,391.7,0,386.2,0,380.6,0]]],pallow:[[[0,0,0,34.9,0,69.7,11.9,69.7,23.8,69.7,35.7,69.7,41.7,64.7,47.8,59.6,47.8,49.4,47.8,39.1,41.6,33.8,35.5,28.4,23.8,28.4,19,28.4,14.2,28.4,14.2,14.2,14.2,0,7.1,0,0,0],[14.2,41.2,18.3,41.2,22.3,41.2,27.6,41.2,30.5,42.9,33.4,44.6,33.4,49.2,33.4,53.6,30.7,55.3,27.9,56.9,22.3,56.9,18.3,56.9,14.2,56.9,14.2,49,14.2,41.2]],[[82.6,0,82.1,3.3,81.6,6.6,81.6,18.9,81.6,31.2,81.6,35.2,78.9,37,76.3,38.8,72.1,38.8,68.2,38.8,64,37.3,59.7,35.8,56.7,33.4,53.5,38.1,50.3,42.9,55.9,47,61.4,48.6,66.9,50.3,73.3,50.3,83.6,50.3,89.4,45.2,95.2,40.1,95.2,31.2,95.2,15.6,95.2,0,88.9,0,82.6,0],[68.3,-1,62.9,-1,58.6,1,54.3,3,51.8,6.8,49.3,10.5,49.3,15.4,49.3,19.7,51.1,22.8,52.9,25.9,55.9,27.6,58.3,29,61.3,29.6,64.3,30.2,67.6,30.2,75.2,30.2,82.7,30.2,82.7,25.1,82.7,20.1,76.2,20.1,69.6,20.1,68.2,20.1,67,19.8,65.8,19.6,64.8,18.9,64,18.3,63.5,17.4,63.1,16.5,63.1,15.4,63.1,12.9,65.1,11.5,67,10,70.3,10,73.4,10,75.9,11.3,78.5,12.6,80,14.9,81.6,17.2,81.6,20.1,83.2,16.3,84.8,12.6,83.2,7.4,80.5,4.4,77.9,1.5,74.7,0.2,71.6,-1,68.3,-1]],{bar:100.9},{bar:121.4},[[165.5,-1,158.3,-1,152.6,2.3,146.9,5.6,143.6,11.5,140.4,17.3,140.4,24.7,140.4,32.2,143.6,38,146.9,43.8,152.5,47,158.2,50.3,165.5,50.3,172.7,50.3,178.3,47.1,184,43.8,187.2,38,190.5,32.2,190.5,24.7,190.5,17.3,187.3,11.5,184,5.6,178.4,2.3,172.7,-1,165.5,-1],[165.5,11,169.1,11,171.6,12.6,174.1,14.2,175.4,17.3,176.7,20.4,176.7,24.7,176.7,29.1,175.4,32.1,174.1,35.1,171.6,36.7,169.1,38.3,165.5,38.3,161.9,38.3,159.3,36.7,156.8,35.1,155.5,32.1,154.1,29.1,154.1,24.7,154.1,20.4,155.5,17.3,156.8,14.2,159.3,12.6,161.9,11,165.5,11]],[[206.5,0,198.8,24.6,191.1,49.3,198.4,49.3,205.7,49.3,209.5,35.2,213.4,21.1,217.4,35.2,221.4,49.3,227.2,49.3,233.1,49.3,237.1,35.3,241.1,21.3,245,35.3,248.9,49.3,256.2,49.3,263.6,49.3,255.8,24.6,248.1,0,242,0,235.9,0,231.6,14.9,227.3,29.7,223.1,14.9,218.9,0,212.7,0,206.5,0]]],manilla:[[[0,0,0,34.9,0,69.7,9.5,69.7,18.9,69.7,28.1,44.4,37.3,19.1,36.1,19.1,35,19.1,44.2,44.4,53.3,69.7,62.8,69.7,72.2,69.7,72.2,34.9,72.2,0,65.8,0,59.3,0,59.3,27.3,59.3,54.6,59.9,54.5,60.5,54.4,51.4,30.3,42.4,6.1,36.1,6.1,29.9,6.1,20.8,30.3,11.8,54.4,12.3,54.5,12.9,54.6,12.9,27.3,12.9,0,6.5,0,0,0]],[[112.1,0,111.6,3.7,111.1,7.4,111.1,19.3,111.1,31.1,111.1,35.5,108.4,37.7,105.6,39.8,100.9,39.8,97,39.8,92.9,38.3,88.9,36.7,85.8,33.9,82.6,38.1,79.5,42.4,84.7,46.6,90.1,48.4,95.6,50.3,101.9,50.3,112.1,50.3,117.8,45.2,123.5,40.1,123.5,31.1,123.5,15.6,123.5,0,117.8,0,112.1,0],[97.2,-1,91.8,-1,87.5,1,83.3,3,80.8,6.7,78.4,10.4,78.4,15.2,78.4,19.5,80.2,22.5,81.9,25.6,84.8,27.2,87.3,28.7,90.3,29.3,93.4,29.9,96.9,29.9,104.5,29.9,112.2,29.9,112.2,25.3,112.2,20.7,105.4,20.7,98.7,20.7,97.1,20.7,95.5,20.4,94,20.2,92.9,19.3,91.9,18.6,91.4,17.6,90.9,16.5,90.9,15.2,90.9,12.4,93.1,10.7,95.3,9,99,9,102.3,9,105,10.5,107.8,11.9,109.5,14.5,111.1,17,111.1,20.3,112.8,17,114.4,13.7,113.1,8.5,110.4,5.3,107.8,2,104.4,0.5,101,-1,97.2,-1]],[[130.6,0,130.6,24.6,130.6,49.3,136.8,49.3,143.1,49.3,143.1,43.7,143.1,38.1,142.1,38,141.1,37.9,142.4,42.4,144.9,45.1,147.4,47.8,150.7,49,154,50.3,157.5,50.3,165.9,50.3,170.6,45.5,175.4,40.8,175.4,32.2,175.4,16.1,175.4,0,169.1,0,162.9,0,162.9,13.8,162.9,27.6,162.9,33.8,160.7,36.6,158.5,39.5,153.8,39.5,150.2,39.5,147.8,37.8,145.5,36.2,144.3,32.7,143.1,29.2,143.1,23.6,143.1,11.8,143.1,0,136.8,0,130.6,0]],[[182.4,0,182.4,24.6,182.4,49.3,188.6,49.3,194.8,49.3,194.8,24.6,194.8,0,188.6,0,182.4,0],[182,56.9,182,63.3,182,69.7,188.7,69.7,195.3,69.7,195.3,63.3,195.3,56.9,188.7,56.9,182,56.9]],[[214,-1,208.9,-1,205.6,2.1,202.3,5.2,202.3,11.9,202.3,40.8,202.3,69.7,208.4,69.7,214.6,69.7,214.6,42,214.6,14.3,214.6,12.2,215.6,11.4,216.6,10.5,218.2,10.5,219,10.5,219.9,10.6,220.8,10.8,221.8,11.1,221.8,5.8,221.8,0.5,219.7,-0.3,217.6,-0.6,215.6,-1,214,-1]],[[237.3,-1,232.2,-1,228.9,2.1,225.6,5.2,225.6,11.9,225.6,40.8,225.6,69.7,231.7,69.7,237.9,69.7,237.9,42,237.9,14.3,237.9,12.2,238.9,11.4,239.9,10.5,241.5,10.5,242.3,10.5,243.2,10.6,244.1,10.8,245.1,11.1,245.1,5.8,245.1,0.5,243,-0.3,240.9,-0.6,238.9,-1,237.3,-1]],[[280.7,0,280.2,3.7,279.7,7.4,279.7,19.3,279.7,31.1,279.7,35.5,277,37.7,274.2,39.8,269.5,39.8,265.6,39.8,261.5,38.3,257.5,36.7,254.4,33.9,251.2,38.1,248.1,42.4,253.3,46.6,258.7,48.4,264.2,50.3,270.5,50.3,280.7,50.3,286.4,45.2,292.1,40.1,292.1,31.1,292.1,15.6,292.1,0,286.4,0,280.7,0],[265.8,-1,260.4,-1,256.1,1,251.9,3,249.4,6.7,247,10.4,247,15.2,247,19.5,248.8,22.5,250.5,25.6,253.4,27.2,255.9,28.7,258.9,29.3,262,29.9,265.5,29.9,273.1,29.9,280.8,29.9,280.8,25.3,280.8,20.7,274,20.7,267.3,20.7,265.7,20.7,264.1,20.4,262.6,20.2,261.5,19.3,260.5,18.6,260,17.6,259.5,16.5,259.5,15.2,259.5,12.4,261.7,10.7,263.9,9,267.6,9,270.9,9,273.6,10.5,276.4,11.9,278.1,14.5,279.7,17,279.7,20.3,281.4,17,283,13.7,281.7,8.5,279,5.3,276.4,2,273,0.5,269.6,-1,265.8,-1]]]};
+
+// The moon, close. The map is Moonwalk's own: how steep the ground is, both ways, and how bright.
+const MOON = `#version 300 es
+precision highp float; precision highp sampler2D;
+out vec4 result; uniform vec2 at; uniform float dpr, high, R, tilt, spin, there; uniform vec3 sun; uniform sampler2D east, north, bright;
+float hash(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 34.5); return fract(p.x * p.y); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+float grain(vec2 p) { return noise(p) + .5 * noise(p * 2.1 + 7.) + .25 * noise(p * 4.3 + 3.); }
+void main() {
+  vec2 v = (vec2(gl_FragCoord.x, high - gl_FragCoord.y) / dpr - at) / R; float c = cos(tilt), s = sin(tilt); v = vec2(c * v.x + s * v.y, -s * v.x + c * v.y); v.y = -v.y;
+  float r = length(v), px = 1. / (R * dpr); if (r > 1. + px) { result = vec4(0., 0., 0., 1.); return; }
+  float z = sqrt(max(1. - r * r, 0.)), lat = asin(clamp(v.x, -1., 1.)), lon = atan(v.y, z) + spin; vec3 S = vec3(v, z);
+  vec2 uv = vec2(lon / 6.2831853, .5 - lat / 3.14159265); float lod = log2(float(textureSize(east, 0).x) * px / 6.2831853) - .5 * log2(max(z, .04)); lod = max(lod, 0.);
+  vec2 k = clamp((vec2(textureLod(east, uv, lod).r, textureLod(north, uv, lod).r) - .50196) * 2., -.985, .985), m = .55 * log((1. + k) / (1. - k)); float b = .35 + 1.05 * textureLod(bright, uv, lod).r;
+  // Closer than the map goes, the ground is dust.
+  vec2 q = vec2(lon, lat) * 150.; float e = .35, g = grain(q); vec2 d = vec2(grain(q + vec2(e, 0.)) - g, grain(q + vec2(0., e)) - g) / e; m += d * .16 * smoothstep(.05, .5, z); b *= .93 + .1 * g;
+  vec3 E = normalize(vec3(0., S.z, -S.y) + 1e-5), N = cross(E, S), n = normalize(S - 1.3 * (m.x * E + m.y * N) * smoothstep(0., .2, z));
+  float day = smoothstep(-.12, .3, dot(S, sun)), lam = max(dot(n, sun), 0.) * day, light = 1. - exp(-b * (pow(lam, .85) * 1.05 + .012) * 1.5);
+  light += .05 * b * smoothstep(.32, .0, z) * smoothstep(1., .9995, r); result = vec4(vec3(light * .74) * clamp((1. - r) / px + .5, 0., 1.) * there, 1.);
+}`;
+class Moon {
+  constructor(canvas) {
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false }); this.canvas = canvas; if (!gl) return; const p = gl.createProgram();
+    for (const [kind, code] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,0.,1.);}'], [gl.FRAGMENT_SHADER, MOON]]) { const s = gl.createShader(kind); gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; gl.useProgram(p); this.u = Object.fromEntries(['at', 'dpr', 'high', 'R', 'tilt', 'spin', 'there', 'sun', 'east', 'north', 'bright'].map(n => [n, gl.getUniformLocation(p, n)]));
+  }
+  /** The map is only fetched when somebody comes near. */
+  async load(done) {
+    const { gl } = this; if (this.asked || !this.u) return; this.asked = true;
+    try {
+      const file = await (await fetch(innerWidth * devicePixelRatio > 1100 ? '/moon-land.webp' : '/moon-land-small.webp')).blob(), all = await createImageBitmap(file, { colorSpaceConversion: 'none' }), h = all.height / 3, pen = Object.assign(document.createElement('canvas'), { width: all.width, height: h }).getContext('2d');
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); ['east', 'north', 'bright'].forEach((name, i) => { pen.drawImage(all, 0, -h * i); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, pen.canvas); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.uniform1i(this.u[name], i); });
+      this.ready = true; this.since = performance.now(); done();
+    } catch { this.asked = false; }
+  }
+  draw(W, H, x, y, R, tilt, spin, sun) {
+    if (!this.ready) return; const { gl, u, canvas } = this, d = Math.min(devicePixelRatio || 1, W > 760 ? 1.5 : 2), w = Math.round(W * d), h = Math.round(H * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const n = Math.hypot(...sun); gl.viewport(0, 0, w, h); gl.uniform2f(u.at, x, y); gl.uniform1f(u.dpr, d); gl.uniform1f(u.high, h); gl.uniform1f(u.R, R); gl.uniform1f(u.tilt, tilt); gl.uniform1f(u.spin, spin); gl.uniform1f(u.there, still ? 1 : soft((performance.now() - this.since) / 700)); gl.uniform3f(u.sun, sun[0] / n, sun[1] / n, sun[2] / n); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+
+/* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
 const WORLDS = [
-  { key: 'moonwalk', ink: WHITE, square: 2, ground: () => BLACK, piece: (i, t, near) => { const s = 5 + 9 * (.5 + .5 * Math.sin(i * TAU / COUNT * 4 - t * .9)) + 18 * near; return [s, s, .5, WHITE, 0]; },
-    // The dots of our logo, as big as the room, and light goes over them.
-    behind(g, s) { const d = Math.max(26, s.W / 46), n = Math.ceil(s.W / d / 2) + 1, m = Math.ceil(s.H / d / 2) + 1; g.fillStyle = '#fff'; for (let y = -m; y <= m; y++) for (let x = -n; x <= n; x++) { const px = s.x + (x + (y & 1) / 2) * d, py = s.y + y * d * .87, far = Math.hypot(px - s.x, py - s.y) / s.R, a = Math.atan2(py - s.y, px - s.x), light = Math.max(0, Math.cos(a - s.t * .35)) ** 2, near = s.hand ? Math.exp(-((px - s.hand.x) ** 2 + (py - s.hand.y) ** 2) / (d * d * 14)) : 0, k = clamp((far - 1.22) * 1.6) * (.12 + .88 * light) * clamp(1.25 - (far - 1.2) * .5, .25) + near * .8 * clamp((far - 1.15) * 5); if (k < .02) continue; g.globalAlpha = (.1 + .34 * k) * (s.phone ? soft((py - s.H * .8) / (s.H * .14)) : 1); g.beginPath(); g.arc(px, py, d * .3 * Math.min(1, k), 0, TAU); g.fill(); } g.globalAlpha = 1; } },
-  { key: 'pallow', ink: BLACK, square: 2, ground: () => WHITE, piece: (i, t, near) => { const v = voice(i, t); return [9, 12 + 46 * v + 52 * near, .5, BLACK, 0]; }, wobble: (a, t) => 1 + .012 * Math.sin(a * 5 + t * 3.1),
-    // A voice, from one side of the screen to the other.
-    behind(g, s) { const d = Math.max(22, s.W / 44), n = Math.ceil(s.W / d / 2); g.fillStyle = '#ececee'; for (let x = -n; x <= n; x++) { const px = s.x + x * d, near = s.hand ? Math.exp(-((px - s.hand.x) ** 2) / (d * d * 9)) : 0, h = s.H * (.06 + .74 * voice(x * .6, s.t * .8) * (.35 + .65 * Math.abs(x / n)) + .3 * near) * (s.phone ? .2 : soft((Math.abs(px - s.x) / s.R - 1.12) / .6)), w = d * .5; if (h < 3) continue; g.beginPath(); g.roundRect(px - w / 2, (s.phone ? s.H * .915 : s.y) - h / 2, w, h, w / 2); g.fill(); } } },
-  { key: 'next', ink: WHITE, square: 3.4, ground: () => [28, 30, 36], piece: (i, t, near) => [15 + 13 * near, 15 + 13 * near, .28, blend([120, 124, 136], WHITE, near), 0],
-    // Paper to draw on, with the lines you draw first.
-    behind(g, s) { const d = Math.max(34, s.W / 32); g.lineWidth = 1; for (let k = 0; k < 2; k++) { g.strokeStyle = k ? '#ffffff1f' : '#ffffff0d'; g.beginPath(); const e = k ? d * 4 : d; for (let x = s.x % e; x < s.W; x += e) { g.moveTo(Math.round(x) + .5, 0); g.lineTo(Math.round(x) + .5, s.H); } for (let y = s.y % e; y < s.H; y += e) { g.moveTo(0, Math.round(y) + .5); g.lineTo(s.W, Math.round(y) + .5); } g.stroke(); } g.strokeStyle = '#ffffff38'; g.setLineDash([7, 8]); g.lineDashOffset = -s.t * 14; const c = s.R * 1.3; g.beginPath(); g.roundRect(s.x - c, s.y - c, c * 2, c * 2, c * .45); g.arc(s.x, s.y, c, 0, TAU); g.moveTo(s.x - s.W, s.y - s.W); g.lineTo(s.x + s.W, s.y + s.W); g.moveTo(s.x + s.W, s.y - s.W); g.lineTo(s.x - s.W, s.y + s.W); g.stroke(); g.setLineDash([]); } },
-  { key: 'manilla', ink: WHITE, square: 2, ground: s => s.room, piece: (i, t, near) => [23.5 + 6 * near, 25 + 9 * near, .16, FOLDER[i], 1],
-    // Its drawer: big folders behind each other's tabs, all the way down.
-    behind(g, s) { const n = 5, high = s.H * (s.phone ? .056 : .07); for (let i = 0; i < n; i++) { const h = HUES[(s.hue + 5 + i * 6) % COUNT], y = s.H - high * (n - i) + high * .55 * Math.sin(s.t * .7 + i * .8) * .16 + (1 - soft(s.k * 2.2 - i * .16)) * s.H * .7, tab = s.W * (s.phone ? .2 : .13), x = s.W * (.03 + .79 * ((i * .39 + .08) % 1)), up = high * .42, r = Math.min(22, high * .3), lift = s.hand && s.hand.y > y && s.hand.y < y + high ? high * .22 : 0; s.lift[i] = mix(s.lift[i] ?? 0, lift, .16); const Y = y - s.lift[i]; g.fillStyle = css(lch(sunny(h) ? .84 : .73, .165, h)); g.beginPath(); g.roundRect(x, Y - up, tab, up + r, [r, r, 0, 0]); g.roundRect(-r, Y, s.W + 2 * r, s.H, r); g.fill(); } } },
+  { key: 'moonwalk', weight: 600, ink: '#fff' },
+  { key: 'pallow', weight: 800, ink: '#000', sky: () => '#fff',
+    // A voice stands under the horizon.
+    ground(g, s) { const half = s.half, n = 2 * Math.round(half * s.R / (s.phone ? 30 : 50)) + 1, w = 2 * half * s.R / n * .46, deep = s.H * (s.phone ? .15 : .2); g.fillStyle = '#000'; for (let i = 0; i < n; i++) { const a = mix(-half, half, (i + .5) / n), near = s.hand ? Math.exp(-(((s.hand.angle - a) * s.R / w) ** 2) / 9) : 0, h = Math.max(w, deep * clamp(.12 + .8 * voice(Math.abs(i - (n - 1) / 2) * 1.1, s.t * 1.15) + .6 * near)); g.save(); g.rotate(a); g.beginPath(); g.roundRect(-w / 2, -s.R + s.gap, w, h, w / 2); g.fill(); g.restore(); } } },
+  { key: 'manilla', weight: 700, ink: '#261900', sky: s => css(s.room),
+    // One big folder, as round as the world, with things sticking out of it.
+    ground(g, s) {
+      const { R, H, W } = s, half = Math.asin(clamp(W * .46 / R)), h = HUES[s.hue], edge = H * (s.phone ? .075 : .1), base = lch(sunny(h) ? .82 : .7, .16, h), dark = blend(base, [0, 0, 0], .22);
+      const sheet = (r, a, b) => { const c = Math.min(22, W * .03), x = Math.sin(a) * r, y = -Math.cos(a) * r, X = Math.sin(b) * r, Y = -Math.cos(b) * r, low = -R + H * 1.6; g.beginPath(); g.moveTo(x, low); g.lineTo(x, y + c); g.quadraticCurveTo(x, y, Math.sin(a + c / r) * r, -Math.cos(a + c / r) * r); g.arc(0, 0, r, a + c / r - Math.PI / 2, b - c / r - Math.PI / 2); g.quadraticCurveTo(X, Y, X, Y + c); g.lineTo(X, low); g.closePath(); };
+      const back = R - s.gap * .6, front = R - s.gap - edge; g.fillStyle = css(dark); sheet(back, -half, -half * .42); g.fill(); sheet(back - edge * .3, -half, half); g.fill();
+      const n = s.phone ? 5 : 7, wide = 2 * half * R / n; for (let i = 0; i < n; i++) { const a = mix(-half, half, (i + .5) / n) * .92, near = s.hand ? Math.exp(-(((s.hand.angle - a) * R / wide) ** 2) * 1.6) : 0, lift = s.lift[i] = mix(s.lift[i] ?? 0, near, .14), tall = edge * Math.min(1, .56 + .16 * Math.sin(Math.abs(i - (n - 1) / 2) * 2.2 + 1) + .04 * Math.sin(s.t * .9 + i * 1.7) + .4 * lift), w = wide * .94, c = HUES[(s.hue + 1 + i) % HUES.length], q = Math.min(16, w * .1); g.save(); g.rotate(a); g.translate(0, -front - tall); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-w / 2, 0, w, tall + edge, q); g.fill(); g.fillStyle = css(lch(sunny(c) ? .84 : .74, .16, c)); g.beginPath(); g.roundRect(-w / 2 + q * .6, q * .6, w - q * 1.2, tall + edge - q * 1.2, q * .6); g.fill(); g.restore(); }
+      g.fillStyle = css(blend(base, [255, 255, 255], .3)); sheet(front, -half, half); g.fill(); g.strokeStyle = '#ffffffa0'; g.lineWidth = 2; g.stroke();
+    } },
+  { key: 'next', weight: 600, ink: '#fff', outline: true, sky: () => '#1c1e24',
+    // It is only a drawing so far, and somebody is working on it.
+    ground(g, s) {
+      const { R, H, W } = s, line = (o, w, dash) => { g.strokeStyle = `rgb(255 255 255 / ${o})`; g.lineWidth = w; g.setLineDash(dash ? [9, 10] : []); g.lineDashOffset = -s.t * 16; }; const step = Math.max(36, W / 30);
+      g.save(); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); line(.09, 1); g.beginPath(); for (let k = 1; k * step < H; k++) { g.moveTo(0, 0); g.arc(0, 0, Math.max(0, R - k * step), -Math.PI * .85, -Math.PI * .15); } for (let a = -14; a <= 14; a++) { const t = a * step / R; g.moveTo(Math.sin(t) * R, -Math.cos(t) * R); g.lineTo(Math.sin(t) * (R - H), -Math.cos(t) * (R - H)); } g.stroke(); g.restore();
+      line(.55, 2.5, true); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke(); line(.2, 1.5, true); for (const z of [.55, .8]) { g.beginPath(); g.roundRect(-W * z / 2, -R + H * .06, W * z, W * z, W * .06); g.stroke(); } g.setLineDash([]);
+      // The hammer hits the horizon from below, and the letters feel it.
+      const S = H * (s.phone ? .15 : .2) / 100, since = s.t - s.hit, k = since < .55 ? since < .16 ? mix(.16, 0, (since / .16) ** 2) : .16 * soft((since - .16) / .39) : .16; g.save(); g.translate(0, -R + H * .012 + k * S * 90); g.rotate(-.1 + k * .6); g.scale(S, S); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-34, 0, 68, 37, 11); g.roundRect(-6.5, 30, 13, 68, 6.5); g.fill(); g.restore();
+    } },
 ];
-const SHAPES = {
-  moonwalk: '<svg><use href="#m"/></svg>',
-  pallow: '<svg viewBox="0 0 100 100"><rect x="24" width="21" rx="10.5"/><rect x="57" width="21" rx="10.5"/></svg>',
-  next: '<svg viewBox="0 0 100 100"><g><rect x="43.500" y="36" width="13" height="58" rx="6.500"/><rect x="17" y="8" width="66" height="36" rx="11"/></g></svg>',
-};
 
-return function (el, L, M) {
-  const hall = el.querySelector('.hall'), g = hall.querySelector('canvas').getContext('2d'), title = hall.querySelector('h2'); title.textContent = L.discover;
+return function (el, L) {
+  const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
   const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', next: L.next };
   const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.soon}</small>`, manilla: `<span class="way">${L.soon}</span>`, next: '' };
-  const make = (tag, name, html) => { const e = document.createElement(tag); e.className = name; e.innerHTML = html; hall.append(e); return e; };
-  const apps = WORLDS.map((world, i) => {
-    const { key } = world, say = make('div', 'say', `<div class="name" ${key === 'next' ? '' : 'translate="no"'}>${key === 'pallow' ? 'Pa<b></b><b></b>ow' : ''}</div><p></p>${ways[key]}`), name = say.querySelector('.name'), p = say.querySelector('p'); say.dataset.app = key; name.ariaHidden = 'true'; if (key !== 'pallow') name.textContent = called[key]; p.textContent = about[key];
-    const thing = make('button', 'thing', key === 'manilla' ? `<svg viewBox="${M.box}"><path d="${M.path}"/></svg>` : SHAPES[key]); thing.type = 'button'; thing.ariaLabel = called[key]; thing.onclick = () => { if (!moved) press(i); };
-    return { ...world, i, thing, say, name, p, tap: 0, since: 0 };
-  }), STEP = TAU / apps.length;
-  const pieces = Array.from({ length: COUNT }, (_, i) => ({ i, at: (Math.floor(i / EACH) + mix(.215, .785, i % EACH / (EACH - 1))) * STEP, up: 0, v: 0 }));
+  const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
+  const apps = WORLDS.map((world, i) => { const { key } = world, say = document.createElement('div'); say.className = 'say'; say.dataset.app = key; say.innerHTML = `<h3></h3><p></p>${ways[key]}`; say.querySelector('h3').textContent = called[key]; const p = say.querySelector('p'); p.textContent = about[key]; hall.append(say); return { ...world, i, say, p, letters: (SHAPES[key] ?? cut(called[key])).map(one => ({ shape: SHAPES[key] && one, char: one, up: 0, v: 0 })), since: 0 }; });
+  const LAST = apps.length - 1, LONG = LAST + 1.35;
 
-  let W = 0, H = 0, R = 0, x0 = 0, y0 = 0, big = 0, unit = 1, phone = false;
-  let a = 0, speed = 0, target = 0, home = 0, held = false, moved = false, shown = still ? 1 : 0, room = ROOM[0], wanted = room, hue = 0, lift = [], loop = 0, seen = false, last = 0, clock = 0, pointer = null, hit = -9, wrote = -1;
-
+  let W = 0, H = 0, R = 0, STEP = 2, x0 = 0, y0 = 0, phone = false, T = still ? 1 : 0, seen = false, loop = 0, last = 0, clock = 0, hand = null, light = [0, 0], hue = 0, room = lch(.82, .165, 84), lift = [], hit = -9, wrote = -9;
   function measure() {
-    W = hall.clientWidth; H = hall.clientHeight; phone = W <= 760; const d = Math.min(devicePixelRatio || 1, 2); g.canvas.width = Math.round(W * d); g.canvas.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
-    R = phone ? Math.min(W * .39, H * .25) : Math.min(H * .385, W * .3); x0 = W / 2; y0 = phone ? Math.max(R * 1.36, H * .345) : H / 2 + R * .035; big = R * (phone ? .47 : .4); unit = clamp(R / 330, .5, 1.5);
-    const room = phone ? 2 * R - big * 1.2 : 2 * R - big * 1.15, pen = measure.pen ??= document.createElement('canvas').getContext('2d'); hall.style.setProperty('--in', (phone ? W : room) + 'px'); hall.style.setProperty('--mid', y0 + 'px'); hall.style.setProperty('--drop', R * 1.36 + 'px');
-    for (const app of apps) { pen.font = `${app.key === 'pallow' ? 800 : app.key === 'manilla' ? 700 : 600} 100px ${getComputedStyle(hall).fontFamily}`; const text = called[app.key], wide = pen.measureText(text).width / 100 - (app.key === 'next' ? .02 : .05) * text.length; app.name.style.setProperty('--name', Math.min(room * (phone ? .98 : .9) / wide, R * .56) + 'px'); app.thing.style.width = app.thing.style.height = big + 'px'; }
+    W = hall.clientWidth; H = hall.clientHeight; phone = W <= 760; const d = Math.min(devicePixelRatio || 1, 2); g.canvas.width = Math.round(W * d); g.canvas.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); x0 = W / 2;
+    // The middle of the world stays below the screen, and a world is as wide as it takes to fill it.
+    const horizon = H * (phone ? .37 : .365); R = phone ? H - horizon + W * .24 : Math.max(W * .8, H * 1.05); y0 = horizon + R; STEP = Math.min(Math.PI * .95, Math.max(1.95, 2 * Math.atan(W / 2 / Math.max(1, y0 - H)) + .14));
+    const pen = measure.pen ??= document.createElement('canvas').getContext('2d');
+    for (const app of apps) {
+      app.font = `${app.weight} 100px ${getComputedStyle(hall).fontFamily}`; pen.font = app.font; let x = 0;
+      for (const one of app.letters) {
+        const { shape } = one;
+        if (!shape) { const m = pen.measureText(one.char); one.from = x - m.actualBoundingBoxLeft; one.to = x + m.actualBoundingBoxRight; one.at = x + m.width / 2; one.tall = m.actualBoundingBoxAscent; x += m.width - 1; }
+        else if (shape.bar !== undefined) { one.from = shape.bar; one.to = shape.bar + 15; one.at = shape.bar + 7.5; one.tall = 76; }
+        else { const all = shape.flatMap(line => line.filter((_, i) => i % 4 === 0)); one.from = Math.min(...all); one.to = Math.max(...all); one.at = (one.from + one.to) / 2; }
+      }
+      const left = Math.min(...app.letters.map(l => l.from)), right = Math.max(...app.letters.map(l => l.to)), middle = (left + right) / 2, high = app.i === 3 ? 74 : 78;
+      // One half of a name is often heavier than the other (a wide M, a thin k). The letters give way a little, until both weigh the same.
+      const L = (right - left) / 2; let mass = 0, pull = 0; for (const one of app.letters) { let area = 0; if (!one.shape || one.shape.bar !== undefined) area = (one.to - one.from) * (one.shape ? 70 : 40); else { for (const line of one.shape) for (let i = 0, n = line.length; i < n - 4; i += 4) area += (line[i] * line[i + 5] - line[i + 4] * line[i + 1]) / 2; area = Math.abs(area); } mass += area; pull += area * (one.at - middle); }
+      const give = clamp(-pull / mass * .8, -.07 * L, .07 * L), even = x => x + give * (1 - ((x - middle) / L) ** 2); for (const one of app.letters) one.at = even(one.at);
+      app.size = Math.min(2 * Math.asin(clamp(W * (phone ? .45 : .405) / R)) * R / (right - left) * 100, H * (phone ? .15 : .34), horizon * .86 / high * 100); const S = app.size / 100, base = R + app.size * (app.i ? .025 : -.015);
+      // Each letter bends with the world. What counts for the middle is the ink that you see, at its foot and at its widest.
+      let low = 0, far = 0; const see = (a, r) => { low = Math.min(low, Math.sin(a) * r); far = Math.max(far, Math.sin(a) * r); };
+      for (const one of app.letters) {
+        one.a = (one.at - middle) * S / R; one.path = null; if (!one.shape || one.shape.bar !== undefined) { see((one.from - middle) * S / R, base + one.tall * S); see((one.to - middle) * S / R, base + one.tall * S); continue; }
+        const path = one.path = new Path2D(), put = (px, py) => { const r = base + py * S, t = (even(px) - one.at) * S / R; see(one.a + t, r); return [Math.sin(t) * r, -Math.cos(t) * r]; };
+        for (const line of one.shape) { let [px, py] = line, p = put(px, py); path.moveTo(...p); for (let i = 2; i < line.length; i += 4) { const [cx, cy, ex, ey] = line.slice(i, i + 4), m = put((px + 2 * cx + ex) / 4, (py + 2 * cy + ey) / 4), e = put(ex, ey); path.quadraticCurveTo(2 * m[0] - (p[0] + e[0]) / 2, 2 * m[1] - (p[1] + e[1]) / 2, ...e); [px, py, p] = [ex, ey, e]; } path.closePath(); }
+      }
+      app.base = base; app.shift = -(low + far) / 2 / base * .85;
+    }
+    hall.style.setProperty('--top', horizon + H * (phone ? .13 : .11) + 'px');
   }
-  /** A spot on the ring. 0 is the top. The ring is a circle, and gets squarer in some worlds. */
-  function spot(angle, square = 2, out = 1) { const s = Math.sin(angle), c = -Math.cos(angle), r = R * out / (Math.abs(s) ** square + Math.abs(c) ** square) ** (1 / square) * (square > 2 ? .93 : 1); return { x: x0 + s * r, y: y0 + c * r }; }
-  const index = n => ((n % apps.length) + apps.length) % apps.length;
-
-  function press(i) {
-    if (i === index(home) && Math.abs(-a / STEP - home) < .3) { apps[i].tap = 1; if (WORLDS[i].key === 'manilla') paintRoom((hue + 7) % COUNT); if (WORLDS[i].key === 'next') hit = clock; if (WORLDS[i].key === 'pallow') wrote = clock; return wake(); }
-    go(i);
-  }
-  const paintRoom = n => { hue = n; wanted = ROOM[n]; };
-  /** The shorter way round. */
-  function go(i) { const now = -a / STEP, n = apps.length; target = -(i + n * Math.round((now - i) / n)) * STEP; if (still) a = target; wake(); }
-
+  /** Which world is in front, and how far it has turned. Each one rests for a while. */
+  const place = () => { const t = Math.max(0, T - 1), n = Math.min(LAST, Math.floor(t)); return Math.min(LAST, n + soft((t - n - .24) / .72)); };
+  const come = () => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - H)) * LONG;
+  const seek = i => { i = clamp(i, 0, LAST); if (still) { T = i + 1; return draw(0); } scrollTo({ top: el.offsetTop + (el.offsetHeight - H) * (i + 1.1) / LONG, behavior: 'smooth' }); };
   function step(t) {
-    const dt = clamp((t - last) / 1000, 0, .034); last = t; clock += dt;
-    if (!held) { for (let n = 0; n < 4; n++) { speed += ((target - a) * 52 - speed * 13.4) * dt / 4; a += speed * dt / 4; } if (Math.abs(target - a) < .0004 && Math.abs(speed) < .002) { a = target; speed = 0; } }
-    // The ring follows the scroll, a little behind, so it never jerks.
-    shown += (come() - shown) * (1 - Math.exp(-dt * 9)); room = blend(room, wanted, 1 - Math.exp(-dt * 7)); draw(dt); loop = seen ? requestAnimationFrame(step) : 0;
+    const dt = clamp((t - last) / 1000, 0, .034); last = t; clock += dt; T += clamp((come() - T) * (1 - Math.exp(-dt * 8)), -2 * dt, 2 * dt);
+    const to = hand ? [hand.x / W - .5, hand.y / H - .5] : [Math.sin(clock * .25) * .12, 0]; light = light.map((v, i) => v + (to[i] - v) * (1 - Math.exp(-dt * 3)));
+    const h = HUES[hue]; room = blend(room, lch(sunny(h) ? .82 : .7, .165, h), 1 - Math.exp(-dt * 7)); draw(dt); loop = seen ? requestAnimationFrame(step) : 0;
   }
-  const come = () => still ? 1 : clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - H) / .86);
   function wake() { if (still) return draw(0); if (!loop && seen) { last = performance.now(); loop = requestAnimationFrame(step); } }
 
   function draw(dt) {
-    const u = -a / STEP; if (Math.abs(u - home) >= 1) home = u > home ? Math.floor(u) : Math.ceil(u); if (Math.abs(u - home) > .999) home = Math.round(u);
-    const side = u >= home ? 1 : -1, p = Math.abs(u - home), now = apps[index(home)], next = apps[index(home + side)], ring = soft(shown / .74), words = clamp((shown - .74) / .2), roll = (1 - ring) * -2.4;
-    // The flood starts where the next app stands, and has reached every corner when that app gets to the top.
-    const square = mix(now.square, next.square, soft(p)), mid = spot(next.i * STEP + a, square), reach = Math.hypot(Math.max(mid.x, W - mid.x), Math.max(mid.y, H - mid.y)), flood = p < .002 ? 0 : reach * 1.04 * clamp((p - .06) / .77) ** 1.45, wet = (x, y, edge = 60) => flood ? soft((flood - Math.hypot(x - mid.x, y - mid.y)) / edge + .5) : 0;
-    const scene = { W, H, R, phone, x: x0, y: y0, t: clock, room, hue, lift, hand: held ? null : pointer }, ground = w => w.ground(scene), lay = (w, k) => { g.fillStyle = css(ground(w)); g.fillRect(0, 0, W, H); if (words) { g.save(); scene.k = k; w.behind(g, scene); g.restore(); if (words < 1) { g.fillStyle = css(ground(w), 1 - soft(words)); g.fillRect(0, 0, W, H); } } };
-    lay(now, 1 - Math.max(0, p - .1) * .4); if (flood) { g.save(); g.beginPath(); g.arc(mid.x, mid.y, flood, 0, TAU); g.clip(); lay(next, p); g.restore(); }
-
-    let touched = null, best = 1e9; if (pointer && !held && ring > .98) for (const one of pieces) { const s = spot(one.at + a, square), d = Math.hypot(pointer.x - s.x, pointer.y - s.y); if (d < best) { best = d; touched = one; } } if (best > 74 * unit) touched = null;
-    if (now.key === 'manilla' && p < .02 && touched && best < 44 * unit && touched.i !== hue) paintRoom(touched.i);
-    for (const one of pieces) {
-      // It is drawn from the top around, both ways, as you scroll.
-      const come = pop((ring * 1.35 - Math.abs(short(one.at)) / Math.PI) / .3), gap = touched ? Math.min(Math.abs(one.i - touched.i), COUNT - Math.abs(one.i - touched.i)) : 99, to = touched ? Math.exp(-gap * gap / 5) * clamp(1.5 - best / (74 * unit)) : 0; one.v += ((to - one.up) * 240 - one.v * 17) * dt; one.up += one.v * dt; if (come <= .01) continue;
-      const angle = one.at + a + roll, flat = spot(angle, square), k = wet(flat.x, flat.y), wave = mix(now.wobble?.(angle, clock) ?? 1, next.wobble?.(angle, clock) ?? 1, k), late = clock - hit - Math.abs(short(one.at - 2 * STEP)) * .24, jump = late > 0 && late < .5 ? Math.sin(late / .5 * Math.PI) * .12 : 0, s = spot(angle, square, wave + jump), A = now.piece(one.i, clock, one.up), B = k ? next.piece(one.i, clock, one.up) : A, size = unit * come;
-      piece(s.x, s.y, angle, mix(A[0], B[0], k) * size, mix(A[1], B[1], k) * size, mix(A[2], B[2], k), blend(A[3], B[3], k), mix(A[4], B[4], k));
-    }
-
-    title.style.opacity = 1 - soft((shown - .5) / .26); title.style.transform = `translateY(${(y0 - H / 2) * soft(shown / .5)}px) scale(${mix(1, phone ? .5 : .3, soft(shown / .7))})`; title.style.visibility = shown > .77 ? 'hidden' : 'visible';
+    const at = place(), rise = clamp(T), under = (1 - rise * (2 - rise)) * (H * .93 - (y0 - R)), y = y0 + under, angle = hand ? Math.atan2(hand.x - x0, y - hand.y) : 0; g.clearRect(0, 0, W, H);
+    title.style.visibility = rise < 1 ? 'visible' : 'hidden'; title.style.transform = `translateY(${under - (H * .93 - (y0 - R))}px)`;
+    if (at < 1) moon.draw(W, H, x0, y, R, -at * STEP, clock * .012 + T * .34, [light[0] * 1.1, -.2 - light[1] * .6, .62]);
     for (const app of apps) {
-      const angle = app.i * STEP + a + roll, s = spot(angle, square), top = clamp(1 - Math.abs(short(app.i * STEP + a)) / STEP), k = wet(s.x, s.y), born = pop((ring * 1.35 - Math.abs(short(app.i * STEP)) / Math.PI) / .3), size = born * mix(.74, 1.12, soft(top)) * (1 + .1 * Math.sin(app.tap * Math.PI * 3) * app.tap); app.tap = Math.max(0, app.tap - dt * 2.4);
-      app.thing.style.transform = `translate(${s.x - big / 2}px,${s.y - big / 2}px) scale(${Math.max(0, size)})`; app.thing.style.visibility = born > .01 ? 'visible' : 'hidden'; app.thing.classList.toggle('here', top > .9); live(app, top, blend(now.ink, next.ink, k), k);
-      const d = app === now ? -side * p : app === next ? side * (1 - p) : 2, o = Math.abs(d) >= 1 ? 0 : soft(1 - Math.abs(d) * 2.3) * soft(words); app.since = o > .3 ? app.since + dt : 0;
-      app.say.style.visibility = o > .005 ? 'visible' : 'hidden'; app.say.style.opacity = o; app.say.style.color = css(app.key === 'manilla' ? [38, 25, 0] : app.ink); app.say.style.transform = `translate(${d * R * .8}px,${phone ? 0 : y0 - H / 2 + (1 - soft(words)) * 30}px) scale(${1 - Math.abs(d) * .3})`; app.say.classList.toggle('on', o > .8); app.say.inert = o <= .8;
+      const turn = (app.i - at) * STEP, on = Math.abs(turn) < STEP * .97; app.since = Math.abs(turn) < .3 && rise >= 1 ? app.since + dt : 0; app.say.style.visibility = on && Math.abs(turn) < 1.2 && rise > .5 ? 'visible' : 'hidden'; app.say.inert = Math.abs(turn) > .15 || rise < .98; if (!on) continue;
+      app.say.style.transformOrigin = `${x0}px ${y0 - (parseFloat(hall.style.getPropertyValue('--top')) || 0)}px`; app.say.style.transform = `translateY(${under}px) rotate(${turn}rad)`; if (app.i === 0) app.say.style.opacity = soft(rise * 4 - 3);
+      g.save(); g.translate(x0, y); g.rotate(turn); const scene = { W, H, R, phone, t: clock, room, hue, lift, hit, gap: H * .018, half: STEP / 2, hand: hand && Math.abs(turn) < .1 ? { angle } : null };
+      if (app.sky) { const far = Math.hypot(W, y) * 1.1, half = STEP / 2 + .001; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, -half - Math.PI / 2, half - Math.PI / 2); g.clip(); g.fillStyle = app.sky(scene); g.fillRect(-far, -far, 2 * far, 2 * far); app.ground(g, scene); }
+      name(app, dt, scene.hand, rise); g.restore();
     }
-    write(apps.find(app => app.key === 'pallow'));
+    write(apps[1]); if (apps[3].since > .3 && clock - hit > 2.4) hit = clock;
   }
-  /** One piece of the ring. It stands on the ring with its head outside. */
-  function piece(x, y, angle, w, h, r, color, folder) {
-    g.save(); g.translate(x, y); g.rotate(angle); r *= Math.min(w, h);
-    if (folder > .02) { g.fillStyle = css(blend(color, BLACK, .22)); g.beginPath(); g.roundRect(-w / 2, -h * (.5 + .2 * folder), w * .5, h * .6, r); g.roundRect(-w / 2, -h * (.5 + .06 * folder), w, h * .7, r); g.fill(); g.fillStyle = css(WHITE, folder); g.beginPath(); g.roundRect(-w * .42, -h * .5, w * .84, h * .5, r * .6); g.fill(); }
-    g.fillStyle = css(color); g.beginPath(); g.roundRect(-w / 2, -h * (.5 - .14 * folder), w, h * (1 - .14 * folder), r); g.fill(); g.restore();
-  }
-  /** What makes each one alive. */
-  function live(app, top, ink, k) {
-    const t = clock, busy = soft(top * 2 - 1), svg = app.thing.firstChild;
-    if (app.key !== 'manilla') svg.setAttribute('fill', css(ink));
-    if (app.key === 'moonwalk') svg.style.transform = `rotate(${Math.sin(t * 1.1) * 7 * busy}deg)`;
-    if (app.key === 'pallow') { const say = (n, o) => .5 + .5 * Math.sin(t * n + o) * Math.sin(t * n * .37 + o * 2), tall = [84 - 40 * busy * say(5.2, 0), 48 + 36 * busy * say(6.1, 2)]; [...svg.children].forEach((b, i) => { b.setAttribute('y', 92 - tall[i]); b.setAttribute('height', tall[i]); }); app.name.querySelectorAll('b').forEach((b, i) => { b.style.transform = `scaleY(${1 + (i ? .22 : -.24) * busy * say(i ? 6.1 : 5.2, i * 2)})`; }); }
-    if (app.key === 'next') { const since = t - hit, swing = since < .5 ? Math.sin(since / .5 * Math.PI) * -36 : Math.sin(t * 1.5) * 5; if (busy > .95 && since > 2.6 && shown > .95) hit = t; svg.firstChild.setAttribute('transform', `rotate(${swing * busy} 50 94)`); }
-    // Away from its own room, Manilla's M wears a color, and another one with every turn of the ring.
-    if (app.key === 'manilla') svg.firstChild.setAttribute('fill', css(blend(FOLDER[((Math.round(a / STEP) * 9 + 11) % COUNT + COUNT) % COUNT], WHITE, k && app !== apps[index(home)] ? k : app === apps[index(home)] ? 1 - k : 0)));
+  /** The name stands on the horizon, letter by letter. */
+  function name(app, dt, hand, rise) {
+    const S = app.size / 100, { base } = app; g.font = app.font; g.textAlign = 'center'; g.fillStyle = g.strokeStyle = app.ink; g.lineJoin = 'round'; let bar = 0;
+    app.letters.forEach((one, i) => {
+      const a = one.a + app.shift, near = hand ? Math.exp(-(((hand.angle - a) * R / app.size) ** 2) * 5) : 0; one.v += ((near - one.up) * 210 - one.v * 15) * dt; one.up += one.v * dt;
+      const since = clock - hit - .16 - Math.abs(a) * 1.1, hop = app.key === 'next' && since > 0 && since < .42 ? Math.sin(since / .42 * Math.PI) * 13 * Math.exp(-Math.abs(a) * 3) : 0, born = app.i ? 1 : pop(clamp((rise - .52) * 3.4 - i * .09)); if (born <= .01) return;
+      g.save();
+      if (born !== 1) { g.beginPath(); g.rect(-2 * R, -2 * R, 4 * R, 4 * R); g.arc(0, 0, base, 0, TAU); g.clip('evenodd'); }
+      g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S);
+      if (one.path) g.fill(one.path);
+      else if (one.shape) { const t = clock * (bar ? 6.1 : 5.2) + bar * 2, live = .5 + .5 * Math.sin(t) * Math.sin(t * .37 + bar), h = (bar ? 60 + 16 * live : 76 - 18 * live) * S; bar++; g.beginPath(); g.roundRect(-7.5 * S, -base - h, 15 * S, h, 7.5 * S); g.fill(); }
+      else { g.translate(0, -base); g.scale(S, S); g.lineWidth = 3.4; g.strokeText(one.char, 0, 0); g.fillStyle = '#1c1e24'; g.fillText(one.char, 0, 0); }
+      g.restore();
+    });
   }
   /** Pallow's sentence is written while you look, the way Pallow writes. */
   function write(app) {
-    if (still) return; const text = [...about.pallow], n = app.since ? Math.min(text.length, Math.floor(Math.max(0, clock - Math.max(wrote, clock - app.since) - .25) * 26)) : 0; if (n === write.was) return; write.was = n;
+    if (still) return; const text = [...about.pallow], n = app.since ? Math.min(text.length, Math.floor(Math.max(0, Math.min(app.since, clock - wrote) - .2) * 26)) : 0; if (n === write.was) return; write.was = n;
     const rest = document.createElement('i'), mark = document.createElement('u'); rest.textContent = text.slice(n).join(''); app.p.replaceChildren(text.slice(0, n).join(''), mark, rest);
   }
 
-  // Your hand turns the ring, around its middle. Let go, and the nearest app goes to the top.
-  let grip = null, trail = []; const around = e => { const b = hall.getBoundingClientRect(); return Math.atan2(e.clientX - b.left - x0, -(e.clientY - b.top - y0)); };
-  hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || shown < .9) return; grip = { x: e.clientX, y: e.clientY, was: around(e), id: e.pointerId }; moved = false; trail = []; });
-  addEventListener('pointermove', e => {
-    if (!grip || e.pointerId !== grip.id) return; if (!moved && Math.hypot(e.clientX - grip.x, e.clientY - grip.y) > 6) { moved = held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } }
-    if (!held) return; const at = around(e); a += short(at - grip.was); grip.was = at; trail.push([e.timeStamp, a]); trail = trail.filter(p => e.timeStamp - p[0] < 90); speed = trail.length > 1 ? clamp((trail.at(-1)[1] - trail[0][1]) / Math.max(8, trail.at(-1)[0] - trail[0][0]) * 1000, -14, 14) : 0; wake();
-  });
-  const settle = lean => { held = false; const now = a / STEP; target = Math.round(clamp(now + lean, now - 2, now + 2)) * STEP; if (still) { a = target; draw(0); } };
-  const drop = () => { if (!grip) return; grip = null; if (held) { hall.classList.remove('held'); settle(speed * .16); setTimeout(() => { moved = false; }, 0); } };
+  // Your hand can turn the world too: pull it to the side.
+  let grip = null; const front = () => Math.round(place());
+  hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || T < .9) return; grip = { x: e.clientX, id: e.pointerId, top: scrollY, at: front(), moved: 0 }; });
+  addEventListener('pointermove', e => { if (!grip || e.pointerId !== grip.id) return; grip.moved = e.clientX - grip.x; if (!grip.held && Math.abs(grip.moved) > 8) { grip.held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } } if (grip.held && !still) scrollTo({ top: grip.top - grip.moved / (W * .9) * (el.offsetHeight - H) / LONG, behavior: 'instant' }); });
+  const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === 3) hit = clock; if (at === 1) wrote = clock; wake(); } };
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
-  hall.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const b = hall.getBoundingClientRect(); pointer = { x: e.clientX - b.left, y: e.clientY - b.top }; }); hall.addEventListener('pointerleave', () => { pointer = null; });
-  let rest; hall.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); const way = Math.sign(e.deltaX); held = true; a -= e.deltaX / 420; speed = 0; clearTimeout(rest); rest = setTimeout(() => settle(way * -.3), 130); wake(); }, { passive: false });
-  hall.addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by) return; e.preventDefault(); const to = index(Math.round(-target / STEP) + by); go(to); apps[to].thing.focus({ preventScroll: true }); });
+  hall.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const b = hall.getBoundingClientRect(); hand = { x: e.clientX - b.left, y: e.clientY - b.top }; }); hall.addEventListener('pointerleave', () => { hand = null; });
+  let pushed = 0, lately = 0; hall.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); if (e.timeStamp - lately > 180) pushed = 0; lately = e.timeStamp; if (pushed === null) return; pushed += e.deltaX; if (Math.abs(pushed) > 60) { seek(front() + Math.sign(pushed)); pushed = null; } }, { passive: false });
+  addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by || !seen || T < .5 || e.target.closest('input,textarea')) return; const b = el.getBoundingClientRect(); if (b.top > 8 || b.bottom < innerHeight - 8) return; e.preventDefault(); seek(front() + by); });
 
   measure(); draw(0); new ResizeObserver(() => { measure(); draw(0); }).observe(hall); document.fonts.ready.then(() => { measure(); draw(0); });
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) moon.load(() => draw(0)); }, { rootMargin: '120%' }).observe(el);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) wake(); }).observe(el);
 };
 })();

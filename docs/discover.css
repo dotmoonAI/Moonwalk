@@ -1,35 +1,24 @@
-/* Discover: scroll, and a ring draws itself. Our apps stand around it, and the one on top takes over the whole screen. */
-#discover{position:relative;height:235svh;margin-top:clamp(60px,12vh,140px)}
-#discover .hall{position:sticky;top:0;height:100svh;min-height:540px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
-#discover .hall.held{cursor:grabbing} #discover .held *{pointer-events:none}
+/* Discover: a huge world comes up from below, and a name walks over its horizon. Scroll, and it turns to the next one. */
+#discover{position:relative;height:520svh;margin-top:clamp(60px,12vh,140px)}
+#discover .hall{position:sticky;top:0;height:100svh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
+#discover .hall.held{cursor:grabbing} #discover .held .say{pointer-events:none}
 #discover canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#discover h2{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(56px,15vw,260px);letter-spacing:-.055em;pointer-events:none;will-change:transform,opacity}
+#discover h2{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(56px,15vw,260px);letter-spacing:-.055em;pointer-events:none;will-change:transform}
 
-/* An app on the ring. */
-#discover .thing{position:absolute;left:0;top:0;border-radius:26%;will-change:transform;cursor:pointer} #discover .thing.here{cursor:inherit} #discover .thing svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-
-/* What it says, in the middle of the ring. */
-#discover .say{position:absolute;left:50%;top:50%;width:var(--in);margin-left:calc(var(--in)/-2);height:var(--in);margin-top:calc(var(--in)/-2);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;will-change:transform,opacity}
-#discover .name{font-size:var(--name);font-weight:600;letter-spacing:-.05em;line-height:1;white-space:nowrap} #discover .name b{display:inline-block;width:.125em;border-radius:.07em;background:currentColor;margin:0 .05em;height:.72em;transform-origin:50% 100%} #discover .name b+b{height:.6em}
-#discover p{font-size:clamp(18px,calc(var(--in)*.052),28px);line-height:1.24;letter-spacing:-.02em;margin-top:.75em;max-width:15em;text-wrap:balance;position:relative} #discover small{font-size:15px;opacity:.7;margin-top:12px}
-#discover .on a{pointer-events:auto}
-#discover .way{position:relative;display:inline-flex;align-items:center;gap:12px;height:56px;padding:0 26px;border-radius:28px;font-weight:600;margin-top:24px;transition:scale .2s,background .2s;white-space:nowrap} #discover a.way:active{scale:.97} #discover .way svg{width:23px;height:23px;fill:currentColor}
+/* What each one says, on the ground of its world. It turns with it. */
+#discover .say{position:absolute;left:0;right:0;top:var(--top);bottom:0;padding-bottom:4svh!important;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px;pointer-events:none;will-change:transform;visibility:hidden}
+#discover h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#discover p{font-size:clamp(21px,2.15vw,36px);line-height:1.2;letter-spacing:-.025em;font-weight:600;max-width:17em;text-wrap:balance;position:relative} #discover small{font-size:16px;margin-top:14px;opacity:.8}
+#discover .way{position:relative;display:inline-flex;align-items:center;gap:12px;height:68px;padding:0 32px;border-radius:34px;font-weight:600;font-size:20px;margin-top:clamp(22px,3.6vh,38px);transition:scale .2s,background .2s;white-space:nowrap;pointer-events:auto} #discover a.way:active{scale:.97} #discover .way svg{width:24px;height:24px;fill:currentColor}
 
 /* Moonwalk: its bar of dark glass. */
-#discover [data-app=moonwalk] .way{background:#0c0c0e;box-shadow:inset 0 0 0 1px #ffffff1a,inset 1px 1.5px 1px -.5px #ffffff73,inset -1px -1.5px 1px -.5px #ffffff4d;padding-left:18px}
-/* Pallow: big heavy type, and the sentence writes itself with a cursor behind it. */
-#discover [data-app=pallow] .name{font-weight:800;letter-spacing:-.065em} #discover [data-app=pallow] p{font-weight:600} #discover [data-app=pallow] p i{font-style:normal;opacity:0} #discover [data-app=pallow] p u{display:inline-block;width:3px;height:1.05em;margin:0 -3px 0 0;vertical-align:-.16em;border-radius:2px;background:currentColor;animation:blink 1s steps(1) infinite}
+#discover [data-app=moonwalk]{text-shadow:0 0 26px #000,0 0 10px #000c,0 1px 3px #000a} #discover [data-app=moonwalk] .way{background:#0c0c0e;box-shadow:inset 0 0 0 1px #ffffff1a,inset 1px 1.5px 1px -.5px #ffffff73,inset -1px -1.5px 1px -.5px #ffffff4d,0 10px 34px #0008;padding-left:20px;text-shadow:none} #discover [data-app=moonwalk] small{opacity:1}
+/* Pallow: the sentence writes itself. */
+#discover [data-app=pallow]{color:#000} #discover [data-app=pallow] p i{font-style:normal;opacity:0} #discover [data-app=pallow] p u{display:inline-block;width:3px;height:1.05em;margin:0 -3px 0 0;vertical-align:-.16em;border-radius:2px;background:currentColor;animation:blink 1s steps(1) infinite}
 #discover [data-app=pallow] .way{background:#000;color:#fff} #discover .way>i{display:flex;align-items:flex-end;gap:4px;height:20px} #discover .way>i::before,#discover .way>i::after{content:"";width:5px;height:20px;border-radius:3px;background:#fff;transform-origin:50% 100%;animation:talk .8s ease-in-out infinite alternate} #discover .way>i::after{height:12px;animation-delay:-.5s} @keyframes talk{to{transform:scaleY(.5)}}
+#discover [data-app=next]{padding-top:12svh}
 /* Manilla: a label on a folder. */
-#discover [data-app=manilla] .name{font-weight:700;letter-spacing:-.06em} #discover [data-app=manilla] p{font-weight:600}
-#discover [data-app=manilla] .way{background:#fff;color:#1d1300;border-radius:3px 15px 15px 15px;height:52px;margin-top:34px;cursor:default} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
-/* What comes next is only a drawing so far. */
-#discover [data-app=next] .name{color:transparent;-webkit-text-stroke:max(1.5px,.018em) #fff;letter-spacing:-.02em;paint-order:stroke} #discover [data-app=next] p{color:#c9c9cf}
+#discover [data-app=manilla]{color:#261900} #discover [data-app=manilla] .way{background:#fff;border-radius:3px 15px 15px 15px;height:60px;margin-top:46px;cursor:default} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
 @media (hover:hover){#discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b}}
-
-/* On a phone the middle of the ring only has room for the name. The rest stands under it. */
-@media (max-width:760px){
-  #discover .say{top:var(--mid);justify-content:flex-start;height:auto;margin-top:0} #discover .name{height:0;display:flex;align-items:center;justify-content:center} #discover .name b{align-self:flex-end;margin-bottom:-.36em} #discover [data-app] .name{overflow:visible}
-  #discover p{font-size:20px;margin-top:var(--drop);width:min(86vw,19em);max-width:none}
-}
 @media (prefers-reduced-motion:reduce){#discover{height:100svh}}
+@media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important} #discover [data-app=next]{padding-top:20svh}}

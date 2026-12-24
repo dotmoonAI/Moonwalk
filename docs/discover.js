@@ -1,5 +1,5 @@
 /* Discover. A world so big that you only see its horizon, and a name that walks over it. You scroll, it turns, and the next
-   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, a sack for Snapsack, and for the next one, the office where it is made. */
+   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, a sack for Snapsack, a leap for Twelve, and for the next one, the office where it is made. */
 const Discover = (() => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
@@ -110,6 +110,24 @@ const Sack = (() => {
   return { draw, string, wave, burst(s) { for (let i = 0; i < 7; i++) setTimeout(() => toss(s, true), i * 70); } };
 })();
 
+/* Twelve. A hare leaps over its name, and it is drawn the way the app draws: twelve pictures a second. The last pictures stay behind for a moment, like on an animator's table. */
+const Leap = (() => {
+  const HARE = new Path2D(); HARE.addPath(new Path2D('M50.23 400.46C50.08 405.77 54.68 408.6 59.51 408.76C64.43 408.91 80.7 401.71 86.34 399.59C95.05 396.3 103.69 392.84 112.37 389.47C129.36 382.86 147.19 374.86 162.83 365.49C170.87 360.68 178.83 355.09 185.91 348.95C193.01 342.78 199.07 335.81 206.07 329.59C220 317.19 235.87 306.88 253.59 300.84C270.35 295.14 291.7 292.14 309.16 295.64C318.53 297.52 326.86 300.98 335.17 305.63C339.26 307.93 343.09 310.51 347.16 312.81C351.14 315.05 355.5 317.21 359.69 319.03C376.65 326.39 395.2 330.9 413.16 335.13C422.22 337.27 431.34 339.39 440.37 341.64C443.13 342.33 451.8 344.99 453.91 345.07C458.85 345.26 463.27 342.17 463.17 336.94C463.07 331.73 459.48 330.07 455.54 328.13C451.81 326.28 448.01 324.57 444.31 322.65C437.14 318.94 429.88 314.82 423.14 310.37C410.72 302.17 395.19 289.65 390.95 274.79C384.88 253.58 400.38 246.43 418.19 243.57C425.68 242.37 435.22 242.12 442.1 238.88C453.59 233.47 450 227.52 443.99 219.56C434.44 206.9 421.12 195.38 406.82 188.42C404.44 187.26 396.69 184.49 395.35 183.53C393.01 181.84 390.18 176.58 388.33 173.96C383.6 167.3 378.22 161.19 372.39 155.49C360.56 143.93 346.97 135.18 331.8 128.67C324.56 125.56 316.25 122.92 308.58 121.15C302.61 119.77 290.3 117.57 284.4 117.76C280.89 117.87 279.8 121.21 282.58 123.32C283.01 123.65 288.8 126.01 289.89 126.5C294.61 128.66 300.07 131.45 304.45 134.21C305.67 134.98 310.54 138.34 311.21 139.28C312.9 141.63 312.42 144.49 310.2 146.3C308.49 147.69 304.61 147.36 302.45 147.45C299.86 147.55 297.07 147.78 294.5 148.05C289.06 148.64 283.6 149.61 278.27 150.83C276.09 151.32 263.47 154.37 262.65 155.64C260.42 159.13 262.91 160.49 266.04 161.12C268.68 161.66 271.2 162.03 273.87 162.69C279.11 163.98 284.03 165.58 288.91 167.92C294.16 170.43 298.31 173.01 302.36 177.26C305.82 180.9 309.49 186.51 309.57 191.7C309.77 204.1 294.45 206.35 284.92 207.53C274.2 208.86 263.38 208.69 252.6 209.74C241.63 210.8 231.35 212.48 220.66 215.2C199.61 220.54 179.25 230.44 164.05 246.2C156.25 254.28 150.52 263.32 146.01 273.57C141.69 283.41 139.56 294.04 135.46 304.23C126.45 326.57 113.23 339.57 96.14 355.76C88.2 363.29 80.19 370.2 71.87 377.29C67.69 380.85 63.5 384.41 59.3 387.95C55.42 391.22 50.4 394.83 50.23 400.46Z'), new DOMMatrix().translate(-256.7, -263.2)); const LONG = 32; let was = 0;
+  /** Where the hare is in drawing n: along the horizon from -1 to 1, how high, and how far it tips. Three leaps, and the big one goes over the name. */
+  const pose = (n, phone) => { const k = n / LONG * 1.3 - .15, cuts = phone ? [-.35, -.03, 1.03, 1.35] : [-.15, .08, .92, 1.15], i = k < cuts[1] ? 0 : k < cuts[2] ? 1 : 2, p = (k - cuts[i]) / (cuts[i + 1] - cuts[i]); return { x: k * 2 - 1, up: i === 1 ? 1 - Math.abs(2 * p - 1) ** 3.4 : 1.2 * p * (1 - p), tip: i === 1 ? Math.sign(p - .5) * Math.abs(2 * p - 1) ** 1.7 * .8 : (p - .5) * .7, land: i, p }; };
+  function ground(g, s) {
+    const { R, H, W, phone } = s, seen = Math.asin(clamp(W / 2 / R)), n = still ? 16 : Math.floor(s.t * 12) % (LONG + 7), size = (phone ? W * .2 : Math.min(W * .1, H * .17)) / 413, high = s.horizon * (phone ? .55 : .73);
+    // The sun, half behind the hills.
+    g.save(); g.rotate(seen * (phone ? .5 : .56)); g.fillStyle = '#fff3d6'; g.beginPath(); g.arc(0, -R - H * .035, Math.min(H * .2, W * .24), 0, TAU); g.fill(); g.restore();
+    for (let back = still ? 0 : 3; back >= 0; back--) { const m = n - back; if (m < 0 || m > LONG) continue; const p = pose(m, phone); g.save(); g.rotate(p.x * seen * 1.02); g.translate(0, -R - 413 * size * .3 - p.up * high); g.rotate(p.tip); g.scale(size, size); g.globalAlpha = back ? [0, .3, .17, .08][back] : 1; g.fillStyle = back ? '#c93f1d' : '#1d1210'; g.fill(HARE); g.restore(); }
+    g.globalAlpha = 1; const hill = (ink, deep, tall, a, b) => { g.fillStyle = ink; g.beginPath(); for (let i = 0; i <= 90; i++) { const q = mix(-s.half, s.half, i / 90) * 1.02, r = R - deep + tall * Math.sin(q * a + b) * Math.min(1, Math.abs(deep)); g.lineTo(Math.sin(q) * r, -Math.cos(q) * r); } g.lineTo(0, 0); g.closePath(); g.fill(); };
+    hill('#f2682c', 0, 0, 1, 0); hill('#c93f1d', H * .085, H * .026, 5.2, .7);
+  }
+  /** The letters jump a little when it lands next to them. */
+  const jolt = s => { if (still) return null; const n = Math.floor(s.t * 12) % (LONG + 7), p = n <= LONG && pose(n, s.phone), seen = Math.asin(clamp(s.W / 2 / s.R)), now = p && p.land !== was && p.land > 0 ? p.x * seen : null; if (p) was = p.land; return now; };
+  return { ground, jolt };
+})();
+
 /* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
 const WORLDS = [
   { key: 'moonwalk', weight: 600, ink: '#fff' },
@@ -135,6 +153,7 @@ const WORLDS = [
       g.globalAlpha = 1;
     } },
   { key: 'snapsack', weight: 700, ink: '#291d13', sky: () => '#fdd8c0', ground: (g, s) => Sack.draw(g, s) },
+  { key: 'twelve', weight: 700, ink: '#1d1210', sky: () => '#ffb62e', ground: (g, s) => Leap.ground(g, s) },
   { key: 'next', weight: 600, ink: '#fff', outline: true, sky: () => '#1c1e24',
     // Nobody knows yet what it is. They are already building it.
     ground(g, s) {
@@ -152,8 +171,8 @@ const WORLDS = [
 /** `alone` is for a page of its own: there is nothing to scroll there, somebody else opens a world and says how far it is up. */
 return function (el, L, alone) {
   const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
-  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, snapsack: L.snapsack, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', snapsack: 'Snapsack', next: L.next };
-  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, snapsack: `<a class="way" href="/snapsack"><svg viewBox="22 14 210 220"><path fill-rule="evenodd" d="M151.95 83.5C156.47 86.15 161.58 87.42 166.5 89.33C177.88 93.76 187.95 99.53 197.5 107.26C213.18 119.94 222.54 137.67 225.16 157.5C230.22 195.74 211.1 219.66 173.5 224.74C158.31 226.79 142.78 225.81 127.5 225.81C99.77 225.81 54.17 229.13 37.05 201.5C33.07 195.07 31.17 187.86 29.83 180.5C27.42 167.26 28.63 153.08 33.29 140.5C41.37 118.69 59.36 101.67 80.5 92.27C89.98 88.06 104.15 86.66 110.16 77.5C96.78 63.09 84.71 82.49 75.5 72.92C73.1 70.43 71.88 66.91 72.63 63.5C75.03 52.58 92.33 50.04 101.5 51.14C108.78 52.02 115.06 55.9 121.5 58.17C129.11 44.21 139.95 33.34 154.5 26.71C200.17 5.9 221.23 53.03 189.5 72.67C178.13 79.71 165.03 81.82 151.95 83.5ZM143.18 62.5C150.84 63.31 179.83 59.49 182.83 50.5C183.56 48.33 183.06 46.65 182.83 44.5C170.15 36.2 150.41 52.5 143.18 62.5Z"/></svg><span>${L.meet.replace('Moonwalk', 'Snapsack')}</span></a><small>${L.free}</small>`, next: '' };
+  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, snapsack: L.snapsack, twelve: L.twelve, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', snapsack: 'Snapsack', twelve: 'Twelve', next: L.next };
+  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, snapsack: `<a class="way" href="/snapsack"><svg viewBox="22 14 210 220"><path fill-rule="evenodd" d="M151.95 83.5C156.47 86.15 161.58 87.42 166.5 89.33C177.88 93.76 187.95 99.53 197.5 107.26C213.18 119.94 222.54 137.67 225.16 157.5C230.22 195.74 211.1 219.66 173.5 224.74C158.31 226.79 142.78 225.81 127.5 225.81C99.77 225.81 54.17 229.13 37.05 201.5C33.07 195.07 31.17 187.86 29.83 180.5C27.42 167.26 28.63 153.08 33.29 140.5C41.37 118.69 59.36 101.67 80.5 92.27C89.98 88.06 104.15 86.66 110.16 77.5C96.78 63.09 84.71 82.49 75.5 72.92C73.1 70.43 71.88 66.91 72.63 63.5C75.03 52.58 92.33 50.04 101.5 51.14C108.78 52.02 115.06 55.9 121.5 58.17C129.11 44.21 139.95 33.34 154.5 26.71C200.17 5.9 221.23 53.03 189.5 72.67C178.13 79.71 165.03 81.82 151.95 83.5ZM143.18 62.5C150.84 63.31 179.83 59.49 182.83 50.5C183.56 48.33 183.06 46.65 182.83 44.5C170.15 36.2 150.41 52.5 143.18 62.5Z"/></svg><span>${L.meet.replace('Moonwalk', 'Snapsack')}</span></a><small>${L.free}</small>`, twelve: `<small>${L.soon}</small>`, next: '' };
   const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
   const mark = new Path2D(), moonPart = new Path2D(LOGO.moon); mark.addPath(moonPart); for (const [x, y, r] of LOGO.dots) { mark.moveTo(x + r, y); mark.arc(x, y, r, 0, TAU); }
   /** The logo in one color and one piece, so that it can be see-through. */
@@ -214,7 +233,7 @@ return function (el, L, alone) {
       if (app.sky) { const far = Math.hypot(W, y) * 1.1, half = STEP / 2 + .001; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, -half - Math.PI / 2, half - Math.PI / 2); g.clip(); g.fillStyle = app.sky(scene); g.fillRect(-far, -far, 2 * far, 2 * far); app.ground(g, scene); }
       // DotMoon's logo stays in the corner while the worlds turn behind it, and each world gives it its own color.
       const size = phone ? 40 : 54, side = Math.max(20, Math.min(72, W * .044)); g.save(); g.rotate(-turn); g.translate(W - side - size / 2 - x0, side * (phone ? 1.1 : .62) + size / 2 - y); g.globalAlpha = .42 * soft(rise * 3 - 2); g.drawImage(app.mark ??= stamp(app.ink), -size / 2, -size / 2, size, size); g.restore();
-      if (app.key === 'something') reveal(app, dt, scene); else name(app, dt, scene.hand, rise); if (app.key === 'snapsack') Sack.string(g, scene); g.restore();
+      if (app.key === 'something') reveal(app, dt, scene); else { const hit = app.key === 'twelve' ? Leap.jolt(scene) : null; if (hit !== null) for (const one of app.letters) one.v += 34 * Math.exp(-Math.abs(hit - one.a - app.shift) * 3.2); name(app, dt, scene.hand, rise); } if (app.key === 'snapsack') Sack.string(g, scene); g.restore();
     }
     write(apps[1]); if (at > LAST - 2.6 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
   }
@@ -229,7 +248,7 @@ return function (el, L, alone) {
       g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S + (app.key === 'snapsack' ? Sack.wave(a, STEP / 2) * .9 : 0));
       if (one.path) g.fill(one.path);
       else if (one.shape) { const t = clock * (bar ? 6.1 : 5.2) + bar * 2, live = .5 + .5 * Math.sin(t) * Math.sin(t * .37 + bar), h = (bar ? 60 + 16 * live : 76 - 18 * live) * S; bar++; g.beginPath(); g.roundRect(-7.5 * S, -base - h, 15 * S, h, 7.5 * S); g.fill(); }
-      else if (app.key === 'snapsack') { g.translate(0, -base); g.scale(S, S); g.fillText(one.char, 0, 0); }
+      else if (app.key === 'snapsack' || app.key === 'twelve') { g.translate(0, -base); g.scale(S, S); g.fillText(one.char, 0, 0); }
       else if (!app.outline) { g.translate(0, -base); g.scale(S, S); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeText(one.char, 0, 0); g.fillText(one.char, 0, 0); }
       else { g.translate(0, -base); g.scale(S, S); g.lineWidth = 3.4; g.strokeText(one.char, 0, 0); g.fillStyle = '#1c1e24'; g.fillText(one.char, 0, 0); }
       g.restore();

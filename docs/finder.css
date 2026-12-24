@@ -1,0 +1,20 @@
+/* /discover: everything DotMoon makes, standing on one horizon. White sky, black ground. */
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;font-display:block;src:url(/hanken.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-weight:100 900;font-display:block;src:url(/hanken-ext.woff2) format("woff2");unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA}
+*{box-sizing:border-box;margin:0} [hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none} html{background:#fff;color:#000;font:500 clamp(17px,1.25vw,20px)/1.5 "Hanken Grotesk",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+a,button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:none} :focus{outline:none} :focus-visible{outline:2px solid currentColor;outline-offset:4px}
+@keyframes blink{50%{opacity:0}}
+#discover.alone{position:fixed;inset:0;height:auto;margin:0;visibility:hidden} #discover.alone.on{visibility:visible} #discover.alone .hall{height:100%} #discover.alone:not(.on) .say{visibility:hidden!important} #discover.alone .say{padding-bottom:4vh!important}
+#finder{position:fixed;inset:0} #finder.open{pointer-events:none} #map{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#finder :is(#ask,.home){transition:opacity .25s} #finder.open :is(#ask,.home,nav){opacity:0;pointer-events:none}
+.home{position:absolute;left:clamp(20px,4.4vw,72px);top:26px;width:44px;height:44px;display:grid;place-items:center} .home svg{width:34px;height:34px;fill:currentColor;stroke:currentColor;overflow:visible}
+
+/* You type into the sky. What you probably mean is already there, in grey. */
+#ask{position:absolute;left:0;right:0;top:var(--sky,20%);height:1.2em;margin-top:-.6em;font-size:var(--big,96px);font-weight:600;letter-spacing:-.05em;line-height:1.2;cursor:text;display:flex;justify-content:center}
+#ask b{font-weight:inherit;white-space:pre;display:flex} #ask i{font-style:normal;color:#c9c9cc} #ask u{width:.045em;min-width:3px;height:.98em;margin:.11em -.045em 0 0;border-radius:9px;background:var(--ink,#000);opacity:0} #ask:focus-within u{opacity:1;animation:blink 1.1s steps(1) infinite}
+#ask input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;padding:0;cursor:text}
+:is(:lang(hi),:lang(ja),:lang(ko),:lang(zh)) #ask{letter-spacing:-.02em}
+nav button{position:absolute;left:0;top:0;border-radius:24px;will-change:transform} nav button:focus-visible{outline-color:#8a8a8a}
+#out{position:fixed;left:clamp(14px,4vw,66px);top:20px;width:56px;height:56px;display:grid;place-items:center;border-radius:50%;color:#fff;mix-blend-mode:difference;transition:opacity .3s,translate .3s} #out.gone{opacity:0;translate:-8px 0;pointer-events:none} #out svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

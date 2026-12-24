@@ -110,10 +110,11 @@ const WORLDS = [
     } },
 ];
 
-return function (el, L) {
+/** `alone` is for a page of its own: there is nothing to scroll there, somebody else opens a world and says how far it is up. */
+return function (el, L, alone) {
   const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
   const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', next: L.next };
-  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>Windows</small>`, something: `<small>${L.soon}</small>`, next: '' };
+  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<small>${L.soon}</small>`, next: '' };
   const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
   const mark = new Path2D(), moonPart = new Path2D(LOGO.moon); mark.addPath(moonPart); for (const [x, y, r] of LOGO.dots) { mark.moveTo(x + r, y); mark.arc(x, y, r, 0, TAU); }
   /** The logo in one color and one piece, so that it can be see-through. */
@@ -121,7 +122,7 @@ return function (el, L) {
   const apps = WORLDS.map((world, i) => { const { key } = world, say = document.createElement('div'); say.className = 'say'; say.dataset.app = key; say.innerHTML = `<h3></h3><p></p>${ways[key]}`; say.querySelector('h3').textContent = called[key]; const p = say.querySelector('p'); p.textContent = about[key]; hall.append(say); const plain = key === 'something' || !SHAPES[key]; return { ...world, i, say, p, play: 0, letters: (SHAPES[key] ?? cut(called[key])).map(one => ({ shape: !plain && one, char: one, up: 0, v: 0 })), since: 0 }; });
   const LAST = apps.length - 1, LONG = LAST + 1.35;
 
-  let W = 0, H = 0, R = 0, STEP = 2, x0 = 0, y0 = 0, phone = false, T = still ? 1 : 0, seen = false, loop = 0, last = 0, clock = 0, hand = null, light = [0, 0], hue = 0, room = lch(.82, .165, 84), lift = [], office = null, wrote = -9;
+  let W = 0, H = 0, R = 0, STEP = 2, x0 = 0, y0 = 0, phone = false, T = still ? 1 : 0, seen = false, loop = 0, last = 0, clock = 0, hand = null, light = [0, 0], hue = 0, room = lch(.82, .165, 84), lift = [], office = null, wrote = -9, near = 0, goal = 0, up = 0;
   function measure() {
     W = hall.clientWidth; H = hall.clientHeight; phone = W <= 760; const d = Math.min(devicePixelRatio || 1, 2); g.canvas.width = Math.round(W * d); g.canvas.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); x0 = W / 2;
     // The middle of the world stays below the screen, and a world is as wide as it takes to fill it.
@@ -153,23 +154,23 @@ return function (el, L) {
     hall.style.setProperty('--top', horizon + H * (phone ? .13 : .11) + 'px');
   }
   /** Which world is in front, and how far it has turned. Each one rests for a while. */
-  const place = () => { const t = Math.max(0, T - 1), n = Math.min(LAST, Math.floor(t)); return Math.min(LAST, n + soft((t - n - .24) / .72)); };
+  const place = () => { if (alone) return near; const t = Math.max(0, T - 1), n = Math.min(LAST, Math.floor(t)); return Math.min(LAST, n + soft((t - n - .24) / .72)); };
   const come = () => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - H)) * LONG;
-  const seek = i => { i = clamp(i, 0, LAST); if (still) { T = i + 1; return draw(0); } scrollTo({ top: el.offsetTop + (el.offsetHeight - H) * (i + 1.1) / LONG, behavior: 'smooth' }); };
+  const seek = i => { i = clamp(i, 0, LAST); if (alone) { if (i !== goal) { goal = i; alone.turned(apps[i].key); } if (still) { near = i; draw(0); } return; } if (still) { T = i + 1; return draw(0); } scrollTo({ top: el.offsetTop + (el.offsetHeight - H) * (i + 1.1) / LONG, behavior: 'smooth' }); };
   function step(t) {
-    const dt = clamp((t - last) / 1000, 0, .034); last = t; clock += dt; T += clamp((come() - T) * (1 - Math.exp(-dt * 8)), -2 * dt, 2 * dt);
+    const dt = clamp((t - last) / 1000, 0, .034); last = t; clock += dt; if (!alone) T += clamp((come() - T) * (1 - Math.exp(-dt * 8)), -2 * dt, 2 * dt); else if (!grip?.held) near = Math.abs(goal - near) < .0004 ? goal : near + clamp((goal - near) * (1 - Math.exp(-dt * 5)), -2 * dt, 2 * dt);
     const to = hand ? [hand.x / W - .5, hand.y / H - .5] : [Math.sin(clock * .25) * .12, 0]; light = light.map((v, i) => v + (to[i] - v) * (1 - Math.exp(-dt * 3)));
     const h = HUES[hue]; room = blend(room, lch(sunny(h) ? .82 : .7, .165, h), 1 - Math.exp(-dt * 7)); draw(dt); loop = seen ? requestAnimationFrame(step) : 0;
   }
   function wake() { if (still) return draw(0); if (!loop && seen) { last = performance.now(); loop = requestAnimationFrame(step); } }
 
   function draw(dt) {
-    const at = place(), rise = clamp(T), under = (1 - rise * (2 - rise)) * (H * .93 - (y0 - R)), y = y0 + under, angle = hand ? Math.atan2(hand.x - x0, y - hand.y) : 0; g.clearRect(0, 0, W, H);
+    const at = place(), rise = alone ? up : clamp(T), under = (1 - rise * (2 - rise)) * (H * (alone ? 1.04 : .93) - (y0 - R)), y = y0 + under, angle = hand ? Math.atan2(hand.x - x0, y - hand.y) : 0; g.clearRect(0, 0, W, H);
     title.style.visibility = rise < 1 ? 'visible' : 'hidden'; title.style.transform = `translateY(${under - (H * .93 - (y0 - R))}px)`;
-    if (at < 1) moon.draw(W, H, x0, y, R, -at * STEP, clock * .012 + T * .34, [light[0] * 1.1, -.2 - light[1] * .6, .62]);
+    if (at < 1) { if (alone) moon.load(() => draw(0)); } if (at < 1) moon.draw(W, H, x0, y, R, -at * STEP, clock * .012 + T * .34, [light[0] * 1.1, -.2 - light[1] * .6, .62]);
     for (const app of apps) {
       const turn = (app.i - at) * STEP, on = Math.abs(turn) < STEP * .97; app.play = still ? 99 : !on ? 0 : app.play || Math.abs(turn) < .3 && rise >= 1 ? app.play + dt : 0; app.since = Math.abs(turn) < .3 && rise >= 1 ? app.since + dt : 0; app.say.style.visibility = on && Math.abs(turn) < 1.2 && rise > .5 ? 'visible' : 'hidden'; app.say.inert = Math.abs(turn) > .15 || rise < .98; if (!on) continue;
-      app.say.style.transformOrigin = `${x0}px ${y0 - (parseFloat(hall.style.getPropertyValue('--top')) || 0)}px`; app.say.style.transform = `translateY(${under}px) rotate(${turn}rad)`; if (app.i === 0) app.say.style.opacity = soft(rise * 4 - 3);
+      app.say.style.transformOrigin = `${x0}px ${y0 - (parseFloat(hall.style.getPropertyValue('--top')) || 0)}px`; app.say.style.transform = `translateY(${under}px) rotate(${turn}rad)`; if (app.i === 0 || alone) app.say.style.opacity = soft(rise * 4 - 3);
       g.save(); g.translate(x0, y); g.rotate(turn); const scene = { W, H, R, phone, t: clock, room, hue, lift, office, dt, turn, play: app.play, look: light, horizon: y0 - R, gap: H * .018, half: STEP / 2, hand: hand && Math.abs(turn) < .1 ? { angle } : null };
       if (app.sky) { const far = Math.hypot(W, y) * 1.1, half = STEP / 2 + .001; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, -half - Math.PI / 2, half - Math.PI / 2); g.clip(); g.fillStyle = app.sky(scene); g.fillRect(-far, -far, 2 * far, 2 * far); app.ground(g, scene); }
       // DotMoon's logo stays in the corner while the worlds turn behind it, and each world gives it its own color.
@@ -183,7 +184,7 @@ return function (el, L) {
     const S = app.size / 100, { base } = app; g.font = app.font; g.textAlign = 'center'; g.fillStyle = g.strokeStyle = app.ink; g.lineJoin = 'round'; let bar = 0;
     app.letters.forEach((one, i) => {
       const a = one.a + app.shift, near = hand ? Math.exp(-(((hand.angle - a) * R / app.size) ** 2) * 5) : 0; one.v += ((near - one.up) * 210 - one.v * 15) * dt; one.up += one.v * dt;
-      const since = clock - (office?.struck ?? -9) - Math.abs(a) * .5, hop = app.key === 'next' && since > 0 && since < .42 ? Math.sin(since / .42 * Math.PI) * 5 * Math.exp(-Math.abs(a) * 3) : 0, born = app.i ? 1 : pop(clamp((rise - .52) * 3.4 - i * .09)); if (born <= .01) return;
+      const since = clock - (office?.struck ?? -9) - Math.abs(a) * .5, hop = app.key === 'next' && since > 0 && since < .42 ? Math.sin(since / .42 * Math.PI) * 5 * Math.exp(-Math.abs(a) * 3) : 0, born = app.i && !alone ? 1 : pop(clamp((rise - .52) * 3.4 - i * .09)); if (born <= .01) return;
       g.save();
       if (born !== 1) { g.beginPath(); g.rect(-2 * R, -2 * R, 4 * R, 4 * R); g.arc(0, 0, base, 0, TAU); g.clip('evenodd'); }
       g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S);
@@ -228,15 +229,18 @@ return function (el, L) {
 
   // Your hand can turn the world too: pull it to the side.
   let grip = null; const front = () => Math.round(place());
-  hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || T < .9) return; grip = { x: e.clientX, id: e.pointerId, top: scrollY, at: front(), moved: 0 }; });
-  addEventListener('pointermove', e => { if (!grip || e.pointerId !== grip.id) return; grip.moved = e.clientX - grip.x; if (!grip.held && Math.abs(grip.moved) > 8) { grip.held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } } if (grip.held && !still) scrollTo({ top: grip.top - grip.moved / (W * .9) * (el.offsetHeight - H) / LONG, behavior: 'instant' }); });
+  hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || (alone ? up : T) < .9) return; grip = { x: e.clientX, id: e.pointerId, top: scrollY, at: front(), moved: 0 }; });
+  addEventListener('pointermove', e => { if (!grip || e.pointerId !== grip.id) return; grip.moved = e.clientX - grip.x; if (!grip.held && Math.abs(grip.moved) > 8) { grip.held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } } if (grip.held && alone) near = clamp(grip.at - grip.moved / (W * .9), -.12, LAST + .12); else if (grip.held && !still) scrollTo({ top: grip.top - grip.moved / (W * .9) * (el.offsetHeight - H) / LONG, behavior: 'instant' }); });
   const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === 4) office?.poke(clock); if (at === 1) wrote = clock; if (at === 3) apps[3].play = .001; wake(); } };
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
   hall.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const b = hall.getBoundingClientRect(); hand = { x: e.clientX - b.left, y: e.clientY - b.top }; }); hall.addEventListener('pointerleave', () => { hand = null; });
-  let pushed = 0, lately = 0; hall.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); if (e.timeStamp - lately > 180) pushed = 0; lately = e.timeStamp; if (pushed === null) return; pushed += e.deltaX; if (Math.abs(pushed) > 60) { seek(front() + Math.sign(pushed)); pushed = null; } }, { passive: false });
-  addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by || !seen || T < .5 || e.target.closest('input,textarea')) return; const b = el.getBoundingClientRect(); if (b.top > 8 || b.bottom < innerHeight - 8) return; e.preventDefault(); seek(front() + by); });
+  let pushed = 0, lately = 0; hall.addEventListener('wheel', e => { const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : alone ? e.deltaY : 0; if (!by) return; e.preventDefault(); if (e.timeStamp - lately > 180) pushed = 0; lately = e.timeStamp; if (pushed === null) return; pushed += by; if (Math.abs(pushed) > 60) { seek(front() + Math.sign(pushed)); pushed = null; } }, { passive: false });
+  addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by || !seen || (alone ? up : T) < .5 || !alone && e.target.closest('input,textarea')) return; const b = el.getBoundingClientRect(); if (b.top > 8 || b.bottom < innerHeight - 8) return; e.preventDefault(); seek(front() + by); });
 
   measure(); draw(0); new ResizeObserver(() => { measure(); draw(0); }).observe(hall); document.fonts.ready.then(() => { measure(); draw(0); });
+  if (alone) return { keys: apps.map(a => a.key), names: called, says: about, inks: Object.fromEntries(apps.map(a => [a.key, a.ink])),
+    show(key) { near = goal = apps.findIndex(a => a.key === key); for (const a of apps) a.play = a.since = 0; seen = true; draw(0); wake(); }, hide() { seen = false; },
+    rise(v) { up = v; if (still) draw(0); }, seek: key => seek(apps.findIndex(a => a.key === key)) };
   new IntersectionObserver(([e]) => { if (e.isIntersecting) moon.load(() => draw(0)); }, { rootMargin: '120%' }).observe(el);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) wake(); }).observe(el);
 };

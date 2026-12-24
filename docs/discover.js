@@ -56,18 +56,22 @@ class Moon {
   }
 }
 
-/* Something. A sentence, then only "me" is left of it, and that goes wild until it is the logo. The rest of the name comes out around it. */
+/* Something. A sentence, then only "me" is left of it, and that is pulled into one line until it is the logo. The rest of the name comes out around it. */
 const Me = (() => {
-  const INKS = [[255, 180, 46], [255, 127, 80], [255, 77, 141], [177, 138, 255], [46, 191, 255], [53, 221, 127]], N = 240, SAYS = 'It remembers ', T = { me: .62, sink: 1.7, fly: 1.85, wild: 1.95, land: 3.3, rest: 3.42, end: 4.6 };
+  const INKS = [[255, 180, 46], [255, 127, 80], [255, 77, 141], [177, 138, 255], [46, 191, 255], [53, 221, 127]], N = 240, SAYS = 'It remembers ', T = { me: .62, sink: 1.7, fly: 1.85, wild: 2.05, land: 3.3, rest: 3.38, end: 4.5 };
   const LINE = 'M14 81C19 60 26 35 39 35C52 35 42 81 54 81C66 81 68 35 81 35C94 35 81 81 98 81C122 81 158 60 158 34C158 20 149 13 139 13C122 13 113 35 113 55C113 71 124 81 139 81C155 81 166 73 174 59';
   // The same two letters the plain way: an m, and an e. Between them there is nothing at first.
   const PLAIN = ['M20 81V38V54C20 42 28 37 36 37C46 37 50 43 50 54V81V54C50 42 58 37 66 37C76 37 80 43 80 54V81', 'M104 59H150C150 45 141 36 127 36C113 36 104 46 104 59C104 73 114 82 128 82C137 82 144 78 148 72'], CUT = .56;
   const walk = (d, n) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const long = p.getTotalLength(); return Array.from({ length: n }, (_, i) => { const q = p.getPointAtLength(long * i / (n - 1)); return [q.x - 94, q.y - 81]; }); };
   let A, B; const first = Math.round(N * CUT), gap = 6; const load = () => { B = walk(LINE, N); const m = walk(PLAIN[0], first), e = walk(PLAIN[1], N - first - gap), a = m.at(-1), b = e[0]; A = [...m, ...Array.from({ length: gap }, (_, i) => [mix(a[0], b[0], (i + 1) / (gap + 1)), mix(a[1], b[1], (i + 1) / (gap + 1))]), ...e]; };
   const ink = x => { x = ((x % 6) + 6) % 6; const i = Math.floor(x); return css(blend(INKS[i], INKS[(i + 1) % 6], x - i)); }, slow = k => { k = clamp(k); return k < .5 ? 16 * k ** 5 : 1 - (2 - 2 * k) ** 5 / 2; };
-  /** The line at a moment: each point swings around twice, the first ones first, like a rope. */
+  const spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.exp(-6.2 * k) * Math.cos(k * 7.6) * (1 - k);
+  /** The line at a moment. The two letters are pulled straight, one loop runs through, and it springs into the logo. */
   function shape(t) {
-    if (!A) load(); const k = (t - T.wild) / (T.land - T.wild), wild = Math.sin(Math.PI * clamp(k)) ** 1.2; return A.map((a, i) => { const u = i / (N - 1), e = slow(clamp(k * 1.55 - u * .55)), b = B[i], x = mix(a[0], b[0], e), y = mix(a[1], b[1], e) + 33, turn = e * TAU * 2, big = 1 + wild * (.35 + .5 * Math.sin(u * 9 + k * 7)), c = Math.cos(turn), s = Math.sin(turn); return [(x * c - y * s) * big, (x * s + y * c) * big - 33]; });
+    if (!A) load(); const k = clamp((t - T.wild) / (T.land - T.wild)); return A.map((a, i) => {
+      const u = i / (N - 1), out = soft((k - u * .16) / .24), run = mix(-.2, 1.2, soft((k - .1) / .62)), turn = TAU * soft((u - run) / .34 + .5), back = spring((k - .44 - u * .22) / .34), b = B[i];
+      const X = mix(-122, 122, u) + Math.sin(turn) * 32, Y = -14 - (1 - Math.cos(turn)) * 32, x = mix(a[0], X, out), y = mix(a[1], Y, out); return [mix(x, b[0], back), mix(y, b[1], back)];
+    });
   }
   return { T, SAYS, INKS, ink, shape, first, gap, slow, after: t => soft((t - T.land) / 1.1) };
 })();
@@ -91,9 +95,9 @@ const WORLDS = [
     // Black ground, and one long line that never stops writing.
     ground(g, s) {
       const { R, H, half } = s; g.fillStyle = '#000'; g.beginPath(); g.arc(0, 0, R - s.gap, 0, TAU); g.fill(); const go = Me.after(s.play); if (go <= 0) return;
-      const tall = H * (s.phone ? .045 : .07), pitch = tall * (s.phone ? 3.3 : 2.4) / R, r0 = R - H * (s.phone ? .53 : .545), n = 260, head = still ? half : -half + ((s.t * .16) % 2.6) * half * 1.15, long = half * 1.5; g.lineWidth = H * (s.phone ? .017 : .024); g.lineCap = g.lineJoin = 'round'; g.globalAlpha = go;
+      const tall = H * (s.phone ? .045 : .07), pitch = tall * (s.phone ? 3.3 : 2.4) / R, r0 = R - H * (s.phone ? .53 : .545), n = 260, head = still ? half : -half + ((s.t * .16) % 2.6) * half * 1.15, long = half * 1.5; g.lineWidth = H * (s.phone ? .013 : .018); g.lineCap = g.lineJoin = 'round'; g.globalAlpha = go;
       const point = a => { const u = a / pitch * TAU, size = tall * (.72 + .28 * Math.sin(a * 5.3 + 1)); return [a + size * Math.sin(u) * 1.05 / R, r0 + size * Math.cos(u)]; };
-      for (let i = 0; i < 26; i++) { const from = head - long * (1 - i / 26), to = head - long * (1 - (i + 1) / 26); if (to < -half || from > half) continue; g.strokeStyle = Me.ink(from * 1.9); g.beginPath(); for (let j = 0; j <= n / 26; j++) { const [a, r] = point(mix(from, to, j / (n / 26))); g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); } g.stroke(); }
+      const from = Math.max(-half, head - long), to = Math.min(half, head); if (to > from) { g.strokeStyle = '#fff'; g.beginPath(); for (let j = 0; j <= n; j++) { const [a, r] = point(mix(from, to, j / n)); g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); } g.stroke(); }
       g.globalAlpha = 1;
     } },
   { key: 'next', weight: 600, ink: '#fff', outline: true, sky: () => '#1c1e24',
@@ -212,13 +216,11 @@ return function (el, L, alone) {
     if (t > T.me) {
       const slot = mid.a + app.shift, start = (all / 2 - 75 * app.thick) * small / R, big = Math.min(2.1, s.horizon * .7 / (84 * q), W * .62 / (176 * q)), one = when => { const f = Me.slow((when - T.fly) / .62), l = clamp((when - T.land) / .55), e = l ? 1 + 2.2 * (l - 1) ** 3 + 1.2 * (l - 1) ** 2 : 0; return { a: mix(mix(start, 0, f), slot, e), k: mix(mix(k, big, f), 1, e), lift: 0 }; };
       const near = s.hand ? Math.exp(-(((s.hand.angle - slot) * R / app.size) ** 2) * 2) : 0; mid.v += ((near - mid.up) * 210 - mid.v * 15) * dt; mid.up += mid.v * dt;
-      const line = (when, color, wide = 1) => {
-        const { a, k: z } = one(when), pts = Me.shape(when), size = q * z, shown = Math.ceil(clamp((when - T.me) / .5) * pts.length), put = ([x, y], i) => { const wave = t > T.end ? Math.sin(i * .11 - clock * 9) * 5 * mid.up : 0, r = base - (y - wave) * size, b = a + x * size / R; return [Math.sin(b) * r, -Math.cos(b) * r]; };
-        g.beginPath(); let open = false; for (let i = 0; i < shown; i++) { if (when < T.wild && i >= Me.first && i < Me.first + Me.gap) { open = false; continue; } const p = put(pts[i], i); open ? g.lineTo(...p) : g.moveTo(...p); open = true; } g.lineWidth = mix(11.5, 16, soft((when - T.fly) / .9)) * size * wide; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke();
+      const line = (when, color) => {
+        const { a, k: z } = one(when), pts = Me.shape(when), size = q * z, shown = Math.ceil(clamp((when - T.me) / .5) * pts.length), put = ([x, y]) => { const r = base - y * size + mid.up * 7 * S, b = a + x * size / R; return [Math.sin(b) * r, -Math.cos(b) * r]; };
+        g.beginPath(); let open = false; for (let i = 0; i < shown; i++) { if (when < T.wild && i >= Me.first && i < Me.first + Me.gap) { open = false; continue; } const p = put(pts[i]); open ? g.lineTo(...p) : g.moveTo(...p); open = true; } g.lineWidth = mix(11.5, 16, soft((when - T.fly) / .9)) * size; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke();
       };
-      // It leaves its colors behind while it is fast, and they catch up.
-      if (t > T.wild && t < T.land + .9) for (let i = 6; i; i--) line(t - i * .042, Me.ink(i), 1);
-      if (mid.up > .02 && t > T.end) line(t, Me.ink(clock * 1.5), 1 + .5 * mid.up); line(t, '#000');
+      line(t, '#000');
     }
   }
   /** Pallow's sentence is written while you look, the way Pallow writes. */

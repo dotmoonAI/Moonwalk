@@ -119,10 +119,10 @@ const Leap = (() => {
     const hill = (ink, deep, tall, a, b) => { g.fillStyle = ink; g.beginPath(); for (let i = 0; i <= 90; i++) { const q = mix(-s.half, s.half, i / 90) * 1.02, r = R - deep + tall * Math.sin(q * a + b); g.lineTo(Math.sin(q) * r, -Math.cos(q) * r); } g.lineTo(0, 0); g.closePath(); g.fill(); };
     hill('#f2682c', 0, 0, 1, 0); hill('#c93f1d', H * .085, H * .026, 5.2, .7);
   }
-  const UP = 300, DOWN = 380, SPEED = 1320; let cat = null, rest = 0, key = '', z = 1;
+  const UP = 300, DOWN = 380, SPEED = 1320, fire = Cheetah.fire(); let cat = null, rest = 0, key = '', z = 1, laps = 0;
   /** It works in the flat plane of the picture, with the middle of the world at 0, 0. */
   function walk(g, s, app, dt) {
-    const { R } = s, S = app.size / 100, one = app.letters, now = [s.W, s.H, app.size].join(); if (!app.font) return; if (now !== key || !s.play) { key = now; cat = null; rest = .5; } if (!s.play && !still) return; if (!still && (rest -= dt) > 0) return;
+    const { R } = s, S = app.size / 100, one = app.letters, now = [s.W, s.H, app.size].join(); if (!app.font) return; if (now !== key || !s.play) { key = now; cat = null; rest = .5; laps = 0; fire.clear(); } if (!s.play && !still) return; if (!still && (rest -= dt) > 0) return;
     if (!cat) {
       z = S * (s.phone ? .37 : .3); const font = px => app.font.replace(/[\d.]+px/, px + 'px'), tops = one.map(l => { g.font = app.font; return Cheetah.edge(l.char, g.measureText(l.char).width, 100, font); });
       const spot = (i, u, v) => { const a = one[i].a + app.shift, r = app.base + (v + one[i].up * 7) * S; return [(Math.cos(a) * u * S + Math.sin(a) * r) / z, (Math.sin(a) * u * S - Math.cos(a) * r) / z]; }, low = x => -Math.sqrt(Math.max(0, R * R / z / z - x * x));
@@ -130,11 +130,11 @@ const Leap = (() => {
       const tall = []; for (let x = a; x <= b; x += 6) tall.push(Math.max(0, ...all.filter(p => Math.abs(p.x - x) < 30).map(p => low(p.x) - p.y))); const line = Cheetah.over(tall, 6);
       const high = x => { if (x < a - UP || x > b + DOWN) return 0; if (x < a) { const k = 1 + (x - a) / UP; return line[0] * (1 - (1 - k) ** 2) + 26 * Math.sin(k * Math.PI); } if (x < b) { const i = (x - a) / 6, n = Math.min(line.length - 1, Math.floor(i)); return mix(line[n], line[Math.min(line.length - 1, n + 1)], i % 1); } const k = (x - b) / DOWN; return line.at(-1) * (1 - k * k) + 20 * Math.sin(k * Math.PI); };
       const step = x => { if (x < a - UP * .62 || x > b + DOWN * .72) return { x, y: low(x) }; if (x < a - 22 || x > b + 22) return null; const p = all.reduce((m, p) => p.dear + Math.abs(p.x - x) < m.dear + Math.abs(m.x - x) ? p : m); return { ...p }; };
-      const jump = a - UP - 180, first = UP - 172 + (tops[0].at(-1)[0] - tops[0][0][0]) * S / z / 2, off = b - 180, close = (d, n = Math.max(1, Math.round(d / 500))) => Math.max(-58, d / n - 500);
-      cat = Cheetah({ path: x => low(x) - high(x), step, landed(p) { if (p.i >= 0) one[p.i].v -= 30; } }); cat.spot = spot; cat.edge = edge; cat.plan = x => Math.abs(x - jump) < 40 ? first : x < jump ? close(jump - x) : x < off - 60 ? close(off - x) : x < b + 120 ? Math.max(0, b + DOWN - 250 - x) : 0; cat.reset(jump - 500 * Math.max(1, Math.ceil((jump + edge) / 500))); if (still) for (let i = 0; i < 400 && cat.x < a + 260; i++) cat.tick(12);
+      const jump = a - UP - 180, first = UP - 172 + (tops[0].at(-1)[0] - tops[0][0][0]) * S / z / 2, off = b - 180, land = jump + 500 + first, close = (d, s) => Math.max(-.116 * s, d / Math.max(1, Math.round(d / s)) - s);
+      cat = Cheetah({ path: x => low(x) - high(x), step, landed(p) { fire.print(p.x, p.y, (laps + 1) * .42 - .5, p.i >= 0 && (() => spot(p.i, p.u, p.v))); if (p.i >= 0) one[p.i].v -= 30; } }); cat.spot = spot; cat.edge = edge; cat.plan = (x, s) => { const over = Math.max(0, b + DOWN - 250 - x - s); return Math.abs(x - jump) < 40 ? land - x - s > -.116 * s ? land - x - s : over : x < jump ? close(jump - x, s) : x < off - 60 ? off - x < s * .8 ? over : close(off - x, s) : x < b + 120 ? Math.max(0, b + DOWN + 250 - x - s) : 0; }; cat.reset(jump - 500 * Math.max(1, Math.ceil((jump + edge) / 500))); if (still) for (let i = 0; i < 400 && cat.x < a + 260; i++) cat.tick(12);
     }
-    const hold = () => { for (const { spot: p } of cat.feet) if (p?.i >= 0) [p.x, p.y] = cat.spot(p.i, p.u, p.v); }; if (!still) for (let d = Math.min(dt, .1) * SPEED; d > .01; d -= 20) { hold(); cat.tick(Math.min(d, 20)); } hold();
-    g.save(); g.scale(z, z); cat.draw(g, { skin: '#fff6e2', shade: '#dfa55c', ink: '#1d1210' }); g.restore(); if (cat.x > cat.edge + 160) { cat = null; rest = 3.2; }
+    const hold = () => { for (const { spot: p } of cat.feet) if (p?.i >= 0) [p.x, p.y] = cat.spot(p.i, p.u, p.v); }; if (!still) { const v = SPEED * (1 + laps * .4), all = Math.min(dt, .1) * v, n = Math.ceil(all / 40); cat.pace = v / 2750; for (let i = 0; i < n; i++) { hold(); cat.tick(all / n); } fire.feed(cat, laps * .42 - .1, Math.min(dt, .1)); } hold();
+    g.save(); g.scale(z, z); cat.draw(g, { skin: '#fff6e2', shade: '#dfa55c', ink: '#1d1210' }); fire.draw(g, cat); g.restore(); if (cat.x > cat.edge + 160 + laps * 60) { cat = null; rest = Math.max(.9, 2.6 - laps * .4); laps++; fire.clear(); }
   }
   return { ground, walk };
 })();

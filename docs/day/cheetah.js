@@ -9,21 +9,22 @@ const Cheetah = (() => {
   const FEET = [{ hind: true, down: .0, near: false }, { hind: true, down: .1, near: true }, { hind: false, down: .5, near: false }, { hind: false, down: .61, near: true }], STAY = .2, STRIDE = 500, HIP = -60, SHOULDER = 56, TALL = 101;
   /** path: how high the ground is that it runs on, a step: where a paw may come down near x (or null: nothing there), both in its own measure. */
   return function ({ path, step, landed }) {
-    let x = 0, stride = 0, start = 0, long = STRIDE, extra = 0, feet = [], now = null, plan = null;
+    let x = 0, stride = 0, start = 0, size = STRIDE, long = STRIDE, extra = 0, feet = [], now = null, plan = null, pace = 1, stay = STAY;
     // A stride can have a longer flight in it. That is a leap.
-    const phase = at => { const d = at - start, a = .36 * STRIDE; return d < a ? d / STRIDE : d < a + extra + .12 * STRIDE ? .36 + .12 * (d - a) / (extra + .12 * STRIDE) : (d - extra) / STRIDE; }, where = p => start + p * STRIDE + (p > .42 ? extra : 0);
+    const phase = at => { const d = at - start, a = .36 * size; return d < a ? d / size : d < a + extra + .12 * size ? .36 + .12 * (d - a) / (extra + .12 * size) : (d - extra) / size; }, where = p => start + p * size + (p > .42 ? extra : 0);
     const hold = (f, at) => { const near = at + (f.hind ? HIP : SHOULDER) + (f.hind ? 40 : 46); return step(near); };
-    function begin(at, more = 0) { start = at; extra = more; long = STRIDE + more; stride++; }
-    function reset(at) { x = at; begin(at); feet = FEET.map(f => ({ ...f, spot: null, from: -9, left: null })); now = null; tick(0); }
+    /** The faster it goes, the longer its strides: a paw is down for as much ground as before, and for less of the time. */
+    function begin(at) { start = at; size = STRIDE * pace; stay = STAY / pace; extra = plan?.(at, size) ?? 0; long = size + extra; stride++; }
+    function reset(at) { const p = plan; plan = null; x = at; begin(at); plan = p; feet = FEET.map(f => ({ ...f, spot: null, from: -9, left: null })); now = null; tick(0); }
     /** d: how far it ran. */
     function tick(d) {
-      x += d; while (x >= start + long) begin(start + long, plan?.(start + long) ?? 0); const p = phase(x), base = path(x), rise = Math.atan2(path(x + 70) - path(x - 70), 140);
+      x += d; while (x >= start + long) begin(start + long); const p = phase(x), base = path(x), rise = Math.atan2(path(x + 70) - path(x - 70), 140);
       const fold = Math.cos(TAU * (p - .9)), high = TALL + 7 * Math.cos(2 * TAU * (p - .4)) - 5 * Math.max(0, fold), pitch = rise * .85 + 6.5 * RAD * Math.sin(TAU * (p - .55)), c = [x, base - high], half = mix(1.07, .8, (fold + 1) / 2);
       const hip = plus(c, turn([HIP * half, 3], pitch)), chest = plus(c, turn([SHOULDER * half, 0], pitch)), back = plus(c, turn([-4, -8 - 15 * fold], pitch));
       feet = feet.map(f => { const q = ((p - f.down) % 1 + 1) % 1, joint = f.hind ? hip : chest; let { spot, last } = f; const key = stride - (p < f.down ? 1 : 0);
-        if (q < STAY) { if (f.key !== key) { const at = hold(f, where(f.down)); spot = at; f = { ...f, key }; if (at && d) landed?.(at); } } else if (spot) { last = [spot.x - joint[0], spot.y - joint[1]]; spot = null; }
-        let paw, k = clamp((q - STAY) / (1 - STAY)); if (spot) paw = [spot.x, spot.y - 4]; else {
-          const l = last ?? (f.hind ? [-78, 84] : [-70, 84]), next = f.hind ? [46, 84] : [54, 88], air = q < STAY; paw = plus(joint, turn(air ? mix2(next, l, q / STAY, 18) : f.hind ? through(k, [[0, l[0], l[1]], [.16, -112, 52], [.36, -72, 28], [.62, 14, 36], [.84, 66, 56], [1, ...next]]) : through(k, [[0, l[0], l[1]], [.18, -84, 44], [.4, -30, 22], [.62, 36, 26], [.84, 90, 48], [1, ...next]]), rise * .6));
+        if (q < stay) { if (f.key !== key) { const at = hold(f, where(f.down)); spot = at; f = { ...f, key }; if (at && d) landed?.(at); } } else if (spot) { last = [spot.x - joint[0], spot.y - joint[1]]; spot = null; }
+        let paw, k = clamp((q - stay) / (1 - stay)); if (spot) paw = [spot.x, spot.y - 4]; else {
+          const l = last ?? (f.hind ? [-78, 84] : [-70, 84]), next = f.hind ? [46, 84] : [54, 88], air = q < stay; paw = plus(joint, turn(air ? mix2(next, l, q / stay, 18) : f.hind ? through(k, [[0, l[0], l[1]], [.16, -112, 52], [.36, -72, 28], [.62, 14, 36], [.84, 66, 56], [1, ...next]]) : through(k, [[0, l[0], l[1]], [.18, -84, 44], [.4, -30, 22], [.62, 36, 26], [.84, 90, 48], [1, ...next]]), rise * .6));
           if (!air && k > .86) { const t = hold(f, where(f.down) + (p >= f.down ? long : 0)); if (t && Math.abs(t.x - paw[0]) < 90) paw = both(paw, [t.x, t.y - 4], soft((k - .86) / .14)); } }
         return { ...f, spot, last, paw, q, k }; });
       now = { p, c, hip, chest, back, pitch, rise, fold, head: plus([x + 118, base - TALL - 31 - 2.5 * Math.cos(2 * TAU * (p - .4))], [0, rise * 70]), base };
@@ -35,8 +36,8 @@ const Cheetah = (() => {
     const limb = (g, p) => row(p, ([x, y, r]) => { g.moveTo(x + r, y); g.arc(x, y, Math.max(.4, r), 0, TAU); }), at = (p, r) => [p[0], p[1], r];
     function leg(g, f) {
       const { hip, chest, pitch } = now, { paw, q, k } = f, down = !!f.spot;
-      if (f.hind) { const a = down ? mix(-62, -128, q / STAY) : k < .3 ? mix(-128, -196, soft(k / .3)) : mix(-196, -62, soft((k - .3) / .7)), root = plus(hip, turn([1, 5], pitch)), hock = plus(paw, turn([-31, 0], (a + 180) * RAD)), knee = bend(root, hock, 45, 45, -1); limb(g, [at(plus(root, [-2, -3]), 22), at(both(root, knee, .55), 17.5), at(knee, 10.5), at(both(knee, hock, .5), 6.6), at(hock, 5)]); limb(g, [at(hock, 5), at(both(hock, paw, .6), 4), at(paw, 4.4)]); toes(g, paw, down ? 0 : a + 62); return; }
-      const a = down ? mix(-104, -62, q / STAY) : k < .35 ? mix(-62, 40, soft(k / .35)) : mix(40, -112, soft((k - .35) / .6)), root = plus(chest, turn([-3, 9], pitch)), wrist = plus(paw, [Math.cos(a * RAD) * 17, Math.sin(a * RAD) * 17]), elbow = bend(root, wrist, 39, 44, 1); limb(g, [at(plus(root, [0, -8]), 17), at(both(root, elbow, .6), 12), at(elbow, 8), at(both(elbow, wrist, .5), 5.6), at(wrist, 4.4)]); limb(g, [at(wrist, 4.4), at(paw, 4.2)]); toes(g, paw, down ? 0 : (a + 95) * .8);
+      if (f.hind) { const a = down ? mix(-62, -128, q / stay) : k < .3 ? mix(-128, -196, soft(k / .3)) : mix(-196, -62, soft((k - .3) / .7)), root = plus(hip, turn([1, 5], pitch)), hock = plus(paw, turn([-31, 0], (a + 180) * RAD)), knee = bend(root, hock, 45, 45, -1); limb(g, [at(plus(root, [-2, -3]), 22), at(both(root, knee, .55), 17.5), at(knee, 10.5), at(both(knee, hock, .5), 6.6), at(hock, 5)]); limb(g, [at(hock, 5), at(both(hock, paw, .6), 4), at(paw, 4.4)]); toes(g, paw, down ? 0 : a + 62); return; }
+      const a = down ? mix(-104, -62, q / stay) : k < .35 ? mix(-62, 40, soft(k / .35)) : mix(40, -112, soft((k - .35) / .6)), root = plus(chest, turn([-3, 9], pitch)), wrist = plus(paw, [Math.cos(a * RAD) * 17, Math.sin(a * RAD) * 17]), elbow = bend(root, wrist, 39, 44, 1); limb(g, [at(plus(root, [0, -8]), 17), at(both(root, elbow, .6), 12), at(elbow, 8), at(both(elbow, wrist, .5), 5.6), at(wrist, 4.4)]); limb(g, [at(wrist, 4.4), at(paw, 4.2)]); toes(g, paw, down ? 0 : (a + 95) * .8);
     }
     const toes = (g, p, a) => limb(g, [at(p, 4.3), at(plus(p, turn([9, .6], a * RAD)), 3.4)]);
     /** skin: its colour. shade: the legs on the far side. ink: the spots. */
@@ -54,9 +55,30 @@ const Cheetah = (() => {
       limb(g, [at(tail[6], 3.9), at(plus(tail[6], [tail[6][0] - tail[5][0], tail[6][1] - tail[5][1]].map(v => v * .28)), 3.4)]); for (const i of [4, 5]) limb(g, [at(both(tail[i], tail[i + 1], .3), tail[i][2] + .15), at(both(tail[i], tail[i + 1], .5), tail[i][2] + .05)]);
       const eye = plus(head, [7, -2.5]); g.moveTo(eye[0] + 2.5, eye[1]); g.arc(eye[0], eye[1], 2.5, 0, TAU); limb(g, [at(plus(eye, [1, 1.500]), 1.3), at(plus(eye, [4.500, 7]), 1.2), at(plus(eye, [6, 12]), 1)]); g.moveTo(head[0] + 27, head[1] + 4); g.arc(head[0] + 24, head[1] + 4, 3, 0, TAU); g.moveTo(head[0] - 6, head[1] - 11); g.arc(head[0] - 9, head[1] - 11, 2.4, 0, TAU); g.fill('nonzero');
     }
-    return { reset, tick, draw, get x() { return x; }, get now() { return now; }, get feet() { return feet; }, /** Asked once a stride: how much farther should this one fly? */ set plan(fn) { plan = fn; } };
+    return { reset, tick, draw, get x() { return x; }, get now() { return now; }, get feet() { return feet; }, /** Asked once a stride: how much farther should this one fly? */ set plan(fn) { plan = fn; }, /** 1 is its usual stride, 2 is twice as long. From the next stride on. */ set pace(v) { pace = Math.max(1, v); } };
   };
 })();
+/** What catches fire when it doesn't stop: flames behind the paws, and prints that go on burning. All of it in the measure of the cheetah. heat: 0 is none, and there is no most. */
+Cheetah.fire = () => {
+  const TAU = Math.PI * 2, INKS = [['#e8321a', 1, 1], ['#ff9a1f', .7, .74], ['#ffe97a', .38, .46]]; let trails = [], sparks = [], prints = [], due = 0, clock = 0;
+  const lick = (g, x, y, r, a, long) => { const c = Math.cos(a), s = Math.sin(a); g.moveTo(x + c * long, y + s * long); g.quadraticCurveTo(x + c * r * .9 - s * r * 1.05, y + s * r * .9 + c * r * 1.05, x - s * r, y + c * r); g.arc(x, y, r, a + TAU / 4, a - TAU / 4); g.quadraticCurveTo(x + c * r * .9 + s * r * 1.05, y + s * r * .9 - c * r * 1.05, x + c * long, y + s * long); };
+  /** One tongue: round where it burns, and torn into points on its way back. */
+  function tongue(g, x, t, k, till) {
+    const l = t.dots, n = Math.max(2, Math.floor(l.length * till)); if (l.length < 3) return; const up = [], down = []; for (let i = 0; i < n; i++) { const p = l[i], q = l[Math.min(l.length - 1, i + 1)], o = l[Math.max(0, i - 1)], dx = q.x - o.x, dy = q.y - o.y, m = Math.hypot(dx, dy) || 1, f = i / (n - 1), w = t.r * k * (1 - f) ** .8 * Math.min(1, .72 + f * 2.2), saw = v => { const u = ((v % 1) + 1) % 1; return u < .8 ? u / .8 : (1 - u) / .2; }, a = w * (.72 + .75 * f ** .5 * saw(f * 2.6 - clock * 5.2 + t.s)), b = w * (.72 + .55 * f ** .5 * saw(f * 2.2 - clock * 4.6 + t.s + .5)); up.push([x + p.x - dy / m * a, p.y + dx / m * a]); down.push([x + p.x + dy / m * b, p.y - dx / m * b]); }
+    const all = [...up, ...down.reverse()], [h] = l, r = t.r * k * .72; g.moveTo(...all[0]); for (const p of all.slice(1)) g.lineTo(...p); g.closePath(); g.fill(); g.beginPath(); g.arc(x + h.x, h.y, r, 0, TAU);
+  }
+  return {
+    clear() { trails = []; sparks = []; prints = []; }, /** live: where that print is by now, if what it is on can move. */ print(x, y, heat, live) { if (heat > .12) { prints.push({ x, y, live, a: 0, h: 13 + 11 * Math.min(2, heat) }); if (prints.length > 60) prints.shift(); } },
+    feed(cat, heat, h) {
+      clock += h; for (const p of prints) { p.a += h; if (p.live) [p.x, p.y] = p.live(); } prints = prints.filter(p => p.a < 1.1); for (const b of sparks) { b.a += h; b.x += b.vx * h; b.y += b.vy * h; } sparks = sparks.filter(b => b.a < b.life); if (heat <= 0) { trails = []; return; }
+      const big = Math.min(1, heat) ** .6 * (1 + .4 * Math.log(1 + heat)), wind = 190 + 230 * Math.log(1 + heat * 2), life = .16 + .13 * Math.min(1, heat) + .05 * Math.log(1 + heat), from = cat.feet.map(f => [f.paw[0] - 1, f.paw[1] - 5, 1]); if (heat > 1.6) { const k = Math.min(1, heat - 1.6), n = cat.now; from.push([n.hip[0] - 20, n.hip[1] - 10, k * 1.25], [n.back[0], n.back[1] - 13, k * .95], [n.chest[0] - 6, n.chest[1] - 15, k * .8]); }
+      from.forEach(([x, y, k], i) => { const t = trails[i] ??= { s: i * .37, x: x - cat.x, y, dots: [] }, late = 1 - .0001 ** h; t.r = 9.5 * big * k; t.x += (x - cat.x - t.x) * late; t.y += (y - t.y) * late; const lagX = (t.x + cat.x - x) * .35, lagY = (t.y - y) * .8; t.dots = Array.from({ length: 16 }, (_, j) => { const f = j / 15, a = f * life; return { x: x - cat.x - wind * a * (1 + a) + lagX * f, y: y - 60 * a + lagY * f + Math.sin(clock * 19 + i * 2.1 - f * 6) * 5.500 * big * f }; }); });
+      due += h * (7 + 5 * Math.min(4, heat)); while (due > 1) { due--; const [x, y, k] = from[Math.floor(Math.random() * from.length)]; sparks.push({ x: x - cat.x - 20, y: y - 6, vx: -wind * (1 + .7 * Math.random()), vy: -30 - 120 * Math.random(), r: (1.6 + 2.2 * Math.random()) * big * k, a: 0, life: .35 + .3 * Math.random() }); }
+    },
+    /** First what burns behind the legs, then what burns before them. */
+    draw(g, cat) { for (const [ink, k, till] of INKS) { g.fillStyle = ink; g.beginPath(); for (const p of prints) { const q = Math.min(1, p.a * 12) * (1 - (p.a / 1.1) ** 2); for (const [o, s] of [[-9, .62], [0, 1], [9, .7]]) lick(g, p.x + o, p.y - 3 * k, 5.4 * q * k * s + .2, -TAU / 4 + Math.sin(clock * 13 + p.x + o) * .22 - .12, p.h * q * k * s + 1); } g.fill('nonzero'); for (const t of trails) { g.beginPath(); tongue(g, cat.x, t, k, till); g.fill('nonzero'); } if (k > .5) { g.beginPath(); for (const b of sparks) { const r = b.r * (1 - b.a / b.life) * k; if (r > .2) lick(g, cat.x + b.x, b.y, r, Math.atan2(b.vy, b.vx), r * 3); } g.fill('nonzero'); } } },
+  };
+};
 /** The real upper edge of a letter, column by column: [how far from its middle, how high]. */
 Cheetah.edge = (char, wide, size, font) => { const c = document.createElement('canvas'), q = Math.min(1, 300 / size), h = Math.ceil(size * q * 1.05), low = h - size * q * .06; c.width = Math.ceil(wide * q) + 8; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.font = font(size * q); x.fillText(char, 4, low); const { data, width } = x.getImageData(0, 0, c.width, h), list = []; for (let i = 4; i < width - 4; i++) { let y = 0; while (y < h && data[(y * width + i) * 4 + 3] < 128) y++; if (y < h) list.push([(i - 4) / q - wide / 2, (low - y) / q]); } return list; };
 /** The line that a body takes over them, from how high they are every few steps. One thin tall letter doesn't lift all of it. */

@@ -58,7 +58,7 @@ class Moon {
 
 /* Something. A sentence, then only "me" is left of it, and that is pulled into one line until it is the logo. The rest of the name comes out around it. */
 const Me = (() => {
-  const INKS = [[255, 180, 46], [255, 127, 80], [255, 77, 141], [177, 138, 255], [46, 191, 255], [53, 221, 127]], N = 240, SAYS = 'It remembers ', T = { me: .62, sink: 1.7, fly: 1.85, wild: 2.05, land: 3.3, rest: 3.38, end: 4.5 };
+  const INKS = [[255, 180, 46], [255, 127, 80], [255, 77, 141], [177, 138, 255], [46, 191, 255], [53, 221, 127]], N = 240, T = { sink: 1.7, fly: 1.85, wild: 2.05, land: 3.3, rest: 3.38, end: 4.5 };
   const LINE = 'M14 81C19 60 26 35 39 35C52 35 42 81 54 81C66 81 68 35 81 35C94 35 81 81 98 81C122 81 158 60 158 34C158 20 149 13 139 13C122 13 113 35 113 55C113 71 124 81 139 81C155 81 166 73 174 59';
   // The same two letters the plain way: an m, and an e. Between them there is nothing at first.
   const PLAIN = ['M20 81V38V54C20 42 28 37 36 37C46 37 50 43 50 54V81V54C50 42 58 37 66 37C76 37 80 43 80 54V81', 'M104 59H150C150 45 141 36 127 36C113 36 104 46 104 59C104 73 114 82 128 82C137 82 144 78 148 72'], CUT = .56;
@@ -67,13 +67,13 @@ const Me = (() => {
   const ink = x => { x = ((x % 6) + 6) % 6; const i = Math.floor(x); return css(blend(INKS[i], INKS[(i + 1) % 6], x - i)); }, slow = k => { k = clamp(k); return k < .5 ? 16 * k ** 5 : 1 - (2 - 2 * k) ** 5 / 2; };
   const spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.exp(-6.2 * k) * Math.cos(k * 7.6) * (1 - k);
   /** The line at a moment. The two letters are pulled straight, one loop runs through, and it springs into the logo. */
-  function shape(t) {
+  function shape(t, straight) {
     if (!A) load(); const k = clamp((t - T.wild) / (T.land - T.wild)); return A.map((a, i) => {
-      const u = i / (N - 1), out = soft((k - u * .16) / .24), run = mix(-.2, 1.2, soft((k - .1) / .62)), turn = TAU * soft((u - run) / .34 + .5), back = spring((k - .44 - u * .22) / .34), b = B[i];
+      const u = i / (N - 1), out = straight ? 1 : soft((k - u * .16) / .24), run = mix(-.2, 1.2, soft((k - .1) / .62)), turn = TAU * soft((u - run) / .34 + .5), back = spring((k - .44 - u * .22) / .34), b = B[i];
       const X = mix(-122, 122, u) + Math.sin(turn) * 32, Y = -14 - (1 - Math.cos(turn)) * 32, x = mix(a[0], X, out), y = mix(a[1], Y, out); return [mix(x, b[0], back), mix(y, b[1], back)];
     });
   }
-  return { T, SAYS, INKS, ink, shape, first, gap, slow, after: t => soft((t - T.land) / 1.1) };
+  return { T, INKS, ink, shape, first, gap, slow, after: t => soft((t - T.land) / 1.1) };
 })();
 
 /* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
@@ -201,24 +201,26 @@ return function (el, L, alone) {
   }
   /** The sentence, the line, and the name around it. */
   function reveal(app, dt, s) {
-    const t = app.play, { T, SAYS } = Me, S = app.size / 100, { base } = app, q = app.thick * S, mid = app.letters.find(l => l.char === 'me'), land = R - s.gap; g.font = app.font; g.textAlign = 'center'; app.say.style.opacity = soft((t - T.rest - .5) / .6);
-    const pen = measure.pen; pen.font = app.font; const at = [...SAYS].map(c => pen.measureText(c).width), plain = at.reduce((a, b) => a + b, 0), all = plain + 150 * app.thick, small = Math.min(S, (phone ? W * .84 : W * .66) / all), k = small / S;
+    const t = app.play, { T } = Me, S = app.size / 100, { base } = app, q = app.thick * S, mid = app.letters.find(l => l.char === 'me'), land = R - s.gap; g.font = app.font; g.textAlign = 'center'; app.say.style.opacity = soft((t - T.rest - .5) / .6);
+    const pen = measure.pen; pen.font = app.font; const [before, after] = L.remembers.split('{}').map(cut), has = !!after, fat = app.thick * 1.117, wide = 150 * fat, letters = []; let x = 0, when = .12;
+    for (const c of before) { const w = pen.measureText(c).width; letters.push([c, x + w / 2, when]); x += w; when += .036; } const from = has ? when : 2, mine = x + 84 * fat; if (has) { x += wide; when += .3; for (const c of after) { const w = pen.measureText(c).width; letters.push([c, x + w / 2, when]); x += w; when += .036; } }
+    const all = x, small = Math.min(S, (phone ? W * .84 : W * .66) / all, s.horizon * .5 / 100), k = small / S * 1.117, hang = Math.max(0, Math.max(...letters.map(([c]) => pen.measureText(c).actualBoundingBoxDescent)) - 3) * small;
     const above = () => { g.beginPath(); g.rect(-2 * R, -2 * R, 4 * R, 4 * R); g.arc(0, 0, land, 0, TAU); g.clip('evenodd'); };
     // The sentence is typed, and later sinks behind the horizon.
-    if (t < T.fly + .7) { let x = -all / 2; g.save(); above(); g.fillStyle = '#000'; [...SAYS].forEach((c, i) => { const a = (x + at[i] / 2) * small / R; x += at[i]; const born = pop((t - .12 - i * .036) * 6), gone = clamp((t - T.sink - i * .014) / .42) ** 2; if (t < .12 + i * .036 || gone >= 1) return; g.save(); g.rotate(a + gone * (i % 2 ? .02 : -.02)); g.translate(0, -base + ((1 - born) * 40 + gone * 120) * small); g.rotate(gone * (i % 2 ? .5 : -.5)); g.scale(small, small); g.fillText(c, 0, 0); g.restore(); }); g.restore(); }
-    if (t < T.me) { const typed = Math.max(0, Math.min(SAYS.length, Math.floor((t - .12) / .036) + 1)), a = (-all / 2 + at.slice(0, typed).reduce((x, y) => x + y, 0) + 8) * small / R; g.save(); g.rotate(a); g.fillStyle = Me.ink(4); g.beginPath(); g.roundRect(-3.5 * small, -base - 74 * small, 7 * small, 82 * small, 3.5 * small); g.fill(); g.restore(); }
+    if (t < T.fly + .9) { g.save(); above(); g.fillStyle = '#000'; letters.forEach(([c, x, when], i) => { const a = (x - all / 2) * small / R, born = pop((t - when) * 6), gone = clamp((t - T.sink - i * .014) / .42) ** 2; if (t < when || gone >= 1) return; g.save(); g.rotate(a + gone * (i % 2 ? .02 : -.02)); g.translate(0, -base - hang + ((1 - born) * 40 + gone * 160) * small); g.rotate(gone * (i % 2 ? .5 : -.5)); g.scale(small, small); g.fillText(c, 0, 0); g.restore(); }); g.restore(); }
+    if (t < when + .1) { const last = letters.findLast(l => l[2] <= t), next = letters.find(l => l[2] > t), at = !last ? 0 : !next ? all : has && t >= from && t < from + .4 && last[2] < from ? mine + mix(-84, 62, (t - from) / .4) * fat : last[1] + pen.measureText(last[0]).width / 2; g.save(); g.rotate((at + 8 - all / 2) * small / R); g.fillStyle = '#000'; g.beginPath(); g.roundRect(-3 * small, -base - hang - 74 * small, 6 * small, 82 * small, 3 * small); g.fill(); g.restore(); }
     // So, and thing. The g stands on the ground like the others, it doesn't hang into it.
     const order = [1, 0, 9, 0, 1, 2, 3, 4]; app.letters.forEach((one, i) => {
       if (one === mid) return; const a = one.a + app.shift, near = s.hand ? Math.exp(-(((s.hand.angle - a) * R / app.size) ** 2) * 5) : 0, born = pop((t - T.rest - order[i] * .075) * 2.7); if (t < T.rest + order[i] * .075) return; one.v += ((near - one.up) * 210 - one.v * 15) * dt; one.up += one.v * dt;
       g.save(); if (t < T.end) above(); g.rotate(a); g.translate(0, -base - (one.char === 'g' ? app.hang : 0) - (one.up * 7 - (1 - born) * 105) * S); g.scale(S, S); g.fillStyle = '#000'; g.fillText(one.char, 0, 0); g.restore();
     });
-    // "me": at the end of the sentence, then big in the middle, then where it belongs.
-    if (t > T.me) {
-      const slot = mid.a + app.shift, start = (all / 2 - 75 * app.thick) * small / R, big = Math.min(2.1, s.horizon * .7 / (84 * q), W * .62 / (176 * q)), one = when => { const f = Me.slow((when - T.fly) / .62), l = clamp((when - T.land) / .55), e = l ? 1 + 2.2 * (l - 1) ** 3 + 1.2 * (l - 1) ** 2 : 0; return { a: mix(mix(start, 0, f), slot, e), k: mix(mix(k, big, f), 1, e), lift: 0 }; };
+    // "me": where it is in the sentence, then big in the middle, then where it belongs.
+    if (t > from) {
+      const slot = mid.a + app.shift, start = has ? (mine - all / 2) * small / R : 0, big = Math.min(2.1, s.horizon * .7 / (84 * q), W * .62 / (176 * q)), one = when => { const f = Me.slow((when - T.fly) / .62), l = clamp((when - T.land) / .55), e = l ? 1 + 2.2 * (l - 1) ** 3 + 1.2 * (l - 1) ** 2 : 0; return { a: mix(mix(start, 0, f), slot, e), k: mix(mix(k, big, f), 1, e), lift: has ? hang * (1 - f) : 0 }; };
       const near = s.hand ? Math.exp(-(((s.hand.angle - slot) * R / app.size) ** 2) * 2) : 0; mid.v += ((near - mid.up) * 210 - mid.v * 15) * dt; mid.up += mid.v * dt;
       const line = (when, color) => {
-        const { a, k: z } = one(when), pts = Me.shape(when), size = q * z, shown = Math.ceil(clamp((when - T.me) / .5) * pts.length), put = ([x, y]) => { const r = base - y * size + mid.up * 7 * S, b = a + x * size / R; return [Math.sin(b) * r, -Math.cos(b) * r]; };
-        g.beginPath(); let open = false; for (let i = 0; i < shown; i++) { if (when < T.wild && i >= Me.first && i < Me.first + Me.gap) { open = false; continue; } const p = put(pts[i]); open ? g.lineTo(...p) : g.moveTo(...p); open = true; } g.lineWidth = mix(11.5, 16, soft((when - T.fly) / .9)) * size; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke();
+        const { a, k: z, lift } = one(when), pts = Me.shape(when, !has), size = q * z, shown = Math.ceil(clamp((when - from) / (has ? .4 : .3)) * pts.length), put = ([x, y]) => { const r = base + lift - y * size + mid.up * 7 * S, b = a + x * size / R; return [Math.sin(b) * r, -Math.cos(b) * r]; };
+        g.beginPath(); let open = false; for (let i = 0; i < shown; i++) { if (has && when < T.wild && i >= Me.first && i < Me.first + Me.gap) { open = false; continue; } const p = put(pts[i]); open ? g.lineTo(...p) : g.moveTo(...p); open = true; } g.lineWidth = mix(11.5, 16, soft((when - T.fly) / .9)) * size; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = color; g.stroke();
       };
       line(t, '#000');
     }

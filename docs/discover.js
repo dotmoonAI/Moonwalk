@@ -1,5 +1,5 @@
 /* Discover. A world so big that you only see its horizon, and a name that walks over it. You scroll, it turns, and the next
-   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, and for the next one, the office where it is made. */
+   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, and for the next one, the office where it is made. */
 const Discover = (() => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
@@ -71,6 +71,13 @@ const WORLDS = [
       const n = s.phone ? 5 : 7, wide = 2 * half * R / n; for (let i = 0; i < n; i++) { const a = mix(-half, half, (i + .5) / n) * .92, near = s.hand ? Math.exp(-(((s.hand.angle - a) * R / wide) ** 2) * 1.6) : 0, lift = s.lift[i] = mix(s.lift[i] ?? 0, near, .14), tall = edge * Math.min(1, .56 + .16 * Math.sin(Math.abs(i - (n - 1) / 2) * 2.2 + 1) + .04 * Math.sin(s.t * .9 + i * 1.7) + .4 * lift), w = wide * .94, c = HUES[(s.hue + 1 + i) % HUES.length], q = Math.min(16, w * .1); g.save(); g.rotate(a); g.translate(0, -front - tall); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-w / 2, 0, w, tall + edge, q); g.fill(); g.fillStyle = css(lch(sunny(c) ? .84 : .74, .16, c)); g.beginPath(); g.roundRect(-w / 2 + q * .6, q * .6, w - q * 1.2, tall + edge - q * 1.2, q * .6); g.fill(); g.restore(); }
       g.fillStyle = css(blend(base, [255, 255, 255], .3)); sheet(front, -half, half); g.fill(); g.strokeStyle = '#ffffffa0'; g.lineWidth = 2; g.stroke();
     } },
+  { key: 'something', weight: 650, ink: '#000', sky: () => '#fff',
+    // Its horizon is one line, and now and then the line starts to write.
+    ground(g, s) {
+      const { R, H, half } = s, big = H * (s.phone ? .027 : .037), r0 = R - s.gap * 1.6, pitch = big * 2.35 / R, n = Math.ceil(2 * half / pitch * 22), walk = still ? .16 : Math.sin(s.t * .23) * half * .62, wide = half * .26, spots = [[walk, wide, 1]]; if (s.hand) spots.push([s.hand.angle, pitch * 1.7, 1]);
+      g.beginPath(); for (let i = 0; i <= n; i++) { const a = -half + 2 * half * i / n, turn = a / pitch * TAU, size = big * Math.min(1, spots.reduce((all, [at, w, k]) => all + k * Math.exp(-(((a - at) / w) ** 4)), 0)) * (.82 + .18 * Math.sin(a * 37)), b = a + size * Math.sin(turn) * 1.12 / R, r = r0 - size * (1 - Math.cos(turn)); g.lineTo(Math.sin(b) * r, -Math.cos(b) * r); }
+      g.strokeStyle = '#000'; g.lineWidth = Math.max(5, H * .0105); g.lineCap = g.lineJoin = 'round'; g.stroke();
+    } },
   { key: 'next', weight: 600, ink: '#fff', outline: true, sky: () => '#1c1e24',
     // Nobody knows yet what it is. They are already building it.
     ground(g, s) {
@@ -87,8 +94,8 @@ const WORLDS = [
 
 return function (el, L) {
   const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
-  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', next: L.next };
-  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>Windows</small>`, next: '' };
+  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', next: L.next };
+  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>Windows</small>`, something: `<small>${L.soon}</small>`, next: '' };
   const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
   const mark = new Path2D(), moonPart = new Path2D(LOGO.moon); mark.addPath(moonPart); for (const [x, y, r] of LOGO.dots) { mark.moveTo(x + r, y); mark.arc(x, y, r, 0, TAU); }
   /** The logo in one color and one piece, so that it can be see-through. */
@@ -110,7 +117,7 @@ return function (el, L) {
         else if (shape.bar !== undefined) { one.from = shape.bar; one.to = shape.bar + 15; one.at = shape.bar + 7.5; one.tall = 76; }
         else { const all = shape.flatMap(line => line.filter((_, i) => i % 4 === 0)); one.from = Math.min(...all); one.to = Math.max(...all); one.at = (one.from + one.to) / 2; }
       }
-      const left = Math.min(...app.letters.map(l => l.from)), right = Math.max(...app.letters.map(l => l.to)), middle = (left + right) / 2, high = app.i === 3 ? 74 : 78;
+      const left = Math.min(...app.letters.map(l => l.from)), right = Math.max(...app.letters.map(l => l.to)), middle = (left + right) / 2, high = app.key === 'next' ? 74 : 78;
       // One half of a name is often heavier than the other (a wide M, a thin k). The letters give way a little, until both weigh the same.
       const L = (right - left) / 2; let mass = 0, pull = 0; for (const one of app.letters) { let area = 0; if (!one.shape || one.shape.bar !== undefined) area = (one.to - one.from) * (one.shape ? 70 : 40); else { for (const line of one.shape) for (let i = 0, n = line.length; i < n - 4; i += 4) area += (line[i] * line[i + 5] - line[i + 4] * line[i + 1]) / 2; area = Math.abs(area); } mass += area; pull += area * (one.at - middle); }
       const give = clamp(-pull / mass * .8, -.07 * L, .07 * L), even = x => x + give * (1 - ((x - middle) / L) ** 2); for (const one of app.letters) one.at = even(one.at);
@@ -150,7 +157,7 @@ return function (el, L) {
       const size = phone ? 40 : 54, side = Math.max(20, Math.min(72, W * .044)); g.save(); g.rotate(-turn); g.translate(W - side - size / 2 - x0, side * (phone ? 1.1 : .62) + size / 2 - y); g.globalAlpha = .42 * soft(rise * 3 - 2); g.drawImage(app.mark ??= stamp(app.ink), -size / 2, -size / 2, size, size); g.restore();
       name(app, dt, scene.hand, rise); g.restore();
     }
-    write(apps[1]); if (at > .4 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
+    write(apps[1]); if (at > 1.4 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
   }
   /** The name stands on the horizon, letter by letter. */
   function name(app, dt, hand, rise) {
@@ -163,6 +170,7 @@ return function (el, L) {
       g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S);
       if (one.path) g.fill(one.path);
       else if (one.shape) { const t = clock * (bar ? 6.1 : 5.2) + bar * 2, live = .5 + .5 * Math.sin(t) * Math.sin(t * .37 + bar), h = (bar ? 60 + 16 * live : 76 - 18 * live) * S; bar++; g.beginPath(); g.roundRect(-7.5 * S, -base - h, 15 * S, h, 7.5 * S); g.fill(); }
+      else if (!app.outline) { g.translate(0, -base); g.scale(S, S); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeText(one.char, 0, 0); g.fillText(one.char, 0, 0); }
       else { g.translate(0, -base); g.scale(S, S); g.lineWidth = 3.4; g.strokeText(one.char, 0, 0); g.fillStyle = '#1c1e24'; g.fillText(one.char, 0, 0); }
       g.restore();
     });
@@ -177,7 +185,7 @@ return function (el, L) {
   let grip = null; const front = () => Math.round(place());
   hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || T < .9) return; grip = { x: e.clientX, id: e.pointerId, top: scrollY, at: front(), moved: 0 }; });
   addEventListener('pointermove', e => { if (!grip || e.pointerId !== grip.id) return; grip.moved = e.clientX - grip.x; if (!grip.held && Math.abs(grip.moved) > 8) { grip.held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } } if (grip.held && !still) scrollTo({ top: grip.top - grip.moved / (W * .9) * (el.offsetHeight - H) / LONG, behavior: 'instant' }); });
-  const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === 3) office?.poke(clock); if (at === 1) wrote = clock; wake(); } };
+  const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === 4) office?.poke(clock); if (at === 1) wrote = clock; wake(); } };
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
   hall.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const b = hall.getBoundingClientRect(); hand = { x: e.clientX - b.left, y: e.clientY - b.top }; }); hall.addEventListener('pointerleave', () => { hand = null; });
   let pushed = 0, lately = 0; hall.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); if (e.timeStamp - lately > 180) pushed = 0; lately = e.timeStamp; if (pushed === null) return; pushed += e.deltaX; if (Math.abs(pushed) > 60) { seek(front() + Math.sign(pushed)); pushed = null; } }, { passive: false });

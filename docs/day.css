@@ -1,0 +1,8 @@
+@font-face{font-family:"Hanken Grotesk";src:url(/hanken.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"Hanken Grotesk";src:url(/hanken-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF}
+*{box-sizing:border-box;margin:0} html,body{height:100%;overflow:hidden;overscroll-behavior:none} body{font-family:"Hanken Grotesk",system-ui,sans-serif;font-weight:600;-webkit-font-smoothing:antialiased;background:var(--sky)} a{color:inherit;text-decoration:none}
+main{position:fixed;inset:0;color:var(--text);cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent} canvas{position:absolute;inset:0;width:100%;height:100%} h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.home{position:absolute;left:clamp(16px,2.6vw,40px);top:22px;width:48px;height:48px;display:grid;place-items:center} .home svg{width:34px;height:34px;fill:currentColor;stroke:currentColor;overflow:visible}
+/* What there is to read is up in the sky, out of everybody's way. */
+#when,#what{position:absolute;top:27px;font-size:clamp(15px,1.4vw,21px);line-height:1.24;letter-spacing:-.022em} #when{left:calc(clamp(16px,2.6vw,40px) + 62px)} #what{right:clamp(20px,3vw,46px);text-align:right;max-width:42vw;text-wrap:balance} #when>*,#what>*{display:block} #what a{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+:focus-visible{outline:3px solid currentColor;outline-offset:5px;border-radius:6px}

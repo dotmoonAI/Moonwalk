@@ -2,6 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://dotmoon.vercel.app/</loc></url>
   <url><loc>https://dotmoon.vercel.app/discover</loc></url>
+  <url><loc>https://dotmoon.vercel.app/appoftheday</loc></url>
   <url><loc>https://dotmoon.vercel.app/moonwalk</loc></url>
   <url><loc>https://dotmoon.vercel.app/something</loc></url>
   <url><loc>https://dotmoon.vercel.app/snapsack</loc></url>

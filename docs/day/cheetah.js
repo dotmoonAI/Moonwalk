@@ -59,8 +59,8 @@ const Cheetah = (() => {
   };
 })();
 /** What catches fire when it doesn't stop: flames behind the paws, and prints that go on burning. All of it in the measure of the cheetah. heat: 0 is none, and there is no most. */
-Cheetah.fire = () => {
-  const TAU = Math.PI * 2, INKS = [['#e8321a', 1, 1], ['#ff9a1f', .7, .74], ['#ffe97a', .38, .46]]; let trails = [], sparks = [], prints = [], due = 0, clock = 0;
+Cheetah.fire = (dice = Math.random) => {
+  const TAU = Math.PI * 2, INKS = [['#e8321a', 1, 1], ['#ff7a1a', .76, .8], ['#fff2b0', .4, .5]]; let trails = [], sparks = [], prints = [], due = 0, clock = 0;
   const lick = (g, x, y, r, a, long) => { const c = Math.cos(a), s = Math.sin(a); g.moveTo(x + c * long, y + s * long); g.quadraticCurveTo(x + c * r * .9 - s * r * 1.05, y + s * r * .9 + c * r * 1.05, x - s * r, y + c * r); g.arc(x, y, r, a + TAU / 4, a - TAU / 4); g.quadraticCurveTo(x + c * r * .9 + s * r * 1.05, y + s * r * .9 - c * r * 1.05, x + c * long, y + s * long); };
   /** One tongue: round where it burns, and torn into points on its way back. */
   function tongue(g, x, t, k, till) {
@@ -73,7 +73,7 @@ Cheetah.fire = () => {
       clock += h; for (const p of prints) { p.a += h; if (p.live) [p.x, p.y] = p.live(); } prints = prints.filter(p => p.a < 1.1); for (const b of sparks) { b.a += h; b.x += b.vx * h; b.y += b.vy * h; } sparks = sparks.filter(b => b.a < b.life); if (heat <= 0) { trails = []; return; }
       const big = Math.min(1, heat) ** .6 * (1 + .4 * Math.log(1 + heat)), wind = 190 + 230 * Math.log(1 + heat * 2), life = .16 + .13 * Math.min(1, heat) + .05 * Math.log(1 + heat), from = cat.feet.map(f => [f.paw[0] - 1, f.paw[1] - 5, 1]); if (heat > 1.6) { const k = Math.min(1, heat - 1.6), n = cat.now; from.push([n.hip[0] - 20, n.hip[1] - 10, k * 1.25], [n.back[0], n.back[1] - 13, k * .95], [n.chest[0] - 6, n.chest[1] - 15, k * .8]); }
       from.forEach(([x, y, k], i) => { const t = trails[i] ??= { s: i * .37, x: x - cat.x, y, dots: [] }, late = 1 - .0001 ** h; t.r = 9.5 * big * k; t.x += (x - cat.x - t.x) * late; t.y += (y - t.y) * late; const lagX = (t.x + cat.x - x) * .35, lagY = (t.y - y) * .8; t.dots = Array.from({ length: 16 }, (_, j) => { const f = j / 15, a = f * life; return { x: x - cat.x - wind * a * (1 + a) + lagX * f, y: y - 60 * a + lagY * f + Math.sin(clock * 19 + i * 2.1 - f * 6) * 5.500 * big * f }; }); });
-      due += h * (7 + 5 * Math.min(4, heat)); while (due > 1) { due--; const [x, y, k] = from[Math.floor(Math.random() * from.length)]; sparks.push({ x: x - cat.x - 20, y: y - 6, vx: -wind * (1 + .7 * Math.random()), vy: -30 - 120 * Math.random(), r: (1.6 + 2.2 * Math.random()) * big * k, a: 0, life: .35 + .3 * Math.random() }); }
+      due += h * (7 + 5 * Math.min(4, heat)); while (due > 1) { due--; const [x, y, k] = from[Math.floor(dice() * from.length)]; sparks.push({ x: x - cat.x - 20, y: y - 6, vx: -wind * (1 + .7 * dice()), vy: -30 - 120 * dice(), r: (1.6 + 2.2 * dice()) * big * k, a: 0, life: .35 + .3 * dice() }); }
     },
     /** First what burns behind the legs, then what burns before them. */
     draw(g, cat) { for (const [ink, k, till] of INKS) { g.fillStyle = ink; g.beginPath(); for (const p of prints) { const q = Math.min(1, p.a * 12) * (1 - (p.a / 1.1) ** 2); for (const [o, s] of [[-9, .62], [0, 1], [9, .7]]) lick(g, p.x + o, p.y - 3 * k, 5.4 * q * k * s + .2, -TAU / 4 + Math.sin(clock * 13 + p.x + o) * .22 - .12, p.h * q * k * s + 1); } g.fill('nonzero'); for (const t of trails) { g.beginPath(); tongue(g, cat.x, t, k, till); g.fill('nonzero'); } if (k > .5) { g.beginPath(); for (const b of sparks) { const r = b.r * (1 - b.a / b.life) * k; if (r > .2) lick(g, cat.x + b.x, b.y, r, Math.atan2(b.vy, b.vx), r * 3); } g.fill('nonzero'); } } },

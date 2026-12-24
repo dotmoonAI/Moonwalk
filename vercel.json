@@ -54,6 +54,30 @@
     {
       "source": "/Manilla/:path*",
       "destination": "https://dotmoon-manilla.vercel.app/manilla/:path*"
+    },
+    {
+      "source": "/something",
+      "destination": "https://dotmoon-something.vercel.app/something"
+    },
+    {
+      "source": "/something/",
+      "destination": "https://dotmoon-something.vercel.app/something"
+    },
+    {
+      "source": "/something/:path*",
+      "destination": "https://dotmoon-something.vercel.app/something/:path*"
+    },
+    {
+      "source": "/Something",
+      "destination": "https://dotmoon-something.vercel.app/something"
+    },
+    {
+      "source": "/Something/",
+      "destination": "https://dotmoon-something.vercel.app/something"
+    },
+    {
+      "source": "/Something/:path*",
+      "destination": "https://dotmoon-something.vercel.app/something/:path*"
     }
   ]
 }

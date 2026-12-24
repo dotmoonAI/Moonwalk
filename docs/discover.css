@@ -19,9 +19,9 @@
 #discover [data-app=pallow] .way{background:#000;color:#fff} #discover .way>i{display:flex;align-items:flex-end;gap:4px;height:20px} #discover .way>i::before,#discover .way>i::after{content:"";width:5px;height:20px;border-radius:3px;background:#fff;transform-origin:50% 100%;animation:talk .8s ease-in-out infinite alternate} #discover .way>i::after{height:12px;animation-delay:-.5s} @keyframes talk{to{transform:scaleY(.5)}}
 #discover [data-app=next]{justify-content:flex-end;text-shadow:0 0 18px #000,0 1px 3px #000}
 /* Something: black on white, white on black, and one line. */
-#discover [data-app=something]{color:#fff}
+#discover [data-app=something]{color:#fff} #discover [data-app=something] .way{background:#fff;color:#000;border-radius:24px;corner-shape:squircle}
 /* Manilla: a label on a folder. */
 #discover [data-app=manilla]{color:#261900} #discover [data-app=manilla] .way{background:#fff;border-radius:3px 15px 15px 15px;height:60px;margin-top:46px} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
-@media (hover:hover){#discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
+@media (hover:hover){#discover [data-app=something] a.way:hover{background:#dcdcdc} #discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
 @media (prefers-reduced-motion:reduce){#discover{height:100svh}}
 @media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important}}

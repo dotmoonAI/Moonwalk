@@ -141,7 +141,7 @@ return function (el, L, alone) {
       // One half of a name is often heavier than the other (a wide M, a thin k). The letters give way a little, until both weigh the same.
       const L = (right - left) / 2; let mass = 0, pull = 0; for (const one of app.letters) { let area = 0; if (!one.shape || one.shape.bar !== undefined) area = (one.to - one.from) * (one.shape ? 70 : 40); else { for (const line of one.shape) for (let i = 0, n = line.length; i < n - 4; i += 4) area += (line[i] * line[i + 5] - line[i + 4] * line[i + 1]) / 2; area = Math.abs(area); } mass += area; pull += area * (one.at - middle); }
       const give = clamp(-pull / mass * .8, -.07 * L, .07 * L), even = x => x + give * (1 - ((x - middle) / L) ** 2); for (const one of app.letters) one.at = even(one.at);
-      app.size = Math.min(2 * Math.asin(clamp(W * (phone ? .45 : .405) / R)) * R / (right - left) * 100, H * (phone ? .15 : .34), horizon * .86 / high * 100); const S = app.size / 100, base = R + app.size * (app.i ? .025 : -.015);
+      app.size = Math.min(2 * Math.asin(clamp(W * (phone ? .45 : .405) / R)) * R / (right - left) * 100, H * (phone ? .15 : .34), horizon * .86 / high * 100); const S = app.size / 100, base = R + app.size * (app.i ? .025 : -.015); app.hang = pen.measureText('g').actualBoundingBoxDescent * S * .94;
       // Each letter bends with the world. What counts for the middle is the ink that you see, at its foot and at its widest.
       let low = 0, far = 0; const see = (a, r) => { low = Math.min(low, Math.sin(a) * r); far = Math.max(far, Math.sin(a) * r); };
       for (const one of app.letters) {
@@ -203,10 +203,10 @@ return function (el, L, alone) {
     // The sentence is typed, and later sinks behind the horizon.
     if (t < T.fly + .7) { let x = -all / 2; g.save(); above(); g.fillStyle = '#000'; [...SAYS].forEach((c, i) => { const a = (x + at[i] / 2) * small / R; x += at[i]; const born = pop((t - .12 - i * .036) * 6), gone = clamp((t - T.sink - i * .014) / .42) ** 2; if (t < .12 + i * .036 || gone >= 1) return; g.save(); g.rotate(a + gone * (i % 2 ? .02 : -.02)); g.translate(0, -base + ((1 - born) * 40 + gone * 120) * small); g.rotate(gone * (i % 2 ? .5 : -.5)); g.scale(small, small); g.fillText(c, 0, 0); g.restore(); }); g.restore(); }
     if (t < T.me) { const typed = Math.max(0, Math.min(SAYS.length, Math.floor((t - .12) / .036) + 1)), a = (-all / 2 + at.slice(0, typed).reduce((x, y) => x + y, 0) + 8) * small / R; g.save(); g.rotate(a); g.fillStyle = Me.ink(4); g.beginPath(); g.roundRect(-3.5 * small, -base - 74 * small, 7 * small, 82 * small, 3.5 * small); g.fill(); g.restore(); }
-    // So, and thing.
+    // So, and thing. The g stands on the ground like the others, it doesn't hang into it.
     const order = [1, 0, 9, 0, 1, 2, 3, 4]; app.letters.forEach((one, i) => {
       if (one === mid) return; const a = one.a + app.shift, near = s.hand ? Math.exp(-(((s.hand.angle - a) * R / app.size) ** 2) * 5) : 0, born = pop((t - T.rest - order[i] * .075) * 2.7); if (t < T.rest + order[i] * .075) return; one.v += ((near - one.up) * 210 - one.v * 15) * dt; one.up += one.v * dt;
-      for (const [ink, there] of [['#000', 1], ['#fff', soft((t - T.end + .5) / .5)]]) { if (!there) continue; g.save(); if (ink === '#000') above(); else { g.beginPath(); g.arc(0, 0, land, 0, TAU); g.clip(); } g.globalAlpha = there; g.rotate(a); g.translate(0, -base - (one.up * 7 - (1 - born) * 105) * S); g.scale(S, S); g.fillStyle = ink; g.fillText(one.char, 0, 0); g.restore(); }
+      g.save(); if (t < T.end) above(); g.rotate(a); g.translate(0, -base - (one.char === 'g' ? app.hang : 0) - (one.up * 7 - (1 - born) * 105) * S); g.scale(S, S); g.fillStyle = '#000'; g.fillText(one.char, 0, 0); g.restore();
     });
     // "me": at the end of the sentence, then big in the middle, then where it belongs.
     if (t > T.me) {

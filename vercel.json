@@ -78,6 +78,30 @@
     {
       "source": "/Something/:path*",
       "destination": "https://dotmoon-something.vercel.app/something/:path*"
+    },
+    {
+      "source": "/snapsack",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack"
+    },
+    {
+      "source": "/snapsack/",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack"
+    },
+    {
+      "source": "/snapsack/:path*",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack/:path*"
+    },
+    {
+      "source": "/Snapsack",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack"
+    },
+    {
+      "source": "/Snapsack/",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack"
+    },
+    {
+      "source": "/Snapsack/:path*",
+      "destination": "https://dotmoon-snapsack.vercel.app/snapsack/:path*"
     }
   ]
 }

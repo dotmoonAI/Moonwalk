@@ -1,6 +1,6 @@
 /* The hall is as tall as the screen gets once a phone's browser has put its bar away; what you read stays above that bar. */
 /* Discover: a huge world comes up from below, and a name walks over its horizon. Scroll, and it turns to the next one. */
-#discover{position:relative;height:620svh;margin-top:clamp(60px,12vh,140px)}
+#discover{position:relative;height:736svh;margin-top:clamp(60px,12vh,140px)}
 #discover .hall{position:sticky;top:0;height:100vh;height:100lvh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
 #discover .hall.held{cursor:grabbing} #discover .held .say{pointer-events:none}
 #discover canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -20,8 +20,10 @@
 #discover [data-app=next]{justify-content:flex-end;text-shadow:0 0 18px #000,0 1px 3px #000}
 /* Something: black on white, white on black, and one line. */
 #discover [data-app=something]{color:#fff} #discover [data-app=something] .way{background:#fff;color:#000;border-radius:24px;corner-shape:squircle}
+/* Snapsack: white on the dark cloth. */
+#discover [data-app=snapsack]{color:#fff} #discover [data-app=snapsack] p{max-width:11em;font-size:clamp(23px,2.5vw,40px);letter-spacing:-.035em} #discover [data-app=snapsack] .way{background:#fff;color:#291d13;padding-left:26px} #discover [data-app=snapsack] .way svg{width:28px;height:28px}
 /* Manilla: a label on a folder. */
 #discover [data-app=manilla]{color:#261900} #discover [data-app=manilla] .way{background:#fff;border-radius:3px 15px 15px 15px;height:60px;margin-top:46px} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
-@media (hover:hover){#discover [data-app=something] a.way:hover{background:#dcdcdc} #discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
+@media (hover:hover){#discover [data-app=something] a.way:hover{background:#dcdcdc} #discover [data-app=snapsack] a.way:hover{background:#ffe3d6} #discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
 @media (prefers-reduced-motion:reduce){#discover{height:100svh}}
 @media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important}}

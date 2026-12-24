@@ -1,5 +1,5 @@
 /* Discover. A world so big that you only see its horizon, and a name that walks over it. You scroll, it turns, and the next
-   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, and for the next one, the office where it is made. */
+   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, a sack for Snapsack, and for the next one, the office where it is made. */
 const Discover = (() => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
@@ -76,6 +76,40 @@ const Me = (() => {
   return { T, INKS, ink, shape, first, gap, slow, after: t => soft((t - T.land) / 1.1) };
 })();
 
+/* Snapsack. The world is a sack: a dark rim of cloth, a string through it, and a bow. Screenshots jump out of it and fall back in. */
+const Sack = (() => {
+  const CARDS = ['#8fd5ff', '#9fb0ff', '#ffd166', '#7be3b1', '#ffb3cc'], N = 61, y = new Float32Array(N), v = new Float32Array(N), bow = { a: 0, v: 0 };
+  // Where the folds are, on a sack 1140 big: from, how it bends, to.
+  const FOLDS = [[90, 566, 145, 598, 180, 650], [297, 450, 299, 545, 337, 618], [526, 381, 556, 432, 566, 487], [850, 371, 812, 432, 808, 505], [1202, 476, 1195, 575, 1146, 660], [1420, 620, 1368, 648, 1327, 698]]; let cards = [], next = .2, side = 0;
+  const at = (a, half) => clamp((a / half + 1) / 2) * (N - 1), wave = (a, half) => { const p = at(a, half), i = Math.min(N - 2, Math.floor(p)), k = soft(p - i); return mix(y[i], y[i + 1], k); };
+  /** Something goes in (down) or out (up). */
+  const push = (a, power, half) => { const p = at(a, half); for (let i = 0; i < N; i++) v[i] += power * Math.exp(-(((i - p) / 2.6) ** 2)); bow.v += power * .0024; };
+  const toss = (seen, hot) => { side = (side + .382 + Math.random() * .1) % 1; const a = mix(-.8, .8, side) * seen, way = a > 0 ? -1 : 1; cards.push({ a, to: way * mix(.05, .2, Math.random()) * seen, t: 0, long: mix(1.45, 1.95, Math.random()) * (hot ? .92 : 1), high: mix(.5, 1, Math.random()), spin: way * mix(2.4, 5.4, Math.random()), from: mix(-.5, .5, Math.random()), ink: CARDS[cards.count = ((cards.count ?? 0) + 1) % 5] }); };
+  function step(dt, s) {
+    const seen = Math.min(s.half, Math.asin(clamp(s.W / 2 / s.R))), steps = Math.max(1, Math.ceil(dt / .008)), d = dt / steps;
+    for (let q = 0; q < steps; q++) { for (let i = 0; i < N; i++) v[i] += ((y[Math.max(0, i - 1)] + y[Math.min(N - 1, i + 1)] - 2 * y[i]) * 900 - y[i] * 130 - v[i] * 7.5) * d; for (let i = 0; i < N; i++) y[i] = clamp(y[i] + v[i] * d, -60, 60); bow.v += (-bow.a * 60 - bow.v * 3.2) * d; bow.a = clamp(bow.a + bow.v * d, -.9, .9); }
+    if (s.hand && Math.abs(s.hand.angle) < s.half) push(s.hand.angle, -260 * dt, s.half);
+    if (Math.abs(s.turn) < .5 && (next -= dt) < 0) { toss(seen); next = mix(.35, .75, Math.random()); }
+    for (const c of cards) { const was = c.t; c.t += dt / c.long; if (was === 0) push(c.a, -150, s.half); if (c.t >= .97 && was < .97) push(c.a + c.to, 190, s.half); } const { count } = cards; cards = cards.filter(c => c.t < 1); cards.count = count;
+  }
+  function draw(g, s) {
+    const { R, H, W, half, phone, t } = s, k = clamp(W / 1440, .62, 1.25), seen = Math.min(half, Math.asin(clamp(W / 2 / R))); if (!still) step(s.dt || 0, s);
+    const card = (a, r, turn, ink) => { const w = 92 * k * (phone ? 1.05 : 1), h = 60 * k * (phone ? 1.05 : 1), b = 5 * k; g.save(); g.rotate(a); g.translate(0, -r); g.rotate(turn); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-w / 2 - b, -h / 2 - b, w + 2 * b, h + 2 * b, 17 * k); g.fill(); g.fillStyle = ink; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 12 * k); g.fill(); g.fillStyle = '#ffffffb0'; g.beginPath(); g.roundRect(-w / 2 + 11 * k, -h / 2 + 11 * k, 21 * k, 8 * k, 4 * k); g.fill(); g.restore(); };
+    if (still) [[-.62, .5, 0], [-.2, 1.35, 1], [.24, 1.1, 2], [.66, .4, 3]].forEach(([a, up, i]) => card(a * seen, R + up * H * .13, a * .8, CARDS[i]));
+    else for (const c of cards) { const p = c.t, up = 4 * p * (1 - p); card(c.a + c.to * p, R - 60 * k + up * (60 * k + H * (phone ? .27 : .31) * c.high), c.from + c.spin * p, c.ink); }
+    // The cloth, and its folds.
+    g.fillStyle = '#291d13'; g.beginPath(); for (let i = 0; i <= 120; i++) { const a = mix(-half, half, i / 120) * 1.02, r = R - wave(a, half); g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); } g.lineTo(0, 0); g.closePath(); g.fill();
+    g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#3d2920'; g.lineWidth = 10 * Math.max(.7, k); for (const f of FOLDS) { const p = i => { const a = Math.atan2(f[i] - 720, 1451 - f[i + 1]) * (phone ? 1.05 * seen / .68 : 1), deep = (1140 - Math.hypot(f[i] - 720, 1451 - f[i + 1])) * (phone ? .74 : Math.max(.8, R / 1140)), r = R - deep - wave(a, half) * (i ? .45 : .8); return [Math.sin(a) * r, -Math.cos(a) * r]; }; g.beginPath(); g.moveTo(...p(0)); g.quadraticCurveTo(...p(2), ...p(4)); g.stroke(); }
+  }
+  /** The string runs a bit under the rim, never quite straight, and over the feet of the letters. On the right it is tied: one loop and two ends. */
+  function string(g, { R, W, half, phone, t }) {
+    const k = clamp(W / 1440, .62, 1.25), z = Math.max(.72, k), thread = a => { const r = R - (28 + 9 * Math.sin(a * 7.2 + 1.1 + Math.sin(t * .5) * .35) + 3.5 * Math.sin(t * .9 + a * 5)) * z - wave(a, half) * .82; return [Math.sin(a) * r, -Math.cos(a) * r]; }; g.strokeStyle = g.fillStyle = '#fe885a'; g.lineWidth = 13 * z; g.beginPath(); for (let i = 0; i <= 90; i++) g.lineTo(...thread(mix(-half, half, i / 90) * 1.02)); g.stroke();
+    const knot = Math.asin(clamp(W * (phone ? .25 : .226) / R)), [x, yy] = thread(knot), q = z * (phone ? .86 : 1), sway = Math.sin(t * 1.1) * .035, a = bow.a; g.save(); g.translate(x, yy); g.rotate(knot * .3); g.scale(q, q); g.lineWidth = 13;
+    const line = (turn, path) => { g.save(); g.rotate(turn); g.beginPath(); g.moveTo(0, 0); for (const c of path) g.bezierCurveTo(...c); g.stroke(); g.restore(); }; line(a * .5 + sway, [[58, -24, 134, 0, 128, 50], [122, 100, 62, 102, 36, 60], [24, 40, 12, 14, 0, 0]]); line(a * .9 - sway, [[-18, 24, -34, 54, -62, 74]]); line(a * 1.1 + sway * 1.4, [[16, 34, 34, 56, 32, 98]]); g.beginPath(); g.ellipse(0, 0, 17, 14, 0, 0, TAU); g.fill(); g.restore();
+  }
+  return { draw, string, wave, burst(s) { for (let i = 0; i < 7; i++) setTimeout(() => toss(s, true), i * 70); } };
+})();
+
 /* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
 const WORLDS = [
   { key: 'moonwalk', weight: 600, ink: '#fff' },
@@ -100,6 +134,7 @@ const WORLDS = [
       const from = Math.max(-half, head - long), to = Math.min(half, head); if (to > from) { g.strokeStyle = '#fff'; g.beginPath(); for (let j = 0; j <= n; j++) { const [a, r] = point(mix(from, to, j / n)); g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); } g.stroke(); }
       g.globalAlpha = 1;
     } },
+  { key: 'snapsack', weight: 700, ink: '#291d13', sky: () => '#fdd8c0', ground: (g, s) => Sack.draw(g, s) },
   { key: 'next', weight: 600, ink: '#fff', outline: true, sky: () => '#1c1e24',
     // Nobody knows yet what it is. They are already building it.
     ground(g, s) {
@@ -117,8 +152,8 @@ const WORLDS = [
 /** `alone` is for a page of its own: there is nothing to scroll there, somebody else opens a world and says how far it is up. */
 return function (el, L, alone) {
   const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
-  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', next: L.next };
-  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, next: '' };
+  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, snapsack: L.snapsack, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', snapsack: 'Snapsack', next: L.next };
+  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, snapsack: `<a class="way" href="/snapsack"><svg viewBox="22 14 210 220"><path fill-rule="evenodd" d="M151.95 83.5C156.47 86.15 161.58 87.42 166.5 89.33C177.88 93.76 187.95 99.53 197.5 107.26C213.18 119.94 222.54 137.67 225.16 157.5C230.22 195.74 211.1 219.66 173.5 224.74C158.31 226.79 142.78 225.81 127.5 225.81C99.77 225.81 54.17 229.13 37.05 201.5C33.07 195.07 31.17 187.86 29.83 180.5C27.42 167.26 28.63 153.08 33.29 140.5C41.37 118.69 59.36 101.67 80.5 92.27C89.98 88.06 104.15 86.66 110.16 77.5C96.78 63.09 84.71 82.49 75.5 72.92C73.1 70.43 71.88 66.91 72.63 63.5C75.03 52.58 92.33 50.04 101.5 51.14C108.78 52.02 115.06 55.9 121.5 58.17C129.11 44.21 139.95 33.34 154.5 26.71C200.17 5.9 221.23 53.03 189.5 72.67C178.13 79.71 165.03 81.82 151.95 83.5ZM143.18 62.5C150.84 63.31 179.83 59.49 182.83 50.5C183.56 48.33 183.06 46.65 182.83 44.5C170.15 36.2 150.41 52.5 143.18 62.5Z"/></svg><span>${L.meet.replace('Moonwalk', 'Snapsack')}</span></a><small>${L.free}</small>`, next: '' };
   const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
   const mark = new Path2D(), moonPart = new Path2D(LOGO.moon); mark.addPath(moonPart); for (const [x, y, r] of LOGO.dots) { mark.moveTo(x + r, y); mark.arc(x, y, r, 0, TAU); }
   /** The logo in one color and one piece, so that it can be see-through. */
@@ -145,7 +180,7 @@ return function (el, L, alone) {
       // One half of a name is often heavier than the other (a wide M, a thin k). The letters give way a little, until both weigh the same.
       const L = (right - left) / 2; let mass = 0, pull = 0; for (const one of app.letters) { let area = 0; if (!one.shape || one.shape.bar !== undefined) area = (one.to - one.from) * (one.shape ? 70 : 40); else { for (const line of one.shape) for (let i = 0, n = line.length; i < n - 4; i += 4) area += (line[i] * line[i + 5] - line[i + 4] * line[i + 1]) / 2; area = Math.abs(area); } mass += area; pull += area * (one.at - middle); }
       const give = clamp(-pull / mass * .8, -.07 * L, .07 * L), even = x => x + give * (1 - ((x - middle) / L) ** 2); for (const one of app.letters) one.at = even(one.at);
-      app.size = Math.min(2 * Math.asin(clamp(W * (phone ? .45 : .405) / R)) * R / (right - left) * 100, H * (phone ? .15 : .34), horizon * .86 / high * 100); const S = app.size / 100, base = R + app.size * (app.i ? .025 : -.015); app.hang = pen.measureText('g').actualBoundingBoxDescent * S * .94;
+      app.size = Math.min(2 * Math.asin(clamp(W * (phone ? .45 : .405) / R)) * R / (right - left) * 100, H * (phone ? .15 : .34), horizon * .86 / high * 100); const S = app.size / 100, base = R + app.size * (app.key === 'snapsack' ? -.02 : app.i ? .025 : -.015); app.hang = pen.measureText('g').actualBoundingBoxDescent * S * .94;
       // Each letter bends with the world. What counts for the middle is the ink that you see, at its foot and at its widest.
       let low = 0, far = 0; const see = (a, r) => { low = Math.min(low, Math.sin(a) * r); far = Math.max(far, Math.sin(a) * r); };
       for (const one of app.letters) {
@@ -179,9 +214,9 @@ return function (el, L, alone) {
       if (app.sky) { const far = Math.hypot(W, y) * 1.1, half = STEP / 2 + .001; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, -half - Math.PI / 2, half - Math.PI / 2); g.clip(); g.fillStyle = app.sky(scene); g.fillRect(-far, -far, 2 * far, 2 * far); app.ground(g, scene); }
       // DotMoon's logo stays in the corner while the worlds turn behind it, and each world gives it its own color.
       const size = phone ? 40 : 54, side = Math.max(20, Math.min(72, W * .044)); g.save(); g.rotate(-turn); g.translate(W - side - size / 2 - x0, side * (phone ? 1.1 : .62) + size / 2 - y); g.globalAlpha = .42 * soft(rise * 3 - 2); g.drawImage(app.mark ??= stamp(app.ink), -size / 2, -size / 2, size, size); g.restore();
-      if (app.key === 'something') reveal(app, dt, scene); else name(app, dt, scene.hand, rise); g.restore();
+      if (app.key === 'something') reveal(app, dt, scene); else name(app, dt, scene.hand, rise); if (app.key === 'snapsack') Sack.string(g, scene); g.restore();
     }
-    write(apps[1]); if (at > 1.4 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
+    write(apps[1]); if (at > LAST - 2.6 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
   }
   /** The name stands on the horizon, letter by letter. */
   function name(app, dt, hand, rise) {
@@ -191,9 +226,10 @@ return function (el, L, alone) {
       const since = clock - (office?.struck ?? -9) - Math.abs(a) * .5, hop = app.key === 'next' && since > 0 && since < .42 ? Math.sin(since / .42 * Math.PI) * 5 * Math.exp(-Math.abs(a) * 3) : 0, born = app.i && !alone ? 1 : pop(clamp((rise - .52) * 3.4 - i * .09)); if (born <= .01) return;
       g.save();
       if (born !== 1) { g.beginPath(); g.rect(-2 * R, -2 * R, 4 * R, 4 * R); g.arc(0, 0, base, 0, TAU); g.clip('evenodd'); }
-      g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S);
+      g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S + (app.key === 'snapsack' ? Sack.wave(a, STEP / 2) * .9 : 0));
       if (one.path) g.fill(one.path);
       else if (one.shape) { const t = clock * (bar ? 6.1 : 5.2) + bar * 2, live = .5 + .5 * Math.sin(t) * Math.sin(t * .37 + bar), h = (bar ? 60 + 16 * live : 76 - 18 * live) * S; bar++; g.beginPath(); g.roundRect(-7.5 * S, -base - h, 15 * S, h, 7.5 * S); g.fill(); }
+      else if (app.key === 'snapsack') { g.translate(0, -base); g.scale(S, S); g.fillText(one.char, 0, 0); }
       else if (!app.outline) { g.translate(0, -base); g.scale(S, S); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeText(one.char, 0, 0); g.fillText(one.char, 0, 0); }
       else { g.translate(0, -base); g.scale(S, S); g.lineWidth = 3.4; g.strokeText(one.char, 0, 0); g.fillStyle = '#1c1e24'; g.fillText(one.char, 0, 0); }
       g.restore();
@@ -235,7 +271,7 @@ return function (el, L, alone) {
   let grip = null; const front = () => Math.round(place());
   hall.addEventListener('pointerdown', e => { if (e.button || e.target.closest('a') || (alone ? up : T) < .9) return; grip = { x: e.clientX, id: e.pointerId, top: scrollY, at: front(), moved: 0 }; });
   addEventListener('pointermove', e => { if (!grip || e.pointerId !== grip.id) return; grip.moved = e.clientX - grip.x; if (!grip.held && Math.abs(grip.moved) > 8) { grip.held = true; hall.classList.add('held'); try { hall.setPointerCapture(e.pointerId); } catch { /* It still turns. */ } } if (grip.held && alone) near = clamp(grip.at - grip.moved / (W * .9), -.12, LAST + .12); else if (grip.held && !still) scrollTo({ top: grip.top - grip.moved / (W * .9) * (el.offsetHeight - H) / LONG, behavior: 'instant' }); });
-  const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === 4) office?.poke(clock); if (at === 1) wrote = clock; if (at === 3) apps[3].play = .001; wake(); } };
+  const drop = e => { if (!grip || e.pointerId !== grip.id) return; const { held, moved, at } = grip; grip = null; hall.classList.remove('held'); if (held) seek(at + (Math.abs(moved) > Math.min(110, W * .16) ? -Math.sign(moved) : 0)); else if (e.type === 'pointerup') { if (at === 2) hue = (hue + 1) % HUES.length; if (at === LAST) office?.poke(clock); if (at === 4) Sack.burst(Math.min(STEP / 2, Math.asin(clamp(W / 2 / R)))); if (at === 1) wrote = clock; if (at === 3) apps[3].play = .001; wake(); } };
   addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
   hall.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const b = hall.getBoundingClientRect(); hand = { x: e.clientX - b.left, y: e.clientY - b.top }; }); hall.addEventListener('pointerleave', () => { hand = null; });
   let pushed = 0, lately = 0; hall.addEventListener('wheel', e => { const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : alone ? e.deltaY : 0; if (!by) return; e.preventDefault(); if (e.timeStamp - lately > 180) pushed = 0; lately = e.timeStamp; if (pushed === null) return; pushed += by; if (Math.abs(pushed) > 60) { seek(front() + Math.sign(pushed)); pushed = null; } }, { passive: false });

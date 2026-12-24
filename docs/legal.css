@@ -9,7 +9,7 @@ a,button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:po
 article{max-width:680px;margin:0 auto;padding:clamp(40px,11vh,120px) 20px 28px}
 h1{font-size:clamp(54px,11vw,120px);font-weight:600;line-height:.98;letter-spacing:-.045em;margin-left:-.045em}
 .sub{font-size:1.2em;line-height:1.4;margin-top:22px;text-wrap:balance} .date{margin-top:10px;color:var(--soft);font-size:15px}
-section{margin-top:52px} h2{font-size:1.45em;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:14px;text-wrap:balance} p,li{text-wrap:pretty;overflow-wrap:break-word}
+section{margin-top:52px;scroll-margin-top:90px} h2{font-size:1.45em;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:14px;text-wrap:balance} p,li{text-wrap:pretty;overflow-wrap:break-word}
 ul{list-style:none;padding:0} li{position:relative;padding-left:26px} li+li{margin-top:10px} li::before{content:"";position:absolute;left:2px;top:.56em;width:9px;height:9px;border-radius:50%;background:var(--ink)}
 b{font-weight:700} code{font:500 .92em ui-monospace,Menlo,Consolas,monospace}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px 24px;margin-top:88px;font-size:16px} nav{display:flex;gap:22px}

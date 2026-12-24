@@ -112,19 +112,23 @@ const Sack = (() => {
 
 /* Twelve. A hare comes running, crouches, and leaps over the name. Every drawing of it is another one, and the last few stay behind for a moment, like on an animator's table. */
 const Leap = (() => {
-  const inks = new Map(), PAUSE = 10, now = t => still ? 27 : Math.floor(t * 24) % (Hare.LONG + PAUSE), wide = s => s.phone ? .98 : .86; let was = 0;
-  const drawing = (n, s) => { const from = wide(s), key = n + ' ' + from; let d = inks.get(key); if (!d) { const { parts, ...rest } = Hare.drawing(n, from), ink = new Path2D(); for (const p of parts) { p.forEach(([x, y], i) => i ? ink.lineTo(x, y) : ink.moveTo(x, y)); ink.closePath(); } inks.set(key, d = { ...rest, ink }); } return d; };
   function ground(g, s) {
-    const { R, H, W, phone } = s, seen = Math.asin(clamp(W / 2 / R)), n = now(s.t), size = (phone ? W * .24 : Math.min(W * .112, H * .175)) / 300, high = s.horizon * (phone ? .52 : .67);
+    const { R, H, W, phone } = s, seen = Math.asin(clamp(W / 2 / R));
     // The sun, half behind the hills.
     g.save(); g.rotate(seen * (phone ? .5 : .56)); g.fillStyle = '#fff3d6'; g.beginPath(); g.arc(0, -R - H * .035, Math.min(H * .2, W * .24), 0, TAU); g.fill(); g.restore();
     const hill = (ink, deep, tall, a, b) => { g.fillStyle = ink; g.beginPath(); for (let i = 0; i <= 90; i++) { const q = mix(-s.half, s.half, i / 90) * 1.02, r = R - deep + tall * Math.sin(q * a + b); g.lineTo(Math.sin(q) * r, -Math.cos(q) * r); } g.lineTo(0, 0); g.closePath(); g.fill(); };
     hill('#f2682c', 0, 0, 1, 0); hill('#c93f1d', H * .085, H * .026, 5.2, .7);
-    for (const back of still ? [0] : [6, 4, 2, 0]) { const m = n - back; if (m < 0 || m > Hare.LONG) continue; const d = drawing(m, s); if (back && d.up < .02) continue; g.save(); g.rotate(d.x * seen); g.translate(0, -R - d.up * high); g.scale(size, size); g.translate(0, -d.foot); g.globalAlpha = back ? .3 - back * .04 : 1; g.fillStyle = back ? '#c93f1d' : '#1d1210'; g.fill(d.ink); g.restore(); } g.globalAlpha = 1;
   }
-  /** The letters jump a little when it kicks off and when it lands. */
-  const jolt = s => { if (still) return null; const n = now(s.t), hit = [19, 43].find(at => was < at && n >= at && n < at + 6); was = n; return hit ? drawing(hit, s).x * Math.asin(clamp(s.W / 2 / s.R)) : null; };
-  return { ground, jolt };
+  let bun = null, step = 0, key = '', tops = null, z = 1;
+  /** The rabbit comes in from the left, goes from letter to letter, has a look around, and leaves on the right. */
+  function walk(g, s, app, dt) {
+    const { R } = s, S = app.size / 100, edge = Math.asin(clamp(s.W / 2 / R)) * R, one = app.letters, now = [s.W, s.H, app.size].join(); if (app.font && (now !== key || !s.play)) { key = now; bun = null; } if (!s.play && !still) return;
+    tops ??= one.map(l => g.measureText(l.char).actualBoundingBoxAscent); const at = i => ({ x: ((one[i].a + app.shift) * R + (one[i].char === 'T' ? -5 : -8) * S) / z, y: (R - app.base - tops[i] * S) / z, i }), low = x => ({ x: x / z, y: 0, i: -1 });
+    if (!bun) { z = S * (s.phone ? .37 : .3); step = 0; const first = (one[0].a + app.shift) * R - 34 * S; const from = still ? null : low(Math.min(-edge - 60 * z, first - 60 * z)); bun = Rabbit(still ? at(0) : from); bun.wait(14); bun.path = still ? [] : [...(first - from.x * z > 330 * z ? [low((from.x * z + first - 90 * z) / 2)] : []), low(first - 95 * z), ...one.map((_, i) => at(i)), low((one.at(-1).a + app.shift) * R + 34 * S + 60 * z)]; for (let x = bun.path.at(-1)?.x; x * z < edge + 60 * z; ) { x += 175; bun.path.push(low(x * z)); } }
+    for (let h = Math.min(dt * 24, 2.4); h > .001 && !still; h -= .5) { const was = bun.busy; bun.tick(Math.min(h, .5)); const hit = bun.landed; if (hit?.i >= 0) one[hit.i].v -= 26; if (was && !bun.busy) { const { i } = bun.place, up = bun.path[0]?.i === 0; up || i === 3 && s.phone ? bun.wait(42, 'look') : i === one.length - 1 ? bun.wait(34, 'sniff') : bun.wait(i >= 0 ? 8 + i * 3 : 2); } if (bun.done) { const to = bun.path.shift(); if (to) bun.jump(to, { up: to.i < 0 ? 28 : 32 }); else if (++step > 50) { bun = null; return; } } }
+    const { root } = bun.now, stood = bun.busy ? -1 : bun.place.i, a = root[0] * z / R; g.save(); g.rotate(a); g.translate(0, -R - (stood >= 0 ? one[stood].up * 7 * S : 0)); g.scale(z, z); g.translate(-root[0], 0); bun.draw(g, '#1d1210', '#ffb62e'); g.restore();
+  }
+  return { ground, walk };
 })();
 
 /* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
@@ -232,7 +236,7 @@ return function (el, L, alone) {
       if (app.sky) { const far = Math.hypot(W, y) * 1.1, half = STEP / 2 + .001; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, far, -half - Math.PI / 2, half - Math.PI / 2); g.clip(); g.fillStyle = app.sky(scene); g.fillRect(-far, -far, 2 * far, 2 * far); app.ground(g, scene); }
       // DotMoon's logo stays in the corner while the worlds turn behind it, and each world gives it its own color.
       const size = phone ? 40 : 54, side = Math.max(20, Math.min(72, W * .044)); g.save(); g.rotate(-turn); g.translate(W - side - size / 2 - x0, side * (phone ? 1.1 : .62) + size / 2 - y); g.globalAlpha = .42 * soft(rise * 3 - 2); g.drawImage(app.mark ??= stamp(app.ink), -size / 2, -size / 2, size, size); g.restore();
-      if (app.key === 'something') reveal(app, dt, scene); else { const hit = app.key === 'twelve' ? Leap.jolt(scene) : null; if (hit !== null) for (const one of app.letters) one.v += 34 * Math.exp(-Math.abs(hit - one.a - app.shift) * 3.2); name(app, dt, scene.hand, rise); } if (app.key === 'snapsack') Sack.string(g, scene); g.restore();
+      if (app.key === 'something') reveal(app, dt, scene); else { name(app, dt, scene.hand, rise); if (app.key === 'twelve') Leap.walk(g, scene, app, dt); } if (app.key === 'snapsack') Sack.string(g, scene); g.restore();
     }
     write(apps[1]); if (at > LAST - 2.6 || still) office ??= new Office(document.createElement('canvas'), '?', () => still && draw(0));
   }

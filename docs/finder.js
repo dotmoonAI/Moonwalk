@@ -136,6 +136,6 @@ addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 let rolled = 0, lately = 0; finder.addEventListener('wheel', e => { e.preventDefault(); if (open || !rolls) return; if (e.timeStamp - lately > 220) rolled = 0; lately = e.timeStamp; rolled += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; const far = e.deltaMode ? 2 : 70; while (Math.abs(rolled) >= far) { goal = Math.round(goal) + Math.sign(rolled); rolled -= Math.sign(rolled) * far; } over = null; if (still) { at = goal; stand(); } wake(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerType === 'touch' || open) return; if (over && !e.target.closest('nav button')) over = null; });
 
-document.title = `${L.discover} · DotMoon`; const start = () => { measure(); stand(); show(); }; start(); addEventListener('resize', () => { start(); wake(); }); document.fonts.ready.then(start); if (!phoneLike) field.focus();
+document.title = `${L.discover} · DotMoon`; put('.daily', L.daily); const start = () => { measure(); stand(); show(); }; start(); addEventListener('resize', () => { start(); wake(); }); document.fonts.ready.then(start); if (!phoneLike) field.focus();
 const first = apps.find(a => a.key === location.hash.slice(1)); if (!first && !still && rolls) at = -2.2; if (first) { born = 1; goal = at = apps.indexOf(first); stand(); for (const a of apps) Object.assign(a, a.to, { there: 1 }); enter(first, true); } wake();
 })();

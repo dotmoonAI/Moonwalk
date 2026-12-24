@@ -6,6 +6,7 @@ mod desktop;
 mod ear;
 mod live;
 mod manilla;
+mod something;
 mod memory;
 mod net;
 mod os;
@@ -391,8 +392,8 @@ async fn open_notes(state: State<'_, App>) -> Reply<()> {
 /// The page of another DotMoon app.
 #[tauri::command]
 fn visit(name: &str) -> Reply<()> {
-    if !["pallow", "manilla"].contains(&name) { return Err("no such app".into()) }
-    os::shell_open(&format!("https://dotmoon.vercel.app/{name}"))
+    let page = match name { "pallow" | "manilla" => name, "something" => "discover#something", _ => return Err("no such app".into()) };
+    os::shell_open(&format!("https://dotmoon.vercel.app/{page}"))
 }
 
 /// Forgets the files and the last few requests.

@@ -6,7 +6,7 @@
 //   FISH_API_KEY       speaking and listening
 // Optional: BRAIN_MODELS (they have to see pictures), LIVE_MODELS, VOICE_ID, VOICE_MODEL, WEEKLY_LIMIT
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { asked, COMPUTER, dragging, instructions, keeping, filing, live as conversation, NOTES, PHONE, plan, REMEMBER, SEEN, WATCH } from './prompts.ts';
+import { asked, COMPUTER, dragging, instructions, keeping, filing, noting, live as conversation, NOTES, PHONE, plan, REMEMBER, SEEN, WATCH } from './prompts.ts';
 
 const env = (name: string, fallback = '') => Deno.env.get(name) || fallback;
 // Asked in this order. All of them are free, so when one is used up, down or slow, the next one joins in.
@@ -101,7 +101,7 @@ const kept = (routines: unknown, watching: unknown) => Array.isArray(routines) &
 };
 
 async function think(request: Request) {
-  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live, sees, routines, watching, manilla } = await fields(request, 3_000_000);
+  const { goal, talking = false, soul, memory, chat = [], history = [], screen = '', picture, device, time, battery, place, live, sees, routines, watching, manilla, something } = await fields(request, 3_000_000);
   if (typeof goal !== 'string' || !goal) throw new Problem(400, 'Tell me what you want done.');
   const sky = await weather(place);
   const now = {
@@ -113,7 +113,7 @@ async function think(request: Request) {
     content.push({ text: `Picture of the window, ${Number(picture.width)} by ${Number(picture.height)} pixels:` });
     content.push({ jpeg: String(picture.jpeg) });
   }
-  const base = device === 'android' ? PHONE : COMPUTER, drags = sees === true ? dragging(base) : base, keeps = Array.isArray(routines) ? keeping(drags) : drags, on = manilla === true && device !== 'android' ? filing(keeps) : keeps;
+  const base = device === 'android' ? PHONE : COMPUTER, drags = sees === true ? dragging(base) : base, keeps = Array.isArray(routines) ? keeping(drags) : drags, files = manilla === true && device !== 'android' ? filing(keeps) : keeps, on = something === true && device !== 'android' ? noting(files) : files;
   if (live === true) return brain({ instructions: instructions(on), content, name: 'plan', schema: plan(on.does), max: 3000 }, true, stream);
   return json(await answer(instructions(on), content, 'plan', plan(on.does), 3000));
 }
@@ -324,7 +324,7 @@ const answer = (instructions: string, content: Part[], name: string, schema: unk
  * for half an hour, and only for the conversation set up here. `skip` is how many live models it already tried.
  */
 async function live(request: Request) {
-  const { soul, memory, chat, time, battery, place, skip, device, sees, routines, watching, open, aloud, manilla } = await fields(request, 200_000);
+  const { soul, memory, chat, time, battery, place, skip, device, sees, routines, watching, open, aloud, manilla, something } = await fields(request, 200_000);
   const model = LIVE_MODELS[Number(skip) || 0];
   if (!googleKey || !model) throw new Problem(503, 'I can’t talk live right now.');
   // Phones came first, and don't say what they are.
@@ -332,7 +332,7 @@ async function live(request: Request) {
   const setup = conversation(model, {
     now: { time: short(time), battery: short(battery), weather: await weather(place) }, soul: lines(soul), memory: lines(memory),
     ...kept(routines, watching), earlier: before(chat), speak: asked(before(chat).map(c => c.user)),
-  }, on, sees === true, Array.isArray(routines), open === true, aloud !== false, manilla === true && on === COMPUTER);
+  }, on, sees === true, Array.isArray(routines), open === true, aloud !== false, manilla === true && on === COMPUTER, something === true && on === COMPUTER);
   const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
   const response = await outside('voice', 'https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
     method: 'POST', headers: { 'x-goog-api-key': googleKey, 'content-type': 'application/json' },

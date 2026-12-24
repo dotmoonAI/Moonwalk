@@ -346,7 +346,7 @@ try {
   await run(`document.querySelector('#moon').click()`); await wait(500);
   await run(`document.querySelector('#options').click()`); await wait(1000); picture('options with the other apps');
   await run(`document.querySelector('#family-row').click()`);
-  await until('the other apps come in', `document.querySelectorAll('#family.on [data-app]').length === 2`, 6000);
+  await until('the other apps come in', `document.querySelectorAll('#family.on [data-app]').length === 3`, 6000);
   await wait(1200); picture('the other apps');
   check('and nobody gets sent just anywhere', (await run(`return await window.__TAURI__.core.invoke('visit', { name: 'x' }).then(() => 'went', e => String(e))`)) === 'no such app');
   await run(`document.querySelector('#family-back').click()`);

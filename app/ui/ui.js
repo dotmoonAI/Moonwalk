@@ -1154,7 +1154,7 @@ $('#family-row').onclick = () => {
   if (dropped !== 'panel') return;
   dropped = 'family';
   show(drop, 'family');
-  flow(B, beside(phone ? phone.wide(340) : 340, 420), 34, .8);
+  flow(B, beside(phone ? phone.wide(340) : 340, 486), 34, .8);
 };
 $('#family-back').onclick = () => {
   if (dropped !== 'family') return;

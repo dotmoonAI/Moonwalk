@@ -150,6 +150,7 @@ fn deed(step: &Step, before: &Snapshot) -> Option<String> {
         "tell_me_when" => format!("started watching for: {said}"),
         "stop_watching" => "stopped watching".into(),
         "files" => format!("did this in Manilla: {said}"),
+        "notebook" => format!("did this in Something: {said}"),
         _ => return None,
     })
 }
@@ -173,6 +174,7 @@ pub fn label(step: &Step, snap: &Snapshot) -> String {
         "tell_me_when" => "Keeping an eye on it".into(),
         "stop_watching" => "Looking away".into(),
         "files" => crate::manilla::label(step.text.as_deref().unwrap_or("")).into(),
+        "notebook" => crate::something::label(step.text.as_deref().unwrap_or("")).into(),
         _ => "Waiting".into(),
     }
 }
@@ -208,7 +210,7 @@ pub struct Kept { pub routines: Vec<String>, pub watching: Vec<String> }
 
 /// What a new live conversation should know.
 pub fn about(notes: &Notes, kept: &Kept, chat: &[Value], time: &str, aloud: bool) -> Value {
-    json!({ "device": "computer", "sees": true, "open": true, "manilla": crate::manilla::open(), "aloud": aloud, "routines": kept.routines, "watching": kept.watching, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
+    json!({ "device": "computer", "sees": true, "open": true, "manilla": crate::manilla::open(), "something": crate::something::open(), "aloud": aloud, "routines": kept.routines, "watching": kept.watching, "soul": notes.soul, "memory": notes.memory, "chat": chat, "time": time })
 }
 
 /// The real eyes and hands, for the live line.
@@ -219,7 +221,7 @@ impl Hands for Body<'_> {
     async fn settle(&self) -> Result<Snapshot, String> { self.desktop.run(|w| w.settle()).await }
     async fn photograph(&self) -> Result<Option<Shot>, String> { self.desktop.run(|w| w.photograph()).await }
     async fn act(&self, step: Step) -> Result<Result<String, String>, String> {
-        if step.action == "files" { return Ok(file(&step).await) }
+        if elsewhere(&step) { return Ok(hand_over(&step).await) }
         if let Some(done) = (self.own)(&step) { return Ok(done) }
         let halt = self.halted.clone();
         self.desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&step) }).await
@@ -305,7 +307,7 @@ async fn work(
             return Err("That took too many steps, so I stopped. Try a smaller piece of it.".into());
         }
         tell(json!({ "kind": "thinking" }));
-        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take(), "sees": true, "manilla": crate::manilla::open(), "routines": request.kept.routines, "watching": request.kept.watching });
+        let body = json!({ "goal": now.text, "talking": talking, "soul": request.notes.soul, "memory": request.notes.memory, "time": request.time, "chat": request.chat, "history": history, "screen": describe(&snap), "picture": picture.take(), "sees": true, "manilla": crate::manilla::open(), "something": crate::something::open(), "routines": request.kept.routines, "watching": request.kept.watching });
         let plan: Plan = serde_json::from_value(net.think(&body).await?).map_err(|_| "I lost my train of thought. Try again.")?;
         // "Open Spotify. No wait, Discord." That plan is for something they no longer want.
         if !continues(&now.text, &words.borrow().text) {
@@ -365,7 +367,7 @@ async fn work(
             }
             let (todo, halt) = (step.clone(), halted.clone());
             let done = match (request.own)(step) {
-                _ if step.action == "files" => file(step).await,
+                _ if elsewhere(step) => hand_over(step).await,
                 Some(done) => done,
                 None => desktop.run(move |w| if halt.load(Ordering::Relaxed) { Err("stopped".into()) } else { w.act(&todo) }).await?,
             };
@@ -397,10 +399,12 @@ async fn more(words: &mut watch::Receiver<Words>) -> Result<(), String> {
     }
 }
 
+/// Whether another DotMoon app does this one, by itself and without the mouse.
+pub fn elsewhere(step: &Step) -> bool { matches!(step.action.as_str(), "files" | "notebook") }
 /// Manilla can take its time with big things. Everything else goes on meanwhile, and they can still say stop.
-async fn file(step: &Step) -> Result<String, String> {
-    let text = step.text.clone().unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || crate::manilla::act(&text)).await.unwrap_or_else(|_| Err("that didn't work".into()))
+async fn hand_over(step: &Step) -> Result<String, String> {
+    let (text, notes) = (step.text.clone().unwrap_or_default(), step.action == "notebook");
+    tauri::async_runtime::spawn_blocking(move || if notes { crate::something::act(&text) } else { crate::manilla::act(&text) }).await.unwrap_or_else(|_| Err("that didn't work".into()))
 }
 
 pub async fn ask(control: &Control, tell: &Say, question: String) -> bool {

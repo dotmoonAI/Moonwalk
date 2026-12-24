@@ -6,7 +6,7 @@ const PORTUGUESE = {
   'Continue with GitHub': 'Continuar com GitHub',
   'Try again': 'Tentar de novo',
   'Not now': 'Agora não',
-  'Made by DotMoon': 'Feito pela DotMoon', 'More from DotMoon': 'Mais da DotMoon', 'You talk. It types.': 'Você fala. Ele digita.', 'Your files, in color.': 'Seus arquivos, com cor.',
+  'Made by DotMoon': 'Feito pela DotMoon', 'More from DotMoon': 'Mais da DotMoon', 'You talk. It types.': 'Você fala. Ele digita.', 'Your files, in color.': 'Seus arquivos, com cor.', 'Notes that remember you.': 'Notas que lembram de você.',
   'Sign in to wake it up.': 'Entre para acordar a lua.',
   'No sign-in is switched on yet.': 'Ainda não dá para entrar.',
   'Still signing in? Finish in your browser, or start again.': 'Ainda entrando? Termine no navegador ou comece de novo.',

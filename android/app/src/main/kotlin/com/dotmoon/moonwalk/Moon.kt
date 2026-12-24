@@ -165,7 +165,7 @@ object Moon {
         // Android installs it from the download, after asking.
         "update" -> net.newest()?.let { (_, link) -> host.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         // The page of another DotMoon app.
-        "visit" -> a.getString("name").takeIf { it in setOf("pallow", "manilla") }?.let { host.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dotmoon.vercel.app/$it")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        "visit" -> mapOf("pallow" to "pallow", "manilla" to "manilla", "something" to "discover#something")[a.getString("name")]?.let { host.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://dotmoon.vercel.app/$it")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         "quit" -> host.quit()
         else -> throw Problem("unknown command $name")
     }

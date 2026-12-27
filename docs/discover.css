@@ -1,6 +1,6 @@
 /* The hall is as tall as the screen gets once a phone's browser has put its bar away; what you read stays above that bar. */
 /* Discover: a huge world comes up from below, and a name walks over its horizon. Scroll, and it turns to the next one. */
-#discover{position:relative;height:836svh;margin-top:clamp(60px,12vh,140px)}
+#discover{position:relative;height:950svh;margin-top:clamp(60px,12vh,140px)}
 #discover .hall{position:sticky;top:0;height:100vh;height:100lvh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
 #discover .hall.held{cursor:grabbing} #discover .held .say{pointer-events:none}
 #discover canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -22,10 +22,15 @@
 #discover [data-app=something]{color:#fff} #discover [data-app=something] .way{background:#fff;color:#000;border-radius:24px;corner-shape:squircle}
 /* Snapsack: white on the dark cloth. */
 #discover [data-app=snapsack]{color:#fff} #discover [data-app=snapsack] p{max-width:11em;font-size:clamp(23px,2.5vw,40px);letter-spacing:-.035em} #discover [data-app=snapsack] .way{background:#fff;color:#291d13;padding-left:26px} #discover [data-app=snapsack] .way svg{width:28px;height:28px}
+/* Thrak: paper on obsidian, a button cut like his logo, and his training, live. */
+#discover [data-app=thrak]{color:#f2f2f4} #discover [data-app=thrak] p{max-width:13em;font-weight:650;letter-spacing:-.03em}
+#discover [data-app=thrak] .way{background:#141417cc;color:#f2f2f4;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:inset 0 0 0 1px #ffffff1f,inset 1px 1.5px 1px -.5px #ffffff80,inset -1px -1.5px 1px -.5px #ffffff40,0 12px 40px #000a;padding-left:22px;font-weight:650} #discover [data-app=thrak] .way polygon:first-child{fill:#f2f2f4} #discover [data-app=thrak] .way svg{width:30px;height:28px} #discover [data-app=thrak] .way .shard{fill:#d01a27;transition:transform .35s cubic-bezier(.3,1.8,.5,1);transform-origin:900px 700px}
+#discover [data-app=thrak] small{display:inline-flex;align-items:center;gap:9px;opacity:.85;font-weight:650;letter-spacing:.01em;font-variant-numeric:tabular-nums} #discover [data-app=thrak] small i{width:9px;height:9px;border-radius:50%;background:#ff2a38;box-shadow:0 0 0 0 #ff2a3888;animation:thrak-live 1.6s infinite}
+@keyframes thrak-live{0%{box-shadow:0 0 0 0 #ff2a3888}70%{box-shadow:0 0 0 9px #ff2a3800}100%{box-shadow:0 0 0 0 #ff2a3800}}
 /* Twelve: cream on the hills. */
 #discover [data-app=twelve]{color:#fff3d6} #discover [data-app=twelve] p{max-width:8.5em;font-size:clamp(26px,3vw,50px);line-height:1.08;letter-spacing:-.04em} #discover [data-app=twelve] small{opacity:1;font-size:clamp(17px,1.3vw,21px);font-weight:600;margin-top:20px}
 /* Manilla: a label on a folder. */
 #discover [data-app=manilla]{color:#261900} #discover [data-app=manilla] .way{background:#fff;border-radius:3px 15px 15px 15px;height:60px;margin-top:46px} #discover [data-app=manilla] .way::before{content:"";position:absolute;left:0;top:-10px;width:50px;height:11px;border-radius:9px 11px 0 0;background:#fff}
-@media (hover:hover){#discover [data-app=something] a.way:hover{background:#dcdcdc} #discover [data-app=snapsack] a.way:hover{background:#ffe3d6} #discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
+@media (hover:hover){#discover [data-app=something] a.way:hover{background:#dcdcdc} #discover [data-app=snapsack] a.way:hover{background:#ffe3d6} #discover [data-app=moonwalk] a.way:hover{background:#1d1d20} #discover [data-app=pallow] a.way:hover{background:#2b2b2b} #discover [data-app=thrak] a.way:hover{background:#1e1e22cc} #discover [data-app=thrak] a.way:hover .shard{transform:translate(18px,-22px) rotate(8deg)} #discover [data-app=manilla] a.way:hover,#discover [data-app=manilla] a.way:hover::before{background:#fff3cf}}
 @media (prefers-reduced-motion:reduce){#discover{height:100svh}}
 @media (max-height:520px){#discover p{font-size:18px;max-width:30em} #discover small{display:none} #discover .way{height:52px;font-size:17px;margin-top:14px!important}}

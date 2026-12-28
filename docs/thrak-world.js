@@ -42,7 +42,7 @@ class Planet {
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return; gl.useProgram(p); this.u = Object.fromEntries(['at', 'dpr', 'high', 'R', 'tilt', 'wedge', 'spin', 'there', 'time', 'sun'].map(n => [n, gl.getUniformLocation(p, n)])); this.ready = true; this.since = 0;
   }
   draw(W, H, x, y, R, tilt, half, spin, sun, clock) {
-    if (!this.ready) return; const { gl, u, canvas } = this, d = Math.min(devicePixelRatio || 1, W > 760 ? 1.5 : 2), w = Math.round(W * d), h = Math.round(H * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (!this.ready) return; const { gl, u, canvas } = this, d = Math.min(devicePixelRatio || 1, this.cap ?? (W > 760 ? 1.5 : 2)), w = Math.round(W * d), h = Math.round(H * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     this.since ||= clock; const n = Math.hypot(...sun); gl.viewport(0, 0, w, h); gl.uniform2f(u.at, x, y); gl.uniform1f(u.dpr, d); gl.uniform1f(u.high, h); gl.uniform1f(u.R, R); gl.uniform1f(u.tilt, tilt); gl.uniform1f(u.wedge, half); gl.uniform1f(u.spin, spin); gl.uniform1f(u.time, clock);
     gl.uniform1f(u.there, still ? 1 : soft((clock - this.since) / .7)); gl.uniform3f(u.sun, sun[0] / n, sun[1] / n, sun[2] / n); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

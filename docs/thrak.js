@@ -25,46 +25,90 @@ async function load() {
 const on = f => { heard.push(f); if (status) f(status); };
 load(); setInterval(load, 5000);
 
-/* ---------- The opening: a sealed black cube opens its red corner, the light inside floods it white, the camera pulls back
-   onto his logo, and the logo flies to its place in the hero. On the hero, hovering plays the same story in small. ---------- */
-const intro = $('#intro'), heroBox = $('#logo'), film = new ThrakIntro.Intro(intro), heroMark = new ThrakIntro.Intro(heroBox, { mode: 'mark', frame: .474 });
-const hero = {}; let opened = false; heroBox.style.opacity = 0; document.documentElement.style.overflow = 'hidden'; heroMark.draw(0);
+/* ---------- The opening. A small clear glass button in the dark says "press". Pressing it starts the film, rendered ahead
+   of time as video (every phone and laptop decodes it in hardware, so it never lags), with its boot sound, which the press is
+   what lets a browser play. Wide screens get the wide shot, tall phones their own portrait shot. The film ends on his logo,
+   and the page's own logo takes over in exactly that spot, then flies to the hero. ---------- */
+const intro = $('#intro'), heroBox = $('#logo'), heroMark = new ThrakIntro.Intro(heroBox, { mode: 'mark', frame: .474 });
+const hero = {}; let opened = false, started = false; heroBox.style.opacity = 0; heroMark.draw(0);
+const shot = () => { const tall = innerWidth / innerHeight < .8, big = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2) > 1500;
+  return { tall, frame: tall ? .27 : .42, w: tall ? (big ? 1080 : 720) : (big ? 1920 : 1280), h: tall ? (big ? 1920 : 1280) : (big ? 1080 : 720), name: (tall ? 'P' : 'L') + (big ? '1080' : '720') }; };
+const S = shot(), LEAD = 2.1, LOGO = 7.2;   // the film: 2.1 s of lead-in, then the intro; his logo is complete at 7.2 s
+// His exact flat logo, drawn where the film's last frame has it (the video covers the screen, so it is scaled like the video).
+const flat = document.createElement('canvas'); flat.className = 'flat'; intro.append(flat);
+function drawFlat() {
+  const W = innerWidth, H = innerHeight, d = Math.min(devicePixelRatio || 1, 2), k = Math.max(W / S.w, H / S.h), s = S.frame * S.h * k / 414, g = flat.getContext('2d');
+  flat.width = Math.round(W * d); flat.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  g.translate(W / 2, H / 2); g.scale(s, s); g.translate(-800, -802);
+  const path = P => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+  path(ThrakLogo.BODY); g.fillStyle = '#f2f2f4'; g.fill(); path(ThrakLogo.OUT); g.fillStyle = '#e01b2b'; g.fill();
+  return S.frame * S.h * k;   // the hexagon's height on screen
+}
+const video = document.createElement('video'); Object.assign(video, { playsInline: true, preload: 'auto', disablePictureInPicture: true });
+video.setAttribute('playsinline', ''); video.src = `/thrak-intro/${S.name}.mp4`; intro.prepend(video);
+const soundBox = $('#sound'), soundBtn = soundBox.querySelector('button'), soundLabel = soundBtn.querySelector('span');
+let muted = false; try { muted = sessionStorage.getItem('thrak-muted') === '1'; } catch { /* fine */ }
+const showMute = () => { soundBtn.setAttribute('aria-pressed', String(!muted)); soundLabel.textContent = muted ? 'Sound off' : 'Sound on'; };
+showMute();
 function land() {
-  if (opened) return; opened = true; film.stop(); const c = film.flat, b = heroBox.getBoundingClientRect(), W = innerWidth, H = innerHeight;
-  // The film ends on the logo in the middle of the screen, its hexagon .42 of the height; the hero's is .474 of its box.
-  const s = .474 * Math.min(b.width, b.height) / (.42 * H), x = b.left + b.width / 2 - W / 2 * s, y = b.top + b.height / 2 - H / 2 * s;
-  document.body.classList.add('ready'); intro.classList.add('gone'); film.c.style.visibility = 'hidden';
-  c.style.transformOrigin = '0 0'; c.style.transition = still ? 'none' : 'transform .95s cubic-bezier(.65,0,.2,1)'; requestAnimationFrame(() => { c.style.transform = `translate(${x}px,${y}px) scale(${s})`; });
-  setTimeout(() => { heroBox.style.opacity = 1; intro.classList.add('done'); document.documentElement.style.overflow = ''; setTimeout(() => { intro.remove(); $('#skip').remove(); }, 500); }, still ? 0 : 1000);
+  if (opened) return; opened = true; try { sessionStorage.setItem('thrak-seen', '1'); } catch { /* fine */ }
+  const hexH = drawFlat(), b = heroBox.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  // From the film's logo to the hero's: the hero draws its hexagon at .474 of its box.
+  const s = .474 * Math.min(b.width, b.height) / hexH, x = b.left + b.width / 2 - W / 2 * s, y = b.top + b.height / 2 - H / 2 * s;
+  document.body.classList.add('ready'); intro.classList.add('gone'); video.style.opacity = 0; $('#press')?.remove();
+  flat.style.transformOrigin = '0 0'; flat.style.transition = still ? 'none' : 'transform .95s cubic-bezier(.65,0,.2,1)'; requestAnimationFrame(() => requestAnimationFrame(() => { flat.style.transform = `translate(${x}px,${y}px) scale(${s})`; }));
+  // The sound rings on past the picture, so the film keeps playing, unseen, until it ends.
+  const tidy = () => { intro.remove(); $('#skip')?.remove(); soundLabel.textContent = 'Replay'; soundBox.classList.remove('playing'); };
+  setTimeout(() => { heroBox.style.opacity = 1; intro.classList.add('done'); document.documentElement.style.overflow = '';
+    setTimeout(() => { if (!started || video.ended || video.paused) tidy(); else video.addEventListener('ended', tidy, { once: true }); }, 500); }, still ? 0 : 1000);
 }
-const skip = () => { if (!opened) land(); };
-if (still) land(); else { film.play(land); $('#skip').onclick = skip; addEventListener('keydown', skip, { once: true }); intro.addEventListener('pointerdown', skip); addEventListener('wheel', skip, { once: true, passive: true }); }
-// The boot sound. Browsers only allow sound after a click, so the intro opens silent and this replays it from its
-// lead-in, the picture following the sound's own clock so they never drift. The choice is kept for the visit.
-const soundBox = $('#sound'), soundBtn = soundBox.querySelector('button'); let replaying = null;
-const KEEP = 'thrak-sound';
-try { if (sessionStorage.getItem(KEEP) === 'on') soundBtn.setAttribute('aria-pressed', 'true'); } catch { /* fine */ }
+function start() {
+  if (started || opened) return; started = true; const press = $('#press'); press.classList.add('go');
+  video.muted = muted; soundBox.classList.add('playing');
+  video.play().then(() => {
+    const watch = () => { if (opened) return; if (video.currentTime >= LOGO) land(); else requestAnimationFrame(watch); }; watch();
+    video.addEventListener('ended', land, { once: true });
+  }).catch(land);
+  setTimeout(() => press.remove(), 900);
+}
+const skip = () => { if (!opened) { video.pause(); land(); } };
+let seen = false; try { seen = sessionStorage.getItem('thrak-seen') === '1'; } catch { /* fine */ }
+// Straight to the page for reduced motion, a direct link to a section, or a second visit in the same session.
+if (still || location.hash || seen) { video.removeAttribute('src'); video.load(); land(); }
+else {
+  document.documentElement.style.overflow = 'hidden';
+  const press = $('#press'), knob = press.querySelector('button');
+  knob.addEventListener('click', start);
+  // The glass leans toward the pointer.
+  addEventListener('pointermove', e => { if (started) return; const x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; knob.style.setProperty('--rx', (-y * 18).toFixed(2) + 'deg'); knob.style.setProperty('--ry', (x * 18).toFixed(2) + 'deg'); knob.style.setProperty('--gx', (50 + x * 40).toFixed(1) + '%'); knob.style.setProperty('--gy', (50 + y * 40).toFixed(1) + '%'); });
+  $('#skip').onclick = skip; addEventListener('keydown', e => { if (e.key === 'Escape') skip(); });
+}
+// The sound control: mute or unmute the film while it plays; afterwards it replays it.
 function replay() {
-  if (replaying) { replaying.audio.muted = !replaying.audio.muted; soundBtn.setAttribute('aria-pressed', String(!replaying.audio.muted)); return; }
-  if (!opened) land();
-  const audio = new Audio(); audio.preload = 'auto'; audio.src = audio.canPlayType('audio/webm; codecs=opus') ? '/thrak-boot.webm' : '/thrak-boot.m4a';
-  const box = document.createElement('div'); box.id = 'replay'; document.body.append(box); const again = new ThrakIntro.Intro(box);
-  replaying = { audio }; soundBtn.setAttribute('aria-pressed', 'true'); soundBox.classList.add('playing'); try { sessionStorage.setItem(KEEP, 'on'); } catch { /* fine */ }
-  const end = () => { box.classList.add('out'); soundBox.classList.remove('playing'); setTimeout(() => box.remove(), 800); setTimeout(() => { replaying = null; }, 2000); };
-  again.draw(-2.1);
-  audio.play().then(() => again.play(end, () => audio.currentTime - 2.1)).catch(() => { box.remove(); replaying = null; soundBox.classList.remove('playing'); });
+  const box = document.createElement('div'); box.id = 'replay'; const v = document.createElement('video'); Object.assign(v, { playsInline: true, preload: 'auto', muted });
+  v.setAttribute('playsinline', ''); v.src = `/thrak-intro/${S.name}.mp4`; box.append(v); document.body.append(box); soundBox.classList.add('playing');
+  const end = () => { box.classList.add('out'); soundBox.classList.remove('playing'); setTimeout(() => box.remove(), 800); };
+  const watch = () => { if (!box.isConnected) return; if (v.currentTime >= LOGO + .4) end(); else requestAnimationFrame(watch); };
+  v.play().then(watch).catch(end); box.addEventListener('pointerdown', () => { v.pause(); end(); });
 }
-soundBtn.addEventListener('click', e => { e.stopPropagation(); replay(); });
+soundBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  if (opened && !$('#replay') && (!started || video.ended || video.paused || !intro.isConnected)) { replay(); return; }
+  muted = !muted; video.muted = muted; const r = $('#replay video'); if (r) r.muted = muted; showMute(); try { sessionStorage.setItem('thrak-muted', muted ? '1' : '0'); } catch { /* fine */ }
+});
 // The hover: he goes dark to his red seam, leans toward you, and opens again. A tap does the same on a phone.
 heroBox.addEventListener('pointerenter', () => heroMark.poke()); heroBox.addEventListener('click', () => heroMark.poke());
 heroBox.addEventListener('pointermove', e => { const r = heroBox.getBoundingClientRect(); heroMark.leanTo = [(e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1)]; });
 
 /* ---------- The black hole under the hero. ---------- */
-const holeCanvas = $('#hole'), hole = new ThrakWorld.Planet(holeCanvas); let seenHero = true, look = [0, 0], want = [0, 0], raf = 0, last = 0, clock = 0;
+const holeCanvas = $('#hole'), hole = new ThrakWorld.Planet(holeCanvas); hole.cap = .8; /* a soft glow: few pixels do, and weak laptops stay smooth */ let seenHero = true, look = [0, 0], want = [0, 0], raf = 0, last = 0, clock = 0;
 addEventListener('pointermove', e => { want = [e.clientX / innerWidth - .5, e.clientY / innerHeight - .5]; });
 new IntersectionObserver(([e]) => { seenHero = e.isIntersecting; if (seenHero) tick(performance.now()); }).observe($('#hero'));
 function tick(now) {
-  cancelAnimationFrame(raf); const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; clock += dt; look = look.map((v, i) => v + (want[i] - v) * (1 - Math.exp(-dt * 3)));
+  cancelAnimationFrame(raf);
+  // At most 30 frames a second, and fewer pixels if frames still come slowly.
+  if (now - last < 31) { if (seenHero && !still) raf = requestAnimationFrame(tick); return; }
+  const raw = (now - last) / 1000; if (raw > .06 && raw < .5 && hole.cap > .45) hole.cap *= .9; const dt = Math.min(.05, raw || 0); last = now; clock += dt; look = look.map((v, i) => v + (want[i] - v) * (1 - Math.exp(-dt * 3)));
   const b = holeCanvas.getBoundingClientRect(), W = b.width, H = b.height, R = Math.max(W * .9, H * 1.2), y = H * .84 + R;
   hole.draw(W, H, W / 2, y, R, 0, Math.PI, clock * .01, [look[0] * 1.5, .9 - look[1] * .5, -.12], clock);
   if (seenHero && !still) raf = requestAnimationFrame(tick);

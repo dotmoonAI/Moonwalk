@@ -116,8 +116,8 @@ void main() {
 }`;
 
 class Intro {
-  constructor(box, { mode = 'intro', frame = .42 } = {}) {
-    this.mode = mode; this.frame = frame; this.q = 1; this.lean = [0, 0]; this.leanTo = [0, 0];
+  constructor(box, { mode = 'intro', frame = .42, portrait = false } = {}) {
+    this.mode = mode; this.frame = frame; this.portrait = portrait; this.q = 1; this.lean = [0, 0]; this.leanTo = [0, 0];
     this.box = box; if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     const mk = () => { const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; box.append(c); return c; };
     this.c = mk(); this.flat = mk(); this.fg = this.flat.getContext('2d');
@@ -138,7 +138,7 @@ class Intro {
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { tex, fb, w, h };
   }
   size() {
-    const b = this.box.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, this.mode === 'intro' ? 1.25 : 2) * this.q; /* the full-screen film is ray-marched: keep phones smooth */ this.w = b.width; this.h = b.height; if (!this.w || !this.h) return;
+    const b = this.box.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, this.mode === 'intro' ? 1.25 : 1.5) * this.q; /* the full-screen film is ray-marched: keep phones smooth */ this.w = b.width; this.h = b.height; if (!this.w || !this.h) return;
     // The flat logo stays sharp at the screen's own density; only the ray-marched picture scales down.
     const sharp = Math.min(devicePixelRatio || 1, 2); this.flat.width = Math.round(this.w * sharp); this.flat.height = Math.round(this.h * sharp);
     if (this.T) for (const k in this.T) { this.gl.deleteTexture(this.T[k].tex); this.gl.deleteFramebuffer(this.T[k].fb); }
@@ -202,7 +202,7 @@ class Intro {
     const dir = d0.map((v, i) => (Math.sin(ang - a) * v + Math.sin(a) * d1[i]) / sa);
     const fov0 = 32, fov1 = 2.6, fov = Math.exp(lerp(Math.log(fov0), Math.log(fov1), u)), tanH = Math.tan(fov * Math.PI / 360);
     // The end: the hexagon fills 42% of the frame height.
-    const dist1 = HEXH / this.frame / 2 / Math.tan(fov1 * Math.PI / 360), dist0 = 2.5, dist = Math.exp(lerp(Math.log(dist0), Math.log(dist1), u));
+    const dist1 = HEXH / this.frame / 2 / Math.tan(fov1 * Math.PI / 360), dist0 = this.portrait ? 3.6 : 2.5, dist = Math.exp(lerp(Math.log(dist0), Math.log(dist1), u));
     const k = smooth(clamp(u * 1.15)), tgt = C0.map((v, i) => lerp(v, C1[i], k));
     // The mark leans toward the pointer: the camera swings a little around him.
     const [lx, ly] = this.lean; if (lx || ly) { const q = n([dir[0] + lx * .5, dir[1] + ly * .5, dir[2]]); dir.splice(0, 3, ...q); }

@@ -114,3 +114,16 @@ footer{text-align:center;padding:60px 20px 70px;color:var(--faint);font-size:14p
 
 @media (max-width:760px){.stats,.inside,.specs{grid-template-columns:1fr} .stats{gap:10px} .stack{min-height:340px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} .up{opacity:1;transform:none;transition:none} .stack .layer::after{animation:none}}
+
+/* The sound: a small control that replays the intro with its boot sound. Never plays without a click. */
+#sound{position:fixed;left:20px;bottom:18px;z-index:52;display:flex;align-items:center;gap:12px;pointer-events:none}
+#sound button{pointer-events:auto;display:flex;align-items:center;gap:9px;height:38px;padding:0 16px 0 13px;border:0;border-radius:19px;font:600 12px var(--mono);letter-spacing:.06em;color:var(--ink);cursor:pointer;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+#sound button:hover{transform:translateY(-1px)} #sound button:active{transform:scale(.96)}
+#sound svg{width:17px;height:17px;fill:var(--ink);stroke:var(--ink);stroke-width:0} #sound svg .w{fill:none;stroke-width:1.8;stroke-linecap:round;opacity:.35;transition:opacity .3s}
+#sound button[aria-pressed=true] svg .w{opacity:1;stroke:var(--red)} #sound button[aria-pressed=true]{box-shadow:var(--rim),0 0 0 1px #e01b2b55,0 10px 30px #e01b2b22}
+#sound small{font:500 11px var(--mono);color:var(--faint);letter-spacing:.04em;opacity:0;transition:opacity .4s}
+#sound:hover small,#sound.playing small{opacity:1}
+#replay{position:fixed;inset:0;z-index:49;background:var(--bg);transition:opacity .7s}
+#replay.out{opacity:0;pointer-events:none}
+footer small{color:var(--faint);font-size:12px}
+@media (max-width:600px){#sound small{display:none}#sound.playing small{display:block;position:fixed;left:20px;bottom:62px}}

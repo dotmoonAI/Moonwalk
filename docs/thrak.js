@@ -25,19 +25,39 @@ async function load() {
 const on = f => { heard.push(f); if (status) f(status); };
 load(); setInterval(load, 5000);
 
-/* ---------- The opening. The logo plays in the dark, then flies to its place in the hero. ---------- */
-const intro = $('#intro'), introLogo = new ThrakLogo.Logo(intro.querySelector('canvas')), heroCanvas = $('#logo'), hero = new ThrakLogo.Logo(heroCanvas);
-let opened = false; heroCanvas.style.opacity = 0; document.documentElement.style.overflow = 'hidden';
+/* ---------- The opening: a sealed black cube opens its red corner, the light inside floods it white, the camera pulls back
+   onto his logo, and the logo flies to its place in the hero. On the hero, hovering plays the same story in small. ---------- */
+const intro = $('#intro'), heroBox = $('#logo'), film = new ThrakIntro.Intro(intro), heroMark = new ThrakIntro.Intro(heroBox, { mode: 'mark', frame: .474 });
+const hero = {}; let opened = false; heroBox.style.opacity = 0; document.documentElement.style.overflow = 'hidden'; heroMark.draw(0);
 function land() {
-  if (opened) return; opened = true; introLogo.mode = 'rest'; introLogo.draw(); const c = intro.querySelector('canvas'), a = c.getBoundingClientRect(), b = heroCanvas.getBoundingClientRect();
-  // Both draw the logo in the middle of their canvas, at a size that follows the smaller side.
-  const s = Math.min(b.width, b.height) / Math.min(a.width, a.height), x = b.left + b.width / 2 - a.width / 2 * s, y = b.top + b.height / 2 - a.height / 2 * s;
-  document.body.classList.add('ready'); intro.classList.add('gone'); c.style.transition = still ? 'none' : 'transform .95s cubic-bezier(.65,0,.2,1)'; c.style.transform = `translate(${x}px,${y}px) scale(${s})`;
-  setTimeout(() => { heroCanvas.style.opacity = 1; intro.classList.add('done'); document.documentElement.style.overflow = ''; setTimeout(() => { intro.remove(); $('#skip').remove(); }, 500); }, still ? 0 : 980);
+  if (opened) return; opened = true; film.stop(); const c = film.flat, b = heroBox.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  // The film ends on the logo in the middle of the screen, its hexagon .42 of the height; the hero's is .474 of its box.
+  const s = .474 * Math.min(b.width, b.height) / (.42 * H), x = b.left + b.width / 2 - W / 2 * s, y = b.top + b.height / 2 - H / 2 * s;
+  document.body.classList.add('ready'); intro.classList.add('gone'); film.c.style.visibility = 'hidden';
+  c.style.transformOrigin = '0 0'; c.style.transition = still ? 'none' : 'transform .95s cubic-bezier(.65,0,.2,1)'; requestAnimationFrame(() => { c.style.transform = `translate(${x}px,${y}px) scale(${s})`; });
+  setTimeout(() => { heroBox.style.opacity = 1; intro.classList.add('done'); document.documentElement.style.overflow = ''; setTimeout(() => { intro.remove(); $('#skip').remove(); }, 500); }, still ? 0 : 1000);
 }
 const skip = () => { if (!opened) land(); };
-// The logo's own opening and hover are still being made. Until then the logo simply flies from the middle of the dark to its place.
-if (still) land(); else { introLogo.draw(); setTimeout(land, 650); $('#skip').onclick = skip; addEventListener('keydown', skip, { once: true }); intro.addEventListener('pointerdown', skip); addEventListener('wheel', skip, { once: true, passive: true }); }
+if (still) land(); else { film.play(land); $('#skip').onclick = skip; addEventListener('keydown', skip, { once: true }); intro.addEventListener('pointerdown', skip); addEventListener('wheel', skip, { once: true, passive: true }); }
+// The boot sound. Browsers only allow sound after a click, so the intro opens silent and this replays it from its
+// lead-in, the picture following the sound's own clock so they never drift. The choice is kept for the visit.
+const soundBox = $('#sound'), soundBtn = soundBox.querySelector('button'); let replaying = null;
+const KEEP = 'thrak-sound';
+try { if (sessionStorage.getItem(KEEP) === 'on') soundBtn.setAttribute('aria-pressed', 'true'); } catch { /* fine */ }
+function replay() {
+  if (replaying) { replaying.audio.muted = !replaying.audio.muted; soundBtn.setAttribute('aria-pressed', String(!replaying.audio.muted)); return; }
+  if (!opened) land();
+  const audio = new Audio(); audio.preload = 'auto'; audio.src = audio.canPlayType('audio/webm; codecs=opus') ? '/thrak-boot.webm' : '/thrak-boot.m4a';
+  const box = document.createElement('div'); box.id = 'replay'; document.body.append(box); const again = new ThrakIntro.Intro(box);
+  replaying = { audio }; soundBtn.setAttribute('aria-pressed', 'true'); soundBox.classList.add('playing'); try { sessionStorage.setItem(KEEP, 'on'); } catch { /* fine */ }
+  const end = () => { box.classList.add('out'); soundBox.classList.remove('playing'); setTimeout(() => box.remove(), 800); setTimeout(() => { replaying = null; }, 2000); };
+  again.draw(-2.1);
+  audio.play().then(() => again.play(end, () => audio.currentTime - 2.1)).catch(() => { box.remove(); replaying = null; soundBox.classList.remove('playing'); });
+}
+soundBtn.addEventListener('click', e => { e.stopPropagation(); replay(); });
+// The hover: he goes dark to his red seam, leans toward you, and opens again. A tap does the same on a phone.
+heroBox.addEventListener('pointerenter', () => heroMark.poke()); heroBox.addEventListener('click', () => heroMark.poke());
+heroBox.addEventListener('pointermove', e => { const r = heroBox.getBoundingClientRect(); heroMark.leanTo = [(e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1)]; });
 
 /* ---------- The black hole under the hero. ---------- */
 const holeCanvas = $('#hole'), hole = new ThrakWorld.Planet(holeCanvas); let seenHero = true, look = [0, 0], want = [0, 0], raf = 0, last = 0, clock = 0;
@@ -52,7 +72,7 @@ function tick(now) {
 tick(performance.now());
 
 /* ---------- The live pill. ---------- */
-on(d => { const live = (d.status_label || 'live').toLowerCase() === 'live'; $('#pill').classList.toggle('idle', !live); $('#pill2').classList.toggle('idle', !live); if (!live) $('#pill span').textContent = say('idle'); $('#pillStep').textContent = '· ' + say('atStep', fmt(d.step)); introLogo.step = hero.step = d.step; });
+on(d => { const live = (d.status_label || 'live').toLowerCase() === 'live'; $('#pill').classList.toggle('idle', !live); $('#pill2').classList.toggle('idle', !live); if (!live) $('#pill span').textContent = say('idle'); $('#pillStep').textContent = '· ' + say('atStep', fmt(d.step)); hero.step = d.step; });
 
 /* ---------- What he said last, in his own tokens: his real tokenizer, from his repository. ---------- */
 let encode = null, lastText = '', typing = 0;

@@ -124,5 +124,5 @@ class Logo {
 }
 const g_alpha = (g, a, fn) => { if (a <= .001) return; g.save(); g.globalAlpha *= a; fn(); g.restore(); };
 
-return { Logo, BODY, OUT, RED, WHITE };
+return { Logo, BODY, OUT, HOME, HEX, CORNERS, FIT, put, apply, mul, turn, inside, RED, WHITE };
 })();

@@ -170,7 +170,7 @@ class Intro {
     const s = this.state(0), tl = t + 2.1, u = (tl - .4) / 1.1, head = u < 0 ? -.2 : Math.pow(clamp(u), 1.9) * 1.06;
     const after = tl - 1.5, surge = after > 0 ? 1 + (1.15 * Math.exp(-after * 60 / 7) - .38 * Math.exp(-((((after * 60) - 9) / 2.2) ** 2))) * (1 - smooth(clamp(after / .6))) : 1;
     const amb = smooth(clamp((tl - 1.0) / .83));
-    return { ...s, seam: tl < .1 ? 0 : s.seam * surge, fuse: after > 0 ? -1 : head, spark: u >= 0 && u < 1.05 ? clamp((1.05 - u) / .07) * Math.min(1, (tl - .4) * 15) : 0, haze: s.haze * amb };
+    return { ...s, seam: tl < .4 ? 0 : s.seam * surge, fuse: after > 0 ? -1 : head, spark: u >= 0 && u < 1.05 ? clamp((1.05 - u) / .07) * Math.min(1, (tl - .4) * 15) : 0, haze: s.haze * amb };
   }
   // The hover, on the page: the shard slides home and he goes dark, only the red seam left, leaning toward you.
   // Then the corner slides out again and the light floods back.

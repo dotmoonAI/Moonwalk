@@ -46,6 +46,13 @@ function drawFlat() {
 }
 const video = document.createElement('video'); Object.assign(video, { playsInline: true, preload: 'auto', disablePictureInPicture: true });
 video.setAttribute('playsinline', ''); video.src = `/thrak-intro/${S.name}.mp4`; intro.prepend(video);
+/* If the film can't load or play, nobody is left on a black screen: before the press, a sharp file that fails falls back to the
+   720p one; after the press, any error, or no picture within 2.5 s, goes straight to his logo and the page. */
+let fellBack = false;
+video.addEventListener('error', () => {
+  if (!started && !fellBack && S.name.endsWith('1080')) { fellBack = true; video.src = `/thrak-intro/${S.name[0]}720.mp4`; video.load(); return; }
+  if (started && !opened) land();
+});
 const soundBox = $('#sound'), soundBtn = soundBox.querySelector('button'), soundLabel = soundBtn.querySelector('span');
 let muted = false; try { muted = sessionStorage.getItem('thrak-muted') === '1'; } catch { /* fine */ }
 const showMute = () => { soundBtn.setAttribute('aria-pressed', String(!muted)); soundLabel.textContent = muted ? 'Sound off' : 'Sound on'; };
@@ -70,6 +77,7 @@ function start() {
     video.addEventListener('ended', land, { once: true });
   }).catch(land);
   setTimeout(() => press.remove(), 900);
+  setTimeout(() => { if (!opened && video.currentTime < .05) { video.pause(); land(); } }, 2500);
 }
 const skip = () => { if (!opened) { video.pause(); land(); } };
 let seen = false; try { seen = sessionStorage.getItem('thrak-seen') === '1'; } catch { /* fine */ }

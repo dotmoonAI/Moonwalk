@@ -1,6 +1,6 @@
 /* The hall is as tall as the screen gets once a phone's browser has put its bar away; what you read stays above that bar. */
 /* Discover: a huge world comes up from below, and a name walks over its horizon. Scroll, and it turns to the next one. */
-#discover{position:relative;height:950svh;margin-top:clamp(60px,12vh,140px)}
+#discover{position:relative;height:1066svh;margin-top:clamp(60px,12vh,140px)}
 #discover .hall{position:sticky;top:0;height:100vh;height:100lvh;min-height:320px;overflow:hidden;background:#000;color:#fff;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab;contain:paint}
 #discover .hall.held{cursor:grabbing} #discover .held .say{pointer-events:none}
 #discover canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -18,6 +18,8 @@
 #discover [data-app=pallow]{color:#000} #discover [data-app=pallow] p i{font-style:normal;opacity:0} #discover [data-app=pallow] p u{display:inline-block;width:3px;height:1.05em;margin:0 -3px 0 0;vertical-align:-.16em;border-radius:2px;background:currentColor;animation:blink 1s steps(1) infinite}
 #discover [data-app=pallow] .way{background:#000;color:#fff} #discover .way>i{display:flex;align-items:flex-end;gap:4px;height:20px} #discover .way>i::before,#discover .way>i::after{content:"";width:5px;height:20px;border-radius:3px;background:#fff;transform-origin:50% 100%;animation:talk .8s ease-in-out infinite alternate} #discover .way>i::after{height:12px;animation-delay:-.5s} @keyframes talk{to{transform:scaleY(.5)}}
 #discover [data-app=next]{justify-content:flex-end;text-shadow:0 0 18px #000,0 1px 3px #000}
+/* Rocks: he looks at you from under the words, or from both sides of them. */
+#discover [data-app=rocks]{color:#17171a} #discover [data-app=rocks] p{max-width:9em;font-size:clamp(26px,3vw,50px);line-height:1.08;letter-spacing:-.04em} #discover [data-app=rocks] .way{background:#17171a;color:#fff} @media(max-width:760px){#discover [data-app=rocks]{padding-top:19vh}}
 /* Something: black on white, white on black, and one line. */
 #discover [data-app=something]{color:#fff} #discover [data-app=something] .way{background:#fff;color:#000;border-radius:24px;corner-shape:squircle}
 /* Snapsack: white on the dark cloth. */

@@ -8,6 +8,10 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- docs vercel.json",
   "rewrites": [
     {
+      "source": "/Rocks",
+      "destination": "/rocks"
+    },
+    {
       "source": "/aotd",
       "destination": "/appoftheday"
     },

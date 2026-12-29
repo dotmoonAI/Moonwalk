@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta name="robots" content="noindex"><meta charset="utf-8"><title>Rocks</title>
+<meta name="claude:search" content="A clickable design of a phone app called Rocks, where every AI helper is a flat round character with two big eyes and no mouth. You sign in, make one by typing a name, see them all in a list, chat with one, change his look, and play a small rolling game when there is no wifi. Dark grey, pills and circles.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<style>@font-face{font-family:Inter;font-weight:500;font-display:block;src:url(/rocks/inter.woff2) format('woff2')}</style>
+<style>
+:root{--bg:#17171a;--up:#26262b;--ink:#fff;--muted:#d2d2d8;--dim:#9b9ba6;--his:#f4f4f4;--on-his:#1d1d1d;--top:0px;--bot:0px;--kb:0px;color-scheme:dark;
+--sp:linear(0,.078 4%,.207 8%,.345 12%,.473 16%,.583 20%,.674 24%,.749 28%,.807 32%,.853 36%,.889 40%,.938 48%,.966 56%,.982 64%,.993 76%,.998 88%,1)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+/* No style="" anywhere: the phone app's security policy drops it without a word. build.py checks. */
+html,body{height:100%;margin:0;overflow:hidden;overflow:clip}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,.m,#read{-webkit-user-select:text;user-select:text}/* a slow press on a button is still a press */
+body{background:var(--bg);color:var(--ink);font:500 16px/1.4 Inter,system-ui,sans-serif}
+#app{position:relative;height:100%;max-width:480px;margin:auto;overflow:hidden;overflow:clip}
+button{font:inherit;color:var(--ink);background:none;border:0;border-radius:99px;min-height:44px;padding:0 18px;cursor:pointer;touch-action:manipulation;transition:transform .35s var(--sp),opacity .25s}
+button:active{transform:scale(.96)}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}input:focus-visible{outline:0}
+.glass{background:rgba(120,120,135,.24);-webkit-backdrop-filter:blur(16px) saturate(1.9);backdrop-filter:blur(16px) saturate(1.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 1.5px 1px -.5px rgba(255,255,255,.42),inset 0 -1px 1px -.5px rgba(255,255,255,.16)}
+.deep{background:rgba(24,24,30,.42)}
+.white{background:#fff;color:#17171a;min-height:56px;font-size:17px;padding:0 28px}
+.white:disabled{opacity:.22}
+.circle{width:46px;height:46px;padding:0;display:grid;place-items:center;flex:none}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+section{position:absolute;inset:0 0 var(--kb);visibility:hidden;opacity:0;transition:opacity .11s,visibility .11s}
+section.on{visibility:visible;opacity:1;transition:opacity .3s .07s,visibility .3s}
+.back{position:absolute;left:14px;top:calc(var(--top) + 10px);z-index:6}
+canvas{display:block;pointer-events:none}
+#hero{position:absolute;left:0;top:0;z-index:7}
+#flood{position:absolute;left:0;top:0;width:200px;height:200px;margin:-100px;border-radius:50%;z-index:7;display:none;pointer-events:none}
+
+#crowd,#field{position:absolute;inset:0;width:100%;height:100%}
+#in h1{position:absolute;left:0;right:0;top:calc(var(--top) + 62px);margin:0;text-align:center;font-size:46px;font-weight:500;letter-spacing:-.04em;line-height:1.1;opacity:0;transform:translateY(14px);transition:opacity .5s,transform .8s var(--sp)}
+body:has(#addr:focus) #in.up h1{opacity:0;transform:translateY(-14px);transition-duration:.25s,.8s}/* with the keyboard up, the pile needs that room */
+#in h1 small{display:block;font-size:17px;letter-spacing:-.01em;color:var(--dim);margin-top:8px}
+#in.up h1{opacity:1;transform:none}
+#gate{position:absolute;left:18px;right:18px;bottom:calc(var(--bot) + 30px);height:60px;border-radius:30px;overflow:hidden;opacity:0;transform:translateY(110px);transition:height .6s var(--sp),border-radius .6s var(--sp),transform .7s var(--sp),opacity .3s}
+#in.ready #gate{opacity:1;transform:none}#in.pick #gate{height:200px;border-radius:38px}#in.gone #gate,#in.gone h1{opacity:0}
+#signin{position:absolute;inset:0;width:100%;font-size:18px;border-radius:0}
+#ways{position:absolute;inset:0;padding:10px;display:grid;gap:4px;align-content:space-between;opacity:0;visibility:hidden;transition:opacity .25s .12s}
+#ways button{min-height:56px;font-size:17px;width:100%;border-radius:28px}
+#in.pick #ways{opacity:1;visibility:visible}#in.pick #signin{opacity:0;visibility:hidden}
+#mail,#hold{position:absolute;inset:0;padding:10px;display:grid;align-content:space-between;opacity:0;visibility:hidden;transition:opacity .25s .12s}#mail button,#hold button{width:100%;min-height:56px;font-size:17px;border-radius:28px}
+#mail input{height:60px;background:none;border:0;outline:0;color:#fff;text-align:center;font:500 20px Inter,system-ui,sans-serif;padding:0 12px}
+#in.mail #gate{height:146px}#in.mail #mail{opacity:1;visibility:visible}#in.mail #ways,#in.hold #ways,#in.hold #mail{opacity:0;visibility:hidden}#in.hold #gate{height:146px}#in.hold #hold{opacity:1;visibility:visible}
+#hold p{margin:0;height:62px;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.3;padding:0 14px}
+
+#home::after{content:"";position:absolute;inset:0 0 auto;height:calc(var(--top) + 74px);background:linear-gradient(var(--bg) calc(var(--top) + 6px),#0000);pointer-events:none;z-index:2}
+#home header{position:absolute;left:14px;right:14px;top:calc(var(--top) + 10px);display:flex;gap:8px;z-index:3}
+#me,#find,#new svg{transition:width .5s var(--sp),opacity .2s,margin .5s var(--sp),transform .5s var(--sp)}
+#find{margin-left:auto;width:46px;height:46px;border-radius:99px;display:flex;overflow:hidden;flex:none}#look{width:46px;height:46px;padding:0;display:grid;place-items:center;flex:none}
+#q{flex:1;background:none;border:0;outline:0;color:#fff;font:500 17px Inter,system-ui,sans-serif;padding:0 16px 0 0;opacity:0;transition:opacity .2s}
+.find #find{width:calc(100% - 54px)}.find #q{opacity:1}.find #me{width:0;opacity:0;margin-right:-8px}.find #new svg{transform:rotate(45deg)}
+#none{position:absolute;left:0;right:0;top:calc(var(--top) + 130px);text-align:center;color:var(--dim);opacity:0;transition:opacity .2s;pointer-events:none}#none.on{opacity:1}
+#me{font-size:17px}
+#list{position:absolute;inset:0;overflow-y:auto;padding:calc(var(--top) + 70px) 0 calc(var(--bot) + 40px);margin:0;list-style:none;scrollbar-width:none}
+#list button{position:relative;display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;width:100%;height:78px;padding:0 20px 0 8px;border-radius:0;text-align:left}
+#list button:active{transform:none;opacity:.7}
+#list canvas{width:80px;height:78px}
+[hidden]{display:none!important}
+.dot{position:absolute;width:12px;height:12px;border-radius:50%;background:#43c463;box-shadow:0 0 0 3px var(--bg);transition:opacity .2s}
+#list .dot{left:60px;top:50px}
+#list p{margin:0 0 1px;display:flex;align-items:center;gap:8px}#list b{font-weight:500;font-size:17.5px;letter-spacing:-.015em;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+#list em{font-style:normal;font-size:12.5px;line-height:21px;padding:0 8px;border-radius:7px;background:var(--up);color:#b4b4be;flex:none}
+#list span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+#list .new span{color:#fff}
+#list time{font-size:13.5px;color:#7e7e89;margin-left:auto;padding-left:6px;flex:none}
+#list.fresh div,#list.fresh .dot{animation:rise .7s var(--sp) both;animation-delay:calc(var(--i)*55ms + .1s)}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+
+.form{position:absolute;left:20px;right:20px;bottom:calc(var(--bot) + 22px);display:grid;gap:18px;justify-items:center;max-width:440px;margin:auto}
+.form .white{width:100%}
+.big{width:100%;height:52px;background:none;border:0;outline:0;color:#fff;text-align:center;font:500 34px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.035em;padding:0;caret-color:var(--his)}
+input::placeholder{color:#6d6d78;opacity:1}
+.hues{display:grid;grid-template-columns:repeat(6,1fr);width:100%;max-width:320px;gap:2px 0}
+.hues button{height:44px;padding:0;display:grid;place-items:center}
+.hues i{width:32px;height:32px;border-radius:50%;display:block;transition:box-shadow .2s}
+.hues [aria-pressed=true] i{box-shadow:0 0 0 3.5px var(--back,var(--bg)),0 0 0 6.500px #fff}
+.panel{background:var(--up);border-radius:32px;width:100%;padding:14px 12px;display:grid;justify-items:center;--back:var(--up)}
+#wear{grid-template-columns:repeat(4,1fr);gap:4px;padding:8px}
+#wear button{height:auto;width:100%;padding:8px 0 11px;border-radius:25px;display:grid;justify-items:center;font-size:13px;color:var(--dim)}
+#wear canvas{width:70px;height:66px}
+#wear [aria-pressed=true]{background:#3d3d45;color:#fff}
+#page .form{gap:12px;bottom:calc(var(--bot) + 22px)}#page .big{margin-bottom:4px}body:not(.mock).typing #page .panel,body:not(.mock).typing #bye{display:none}
+#tone{grid-template-columns:auto 1fr auto;align-items:center;padding:8px 8px 8px 8px;justify-items:start;gap:10px}#hum{background:#3d3d45;display:flex;align-items:center;gap:9px;padding:0 17px 0 13px}#hum svg{width:20px;height:20px}
+#tone span{justify-self:end;color:var(--muted);font-size:15px}.flip{width:62px;height:44px;padding:0;position:relative}.flip::before{content:"";position:absolute;left:4px;top:6px;width:54px;height:32px;border-radius:99px;background:#4a4a53;transition:background .25s}.flip::after{content:"";position:absolute;left:8px;top:10px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .4s var(--sp),background .25s}.flip[aria-checked=true]::before{background:#43c463}.flip[aria-checked=true]::after{transform:translateX(22px)}
+.quiet{color:var(--dim);font-size:15.5px}
+#you .form{gap:14px;align-content:end}#you h2{margin:0;font-size:34px;font-weight:500;letter-spacing:-.035em;line-height:1.2;text-align:center}#you h2 small{display:block;font-size:15.5px;letter-spacing:0;color:var(--dim)}
+#know{padding:6px 6px 6px 18px;justify-items:stretch;max-height:196px;overflow-y:auto;scrollbar-width:none}#know p{margin:0;display:flex;align-items:center;gap:6px;min-height:44px;font-size:15.5px;line-height:1.3}#know p span{flex:1;padding:5px 0}#know button{width:44px;padding:0;display:grid;place-items:center;color:var(--dim);flex:none}#know svg{width:18px;height:18px}
+#you .form>small{font-size:13px;line-height:1.45;color:var(--dim);text-align:center;max-width:320px}#you .two{display:flex;gap:8px;width:100%}#you .two button{flex:1;background:var(--up)}
+#join{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;max-height:212px;overflow-y:auto;scrollbar-width:none}#join button{height:auto;width:100%;padding:8px 2px 11px;border-radius:25px;display:grid;justify-items:center;font-size:12.5px;line-height:1.25;color:var(--dim)}#join canvas{width:70px;height:62px}#join button span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#join [aria-pressed=true]{background:#3d3d45;color:#fff}
+#make .form{gap:14px}#crewup{margin-bottom:-8px}
+
+#who{max-width:calc(100% - 82px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:absolute;left:68px;top:calc(var(--top) + 10px);height:46px;z-index:6;padding:0 18px 0 50px;font-size:17px;letter-spacing:-.01em}
+#log{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;padding:calc(var(--top) + 76px) 14px calc(var(--bot) + 92px);mask-image:linear-gradient(#0000 calc(var(--top) + 2px),#000 calc(var(--top) + 74px))}
+#log::before{content:"";flex:1}
+.m{max-width:80%;padding:10px 16px;border-radius:21px;margin-top:4px;overflow-wrap:break-word;white-space:pre-wrap;position:relative;flex:none;font-size:16px;line-height:1.38;letter-spacing:-.005em}
+#on{left:101px;top:calc(var(--top) + 37px);width:11px;height:11px;z-index:8;box-shadow:0 0 0 2.5px #333339}#chat:has(#say.busy) #on,#chat.crew #on{opacity:0}
+.by{align-self:flex-start;flex:none;font-size:13.5px;margin:14px 0 0 16px;line-height:1.3}.m u{text-decoration:none;color:var(--c)}.mine u{color:inherit;border-radius:7px;background:#0002;padding:1px 6px;margin-left:-3px}
+.his{align-self:flex-start;background:var(--up)}.mine{align-self:flex-end;background:var(--his);color:var(--on-his)}
+.mine+.his,.his+.mine,.acts+.mine{margin-top:14px}.acts+.his{margin-top:6px}
+.m pre{margin:8px -6px;padding:12px 14px;border-radius:15px;background:var(--bg);font:500 13.5px/1.5 ui-monospace,"Roboto Mono",monospace;overflow-x:auto;white-space:pre;scrollbar-width:none}.m img{display:block;width:210px;max-width:none;border-radius:15px;margin:-4px -10px 7px}.m img:last-child{margin-bottom:-4px}.mine pre{background:#0002}
+.m.file{display:flex;align-items:center;gap:9px}
+.acts{align-self:flex-start;display:flex;flex:none;margin:1px 0 0 3px;color:var(--dim)}.acts button{width:42px;height:36px;min-height:0;padding:0;display:grid;place-items:center;position:relative;color:inherit;transition:color .2s,transform .35s var(--sp)}.acts button::after{content:"";position:absolute;inset:-4px 0}.acts svg{width:19px;height:19px;stroke-width:1.9;grid-area:1/1;transition:opacity .15s,scale .3s var(--sp)}
+.acts .hot{color:var(--his-ink)}.acts .hot svg{fill:currentColor}.acts .alt{opacity:0;scale:.4}.acts .swap .alt{opacity:1;scale:1}.acts .swap svg:not(.alt){opacity:0;scale:.4}.acts .swap{color:#fff}.acts .load{animation:soft 1s infinite alternate}@keyframes soft{to{opacity:.35}}
+.mark{position:absolute;right:-7px;bottom:-9px;width:25px;height:25px;border-radius:50%;background:#3d3d45;box-shadow:0 0 0 3px var(--bg);display:grid;place-items:center;color:var(--his-ink)}.mark svg{width:13px;height:13px;fill:currentColor}
+.did.oops{min-height:44px;margin:4px 0;cursor:pointer}.did.oops u{text-decoration:none;color:#fff}
+.did{align-self:center;color:var(--dim);font-size:14px;margin:16px 0 8px;flex:none;display:flex;align-items:center;gap:7px}.did svg{width:15px;height:15px}
+.ask{padding:12px;width:274px;border-radius:24px}
+.ask p{margin:0 5px 10px}.ask div{background:var(--bg);border-radius:16px;overflow:hidden}
+.ask button{width:100%;border-radius:0;text-align:left;display:flex;gap:11px;align-items:center;min-height:48px;padding:0 13px}
+.ask button+button{box-shadow:inset 0 1px 0 #2b2b31}
+.ask i{font-style:normal;font-size:13px;width:24px;height:24px;border-radius:8px;background:#313138;color:var(--muted);display:grid;place-items:center;flex:none}
+.ask svg{width:19px;height:19px;margin-left:auto;color:var(--his)}
+#crew{order:9;flex:none;display:flex;height:58px;margin:4px 0 0 -22px;align-self:flex-start}#crew canvas{width:88px;height:58px;flex:none}#guest{margin-left:-40px;will-change:transform}
+#say{position:absolute;left:14px;right:14px;bottom:calc(var(--bot) + 26px);display:flex;gap:8px;align-items:center;z-index:5}
+.typing #say{bottom:calc(var(--bot) + 12px)}
+#shot{position:absolute;left:14px;bottom:calc(var(--bot) + 86px);z-index:6;padding:6px;border-radius:24px;display:none}#shot.on{display:block}#shot img{display:block;height:92px;max-width:170px;object-fit:cover;border-radius:18px}#shot span{display:block;padding:10px 34px 10px 12px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#shot button{position:absolute;right:-8px;top:-8px;width:44px;padding:0;display:grid;place-items:center}#shot button i{width:26px;height:26px;border-radius:50%;background:#fff;color:#17171a;display:grid;place-items:center}#shot svg{width:14px;height:14px;stroke-width:3}.typing #shot{bottom:calc(var(--bot) + 72px)}
+#say>button{width:50px;height:50px}
+#say div{position:relative;flex:1;display:flex;align-items:center;gap:8px;height:50px;border-radius:99px;padding:4px 6px 4px 19px}#say div.has{padding-left:7px}
+#say input{flex:1;height:100%;background:none;border:0;color:#fff;font:500 17px Inter,system-ui,sans-serif;padding:0;caret-color:var(--his)}
+#say input::placeholder{color:#9b9ba6}
+#to{display:none;flex:none;min-height:0;height:36px;padding:0 12px;font-size:15.5px;letter-spacing:-.01em}.has #to{display:block}
+#mic{position:absolute;right:6px;top:6px;width:50px;height:38px;min-height:0;padding:0;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#d2d2d8;font-size:14px;font-variant-numeric:tabular-nums;transition:width .4s var(--sp),right .4s var(--sp),background .2s,opacity .2s,transform .35s var(--sp)}#mic svg{width:20px;height:20px}
+#say.can #mic,#say.busy #mic{opacity:0;pointer-events:none;transform:scale(.6)}#say.hear #mic{opacity:1;transform:none;pointer-events:auto;right:62px;width:74px;background:#ff5f5733;color:#ff8a84}
+.pop{position:absolute;left:14px;bottom:calc(var(--bot) + 86px);z-index:6;border-radius:26px;padding:7px;display:grid;opacity:0;visibility:hidden;transform:scale(.86) translateY(10px);transform-origin:26px 100%;transition:transform .4s var(--sp),opacity .16s,visibility .16s;background:rgba(48,48,56,.72)}
+.pop.on{opacity:1;visibility:visible;transform:none}.typing .pop{bottom:calc(var(--bot) + 72px)}
+.pop button{display:flex;align-items:center;gap:14px;text-align:left;border-radius:19px;padding:0 22px 0 14px;min-height:48px;font-size:17px}.pop button:active{background:#ffffff14}#at{right:14px;left:72px;transform-origin:20px 100%}#at button{padding-left:4px;gap:4px}#at canvas{width:58px;height:48px}
+#send{width:50px;height:38px;border-radius:99px;min-height:0;padding:0;display:grid;place-items:center;flex:none;background:#fff;color:#17171a;opacity:0;transform:scale(.4);pointer-events:none}
+#say.can #send,#say.busy #send{opacity:1;transform:none;pointer-events:auto}
+#send svg{grid-area:1/1;transition:opacity .15s,transform .3s var(--sp)}#send .stop{fill:currentColor;stroke:none;opacity:0;transform:scale(.4)}
+#say.busy .stop{opacity:1!important;transform:none!important}#say.busy .up{opacity:0;transform:scale(.4)}
+
+#off h2{position:absolute;left:0;right:0;top:calc(var(--top) + 96px);margin:0;text-align:center;font-size:46px;font-weight:500;letter-spacing:-.04em;line-height:1.1;transition:opacity .3s}
+#off h2 small{display:block;font-size:17px;letter-spacing:-.01em;color:var(--dim);margin-top:8px}
+#score{position:absolute;left:0;right:0;top:calc(var(--top) + 78px);text-align:center;font-size:88px;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .3s}
+#score small{display:block;font-size:17px;letter-spacing:-.01em;color:var(--dim);margin-top:8px}
+#off.play #score{opacity:1}#off.play h2{opacity:0}
+#roll{position:absolute;left:50%;bottom:calc(var(--bot) + 52px);translate:-50% 0;background:#17171a;color:#fff;min-width:150px}
+#off.run #roll{opacity:0;pointer-events:none;transform:translateY(20px)}
+
+#bar,#keys,#home-line{display:none}
+.mock #bar{display:flex;position:absolute;z-index:9;left:22px;right:20px;top:9px;height:20px;font-size:14px;line-height:20px;justify-content:space-between;align-items:center;pointer-events:none}
+.mock #bar.ink{color:#17171a}
+.mock #bar svg{width:18px;height:18px;fill:currentColor;stroke:none}.mock #bar span{display:flex;gap:5px}
+.mock #home-line{display:block;position:absolute;z-index:9;left:50%;bottom:8px;width:96px;height:4px;margin-left:-48px;border-radius:9px;background:#fff}.mock.day #home-line{background:#17171a}.nowifi #wifi{opacity:.32}
+.mock{--top:30px}
+.mock #app{max-width:none}
+.mock section{transition:opacity .11s,visibility .11s,inset .42s var(--sp)}.mock section.on{transition:opacity .3s .07s,visibility .3s,inset .42s var(--sp)}
+.mock #keys{display:grid;gap:9px;position:absolute;z-index:8;left:0;right:0;bottom:0;height:264px;padding:10px 5px 34px;background:#1f1f23;transform:translateY(100%);transition:transform .42s var(--sp)}
+.mock.typing{--kb:264px}.mock.typing #keys{transform:none}
+#keys div{display:flex;gap:5px;justify-content:center}#keys i{font-style:normal;font-size:20px;flex:0 1 31px;display:grid;place-items:center;border-radius:9px;background:#36363c;transition:background .12s}
+#keys i.w{flex:0 1 46px;font-size:15px}#keys i.s{flex:0 1 176px}#keys i.hit{background:#8a8a94}
+#finger{display:none;position:absolute;z-index:10;width:44px;height:44px;margin:-22px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0003;opacity:0;pointer-events:none}
+.mock #finger{display:block}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+b.mid{font-weight:500}#flee{background:#ffffff1c}svg.flip{transform:rotate(180deg)}.hues i.any{background:conic-gradient(#ff5f57,#ffd23c,#5fd068,#2fc4b2,#4f9bff,#7b61ff,#ff7eb6,#ff5f57)}
+</style></head><body>
+<div id="app">
+<section id="in"><canvas id="crowd"></canvas><h1>Meet Rocks.<small>by DotMoon</small></h1>
+<div id="gate" class="glass deep"><button id="signin">Sign in</button><div id="ways"><button class="white" id="google">Continue with Google</button><button id="github">Continue with GitHub</button><button id="email">Use email</button></div><form id="mail" autocomplete="on" novalidate><input id="addr" type="email" inputmode="email" autocomplete="email" aria-label="Your email" placeholder="Your email" autocapitalize="none"><button class="white">Send me a link</button></form><div id="hold"><p></p><button type="button">Cancel</button></div></div></section>
+
+<section id="home"><header><button class="circle glass" id="me" aria-label="You">D</button><div id="find" class="glass"><button id="look" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 4.500 4.500"/></svg></button><input id="q" aria-label="Search" placeholder="Find a Rock" tabindex="-1" autocomplete="off" spellcheck="false"></div><button class="circle glass" id="new" aria-label="Make a Rock"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></header><ul id="list"></ul><div id="none">Nobody here by that name.</div></section>
+
+<section id="make"><button class="circle glass back" id="undo" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+<form class="form" autocomplete="off"><input class="big" id="name" aria-label="Name" placeholder="Name your Rock" maxlength="24" spellcheck="false" autocapitalize="words"><div class="hues"></div><button class="white" id="keep" disabled>Make a Rock</button><button type="button" class="quiet" id="crewup" hidden>Or start a team chat</button></form></section>
+
+<section id="team"><button class="circle glass back" id="alone" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+<form class="form" autocomplete="off"><input class="big" id="crewname" aria-label="Team name" placeholder="Name your team" maxlength="24" spellcheck="false" autocapitalize="words"><div class="panel" id="join"></div><button class="white" id="gather" disabled>Start</button></form></section>
+
+<section id="you"><button class="circle glass back" id="home2" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+<div class="form"><h2><span></span><small></small></h2><div class="panel" id="know"></div><div class="two"><button id="playnow">Play</button><button id="signout">Sign out</button></div><small>Your chats are saved on this device. To answer, your Rocks send them to Google's Gemini, which may learn from them.</small></div></section>
+
+<section id="chat"><button class="circle glass back" id="leave" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><button id="who" class="glass"></button><i id="on" class="dot"></i><div id="log" role="log"></div>
+<form id="say" autocomplete="off"><button type="button" class="circle glass" id="plus" aria-label="Add a photo or file"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><div class="glass" id="box"><button type="button" id="to"></button><input id="text" aria-label="Message"><button type="button" id="mic" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11.500" rx="3" fill="currentColor" stroke="none"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button><button id="send" aria-label="Send"><svg class="up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></svg><svg class="stop" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="3.5"/></svg></button></div></form>
+<div class="pop glass" id="add"><button data-a="photo"><svg viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="4"/><path d="m4 16.500 4.500-4 4 3.500 3-2.500 4.500 4"/></svg>Photo</button><button data-a="file"><svg viewBox="0 0 24 24"><path d="M3.500 8a3 3 0 0 1 3-3h3l2.500 2.500h5.500a3 3 0 0 1 3 3V16a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"/></svg>File</button><button data-a="call"><svg viewBox="0 0 24 24"><circle cx="8" cy="13" r="5"/><circle cx="18" cy="9" r="3.500"/></svg>Call a Rock</button></div><div class="pop glass" id="at"></div><div class="glass deep" id="shot"></div><input type="file" id="pic" accept="image/*" hidden><input type="file" id="doc" accept="text/*,.md,.json,.csv,.js,.ts,.py,.rs,.html,.css,.xml,.yml,.yaml,.toml,.sql,.log" hidden></section>
+
+<section id="page"><button class="circle glass back" id="shut" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+<form class="form" autocomplete="off"><input class="big" id="rename" aria-label="Name" maxlength="24" spellcheck="false"><div class="panel"><div class="hues"></div></div><div class="panel" id="wear"></div><div class="panel" id="tone"><button type="button" id="hum"><svg viewBox="0 0 24 24"><path d="M4.500 9.800v4.400h3.200l4.800 4V5.800l-4.800 4zM16 9.200a4 4 0 0 1 0 5.600M18.600 6.600a7.700 7.700 0 0 1 0 10.800"/></svg><b class="mid"></b></button><span>Always speak</span><button type="button" class="flip" role="switch" id="always" aria-label="Always speak"></button></div><button type="button" class="quiet" id="bye">Say goodbye</button></form></section>
+
+<section id="off"><canvas id="field"></canvas><button class="circle back" id="flee" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h2>No wifi.<small>He's bored.</small></h2><div id="score"><span>0</span><small></small></div><button class="white" id="roll">Play</button></section>
+
+<div id="flood"></div><canvas id="hero"></canvas>
+<div id="bar"><b class="mid">9:41</b><span><svg id="wifi" viewBox="0 0 24 24"><path d="M12 20.5 1.8 8.2C7.900 3.200 16.100 3.200 22.200 8.200z"/></svg><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18.500" rx="2.800"/></svg></span></div>
+<div id="keys"></div><div id="home-line"></div><div id="finger"></div>
+</div>
+<script src="/rocks/core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], app = $('#app'), body = document.body;
+const mock = location.hash === '#mock', shell = mock ? null : window.__TAURI__?.core || window.FAKE, real = !!shell, still = matchMedia('(prefers-reduced-motion:reduce)').matches; body.classList.toggle('mock', mock);
+const DYES = { White: '#f4f4f4', Red: '#ff5f57', Orange: '#ff9a3c', Yellow: '#ffd23c', Green: '#5fd068', Teal: '#2fc4b2', Blue: '#3d5bff', Purple: '#7b61ff', Pink: '#ff7eb6', Brown: '#9a6236', Black: '#4b4b57' };
+const hex = v => '#' + v.map(x => Math.round(x).toString(16).padStart(2, '0')).join(''), eyeOn = h => light(h) < .42 ? '#f4f4f4' : '#1d1d1d';
+const lum = h => { const [r, g, b] = rgbOf(h).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; }, inkOn = h => 1.05 / (lum(h) + .05) > 4.2 ? '#ffffff' : '#1d1d1d';
+const gap = (a, b) => { const [r, g, l] = rgbOf(a), [R, G, B] = rgbOf(b); return Math.hypot((r - R) * .8, g - G, (l - B) * .7); };
+const clear = (h, on) => gap(h, on) > 75 ? h : light(on) > .62 ? '#262626' : light(on) < .3 ? '#fff0dc' : gap('#fff0dc', on) > gap('#2b3674', on) ? '#fff0dc' : '#2b3674';
+
+// time runs through here, so the pictures can be taken frame by frame
+let clock = 0, jobs = [];
+const after = (s, f) => { const j = { at: clock + s, f }; jobs.push(j); return j; }, drop = j => { jobs = jobs.filter(q => q !== j); };
+const glide = (o, k, to, w, dt) => { const v = 'v' + k, x = o[k] - to, a = (o[v] || 0) + w * x, e = Math.exp(-w * dt); o[k] = to + (x + a * dt) * e; o[v] = ((o[v] || 0) - w * a * dt) * e; };   // critically damped
+
+class Rock {
+  constructor(name, colour, extra = {}) { Object.assign(this, { name, colour, since: {}, busy: false, last: '', when: '', gx: 0, gy: 0, gk: 0, look: null, chat: [], actor: new Actor('idle') }, extra); this.actor.t = extra.at ?? Math.random() * 9; this.read(); this.tint = rgbOf(this.body); }
+  read() {
+    const got = NAMES.read(this.name), g = got.gear, d = g.dye; this.body = this.colour || got.colour || '#f4f4f4'; this.act = got.act; this.scale = lerp(1, got.size, .6);
+    for (const [k, q] of [['glasses', 'Frame'], ['hat', 'Hat'], ['laptop', 'Laptop'], ['brush', 'Handle']]) if (d[k]?.[q]) d[k][q] = clear(d[k][q], this.body);
+    for (const [k, q] of [['hat', 'Hat'], ['laptop', 'Laptop'], ['brush', 'Handle']]) if (d[k]?.[q] && light(d[k][q]) < .19) d[k][q] = '#4b4b57';                    // black gets lost on the dark page
+    if (d.hat && gap(d.hat.Hat, d.hat.Band) < 75) d.hat.Band = light(d.hat.Hat) > .5 ? '#2b3674' : '#fff0dc';
+    if (d.brush && gap(d.brush.Paint, d.brush.Handle) < 75) d.brush.Handle = '#f4f4f4';
+    if (d.laptop && gap(d.laptop.Laptop, d.laptop.Logo) < 75) d.laptop.Logo = light(d.laptop.Laptop) > .5 ? '#262626' : '#f4f4f4';
+    for (const k in GEAR) if (g[k] && !this.gear?.[k]) this.since[k] = this.gear ? 0 : 9;
+    this.gear = { shape: 'round', logo: 'wink', shine: true, ...g, pop: {}, time: this.gear?.time || 0 };
+  }
+  feel(mood) { if (ANIMS[mood]?.once) this.actor.play(mood); }
+  get wide() { return this.gear.laptop || this.gear.brush; }
+  step(dt) {
+    const g = this.gear; g.time += dt; for (const k in GEAR) { this.since[k] = (this.since[k] ?? 9) + dt; g.pop[k] = still ? 1 : 1 - Math.exp(-9 * this.since[k]) * Math.cos(13 * this.since[k]); }
+    const to = rgbOf(this.body); this.tint = this.tint.map((v, i) => Math.abs(to[i] - v) < .6 ? to[i] : v + (to[i] - v) * (1 - Math.exp(-dt * 9)));
+    const p = this.actor.step(still ? 0 : dt), e = k => 1 - Math.exp(-dt * k), L = this.look;
+    this.gk += ((L && this.actor.name === 'idle' && this.actor.cur.split < .02 ? 1 : 0) - this.gk) * e(9); if (L) { this.gx += (L[0] - this.gx) * e(11); this.gy += (L[1] - this.gy) * e(11); }
+    p.yaw += wrap(this.gx - p.yaw) * this.gk; p.pitch += (this.gy - p.pitch) * this.gk; p.roll += (this.gx * .2 - p.roll) * this.gk;
+    const l = this.loud = (this.loud || 0) + ((this.level || 0) - (this.loud || 0)) * e(this.level > (this.loud || 0) ? 26 : 9); if (l > .01) { p.pitch -= l * .2; p.roll += Math.sin(this.gear.time * 3.1) * l * .13; p.yaw += Math.sin(this.gear.time * 1.7) * l * .16; }   // he nods along to his own voice
+    return this.p = p;
+  }
+  paint(cv, w, h, x, y, R, gear = this.gear, p = this.p) {                                    // w, h, x, y, R in css pixels
+    const r = Math.min(devicePixelRatio || 1, 3), W = Math.round(w * r), H = Math.round(h * r), c = cv.getContext('2d'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); this.ink(c, r, { ...p, x: p.x + (x - w / 2) / R }, 0, 0, W, H, (y - h / 2) * r, R, gear);
+  }
+  /** Straight onto a bigger canvas, with his middle at x, y. */
+  put(c, r, x, y, R, gear = this.gear, p = this.p) { const S = Math.ceil(R * (gear.hat || gear.laptop || gear.brush ? 3.9 : 2.7) * r / 2) * 2, X = Math.round(x * r - S / 2), Y = Math.round(y * r - S / 2); this.ink(c, r, p, X, Y, S, S, 0, R, gear); }
+  ink(c, r, p, x, y, w, h, drop, R, gear) { if (R <= .5) return; const b = hex(this.tint), job = [c, p, { body: b, eye: eyeOn(b) }, { ...gear }, { x, y, w, h, k: R * r, drop }]; Rock.jobs ? Rock.jobs.push(job) : draw(...job); }
+  /** Whatever is painted in here waits, and is drawn together. */
+  static together(f) { if (Rock.jobs) return f(); Rock.jobs = []; try { f(); } finally { const j = Rock.jobs; Rock.jobs = null; drawMany(j); } }
+}
+
+// ---- three of them, huddled together: a team chat
+class Team {
+  constructor(name, crew, extra) { Object.assign(this, { name, busy: false, chat: [], gear: {}, scale: 1, team: true, body: '#f4f4f4', tint: rgbOf('#f4f4f4') }, extra); this.m = []; crew.forEach(q => this.add(q)); this.actor = { name: 'idle', cur: REST, play: n => this.m.forEach((r, i) => after(i * .09, () => r.actor.play(n))) }; }
+  add(q) { const [n, c] = Array.isArray(q) ? q : [q.name, q.body], r = new Rock(n, c, { at: this.m.length * 3.1 }); if (!Array.isArray(q)) { r.of = q; for (const k in GEAR) r.gear[k] = q.gear[k]; r.gear.dye = q.gear.dye; } r.gear.laptop = r.gear.brush = r.gear.hat = false; r.scale = 1; r.ox = r.oy = r.big = 0; r.shown = !Array.isArray(q) && this.live ? 0 : 1; this.m.push(r); }
+  get look() { return this.m[0]?.look; } set look(v) { this.m?.forEach(r => r.look = v); }
+  step(dt) { const at = { 1: [[0, 0, 1]], 2: [[-.55, 0, .56], [.55, 0, .56]], 3: [[0, -.52, .52], [-.59, .46, .52], [.59, .46, .52]], 4: [[-.52, -.52, .47], [.52, -.52, .47], [-.52, .52, .47], [.52, .52, .47]] }[Math.min(4, this.m.length)] || []; this.m.forEach((r, i) => { r.step(dt); const [x, y, k] = at[i] || at[0]; if (r.shown === 1) { r.ox = x; r.oy = y; r.big = k; } else { r.shown = .5; if (r.vbig === undefined) { r.ox = x; r.oy = y; } glide(r, 'ox', x, 9, dt); glide(r, 'oy', y, 9, dt); glide(r, 'big', k, 9, dt); } }); return this.p = { ...REST }; }
+  paint(cv, w, h, x, y, R) {
+    const r = Math.min(devicePixelRatio || 1, 3), W = Math.round(w * r), H = Math.round(h * r), c = cv.getContext('2d'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); if (R > 1) this.m.forEach(m => { if (!m.big || !m.p) return; m.put(c, r, x + m.ox * R, y + m.oy * R, R * m.big); });
+  }
+}
+
+// ---- everyone
+const bare = r => { for (const k in GEAR) r.gear[k] = false; return r; };
+const rocks = real ? [bare(new Rock('Pebble', '#ffffff', { at: 0 }))] : [
+  bare(new Rock('Pebble', '#ffffff', { last: 'Three things today.', when: 'now', fresh: true, at: 0 })),
+  new Rock('Moon Painter', '#7b61ff', { tag: 'Design', last: 'Which color first?', when: '9:40', fresh: true, at: 1.4 }),
+  new Rock('Bug Hunter', '#5fd068', { tag: 'Code', last: 'Fixing the build', when: '9:38', busy: true }),
+  new Rock('Tiny Chef', '#ff9a3c', { last: 'Rice, eggs, broccoli. Easy.', when: '9:12', at: 3.6 }),
+  new Rock('Grumpy Cat', '#ff7eb6', { last: 'nah', when: '8:55', at: 6 }),
+  new Rock('Detective Bean', '#2fc4b2', { tag: 'Search', last: 'Found it. It was you.', when: 'Mon', at: 2.4 }),
+  new Rock('Sunny', null, { last: 'Beach day. Take water.', when: 'Sun', at: 7.4 })
+];
+const pebble = rocks[0], named = n => rocks.find(r => r.name === n);
+if (!real) {
+rocks.splice(2, 0, new Team('Launch crew', [['Moon Painter', '#7b61ff'], ['Detective Bean', '#2fc4b2'], ['Bug Hunter', '#5fd068']], { last: 'One bug left. I can hear him.', when: '9:39' }));
+named('Bug Hunter').actor.play('think'); named('Bug Hunter').actor.t = 4;
+rocks[2].chat = [['did', 'Today 9:31'], ['mine', 'Launch is Friday. Where are we?'], ['his', 'Logo and site are done.', , , 'Moon Painter'], ['his', 'Checked the name. Nobody has it.', , , 'Detective Bean'], ['his', 'One bug left. I can hear him.', , , 'Bug Hunter']];
+pebble.chat = [['did', 'Today 9:41'], ['his', 'Three things today.']];
+rocks[1].chat = [['did', 'Today 9:36'], ['mine', 'I need a site for Rocks'], ['his', 'On it. Got a name for it?'], ['mine', 'Rocks'], ['his', 'Good name. Round.'], ['ask', 'Which color first?', ['Night', 'Orange', 'Surprise me']]];
+named('Bug Hunter').chat = [['did', 'Today 9:37'], ['mine', 'The build is red'], ['his', 'I see it. Fixing.']]; named('Tiny Chef').chat = [['did', 'Today 9:12'], ['mine', 'Dinner? I have nothing'], ['his', 'Rice, eggs, broccoli. Easy.']];
+named('Grumpy Cat').chat = [['did', 'Today 8:55'], ['mine', 'good boy'], ['his', 'nah']]; named('Detective Bean').chat = [['did', 'Monday'], ['mine', 'Who broke main?'], ['his', 'Found it. It was you.']]; named('Sunny').chat = [['did', 'Sunday'], ['mine', 'Plans for today?'], ['his', 'Beach day. Take water.']];
+}
+
+// ---- the one Rock that travels between screens, and the flood: the same Rock, so close he fills the screen
+const hero = { r: null, x: 180, y: 300, R: 0, tx: 180, ty: 300, tR: 0, hide: true, w: 9 }, flood = { F: 0, tF: 0, on: false };
+let screen = '', from = '', guest = null; const hooks = {};                                      // live.js fills these in when the app is real
+const shutPops = () => all('.pop').forEach(p => p.classList.remove('on'));
+const W = () => app.clientWidth, H = () => app.clientHeight, kb = () => mock && body.classList.contains('typing') ? 264 : 0, edge = { top: 0, bot: 0 }, top = () => mock ? 30 : edge.top;
+const seat = () => {
+  const r = hero.r; if (!r) return; const w = W(), h = H() - kb(), side = r.wide, s = r.scale;
+  const put = (x, y, R) => { hero.tx = x; hero.ty = y; hero.tR = R; };
+  if (screen === 'chat') put(68 + 27, top() + 10 + (r.gear.hat ? 26 : 24), r.team ? 15 : (side ? 11 : 13) * lerp(1, s, .5));
+  else if (screen === 'make') { const free = h - 270 - top() - edge.bot, R = Math.min(w / 3.9, free / 2.75, 96) * s; put(w / 2, top() + 6 + free / 2 + R * .22, R); }
+  else if (screen === 'team' || screen === 'you') { const f = $('#' + screen + ' .form'), free = f.offsetTop - top() - 14, R = Math.max(0, Math.min(w / 4.2, free / 2.9, screen === 'you' ? 78 : 92)); put(w / 2, top() + 8 + free / 2, R < 20 ? 0 : R); }
+  else if (screen === 'page') { const f = $('#page .form'), y = f.offsetTop, free = y - top(), R = Math.min(w / 3.9, free / 2.75, 100) * s; put(w / 2, y - 6 - R, R); }
+  else if (screen === 'off' && !game.on) put(w / 2, ground() + 2 - 66 * .985, 66);
+};
+const snap = () => { hero.x = hero.tx; hero.y = hero.ty; hero.R = hero.tR; hero.vx = hero.vy = hero.vR = 0; };
+const go = to => { from = screen; screen = to; all('section').forEach(s => s.classList.toggle('on', s.id === to)); body.classList.toggle('day', to === 'off'); body.classList.toggle('nowifi', to === 'off'); shutPops(); hooks.went?.(to); if (to !== 'chat') { guest = null; $('#guest')?.remove(); $('#chat').classList.remove('crew'); } type(false); hero.w = 9; seat(); };
+const type = on => { body.classList.toggle('typing', on); seat(); };
+const rowSpot = r => { const c = r.cv.getBoundingClientRect(), a = app.getBoundingClientRect(); return [c.left - a.left + c.width / 2 + nudge(r), c.top - a.top + c.height / 2 + 2]; }, rowR = r => r.team ? 25 : (r.wide ? 19 : 23.5) * lerp(1, r.scale, .7), nudge = r => (r.gear.laptop ? 6 : 0) - (r.gear.brush ? 4 : 0);
+
+// ---- log in. He is the moon. He wakes up, you back away, his friends fall in slowly and pile up under him
+const pile = [['Bug Hunter', '#5fd068', 62, 80, 0], ['Moon Painter', '#7b61ff', 70, 266, .16, 'bare'], ['Ruby', '#ff5f57', 52, 170, .36, 'bare'], ['Professor Plum', '#3d5bff', 58, 292, .62], ['Tiny Chef', '#ff9a3c', 60, 60, .8, 'bare'], ['Grumpy Cat', '#ff7eb6', 47, 190, 1.02], ['Mint', '#2fc4b2', 41, 262, 1.24, 'bare'], ['Sunny', '#ffd23c', 50, 92, 1.42], ['Brownie', '#9a6236', 31, 318, 1.62, 'bare']]
+  .map(([n, c, R, x, t, b], i) => { const r = new Rock(n, c, { at: i * 1.27 }); if (b) bare(r); r.gear.laptop = r.gear.brush = r.gear.hat = false; r.scale = 1; if (i === 7 || i === 4) { r.gear.hat = true; } return { r, R0: R, x0: x, x, y: -999, vx: 0, vy: 0, t, turn: 0, on: false }; });
+const story = { t: 0, drop: 1e9, white: null, eyes: 0, gone: false };
+const intro = () => {
+  hero.r = pebble; hero.hide = false; pebble.look = [0, .12]; const w = W(), h = H(); Object.assign(hero, { x: w / 2, y: h * .47, R: 215, tx: w / 2, ty: h * .47, tR: 215 }); Object.assign(flood, { F: h * 1.2, tF: h * 1.2, on: true });
+  after(.75, () => story.eyes = 1); after(1.35, () => pebble.look = [-.42, .02]); after(1.95, () => pebble.look = [.42, -.05]); after(2.5, () => pebble.look = [0, 0]);
+  after(3.0, () => { hero.w = 4.6; hero.tR = 54; hero.ty = h * .36; flood.tF = 54; }); after(3.7, () => { story.drop = clock; pebble.look = [0, .5]; });
+  after(6.0, () => { story.white = { r: pebble, R0: 54, x: hero.x, y: hero.y, vx: 6, vy: 0, turn: 0, on: true }; }); after(6.7, () => $('#in').classList.add('up')); after(7.2, () => $('#in').classList.add('ready')); after(7.0, () => { pebble.look = null; pebble.actor.play('done'); });
+};
+const bodies = () => [...pile, ...(story.white ? [story.white] : [])];
+const physics = dt => {
+  const w = W(), h = H(), floor = h - ($('#in').classList.contains('pick') ? 118 : 22), n = 6, s = dt / n;
+  story.floor = story.floor === undefined ? floor : story.floor + (floor - story.floor) * (1 - Math.exp(-dt * 7)); const k = clamp(Math.min(w / 360, (story.floor - 56) / 450), .55, 1.25);   // with the keyboard up they squeeze in
+  for (const o of pile) if (!o.on && clock >= story.drop + o.t) { o.on = true; o.R = o.R0 * k; o.side = o.R * (o.r.gear.hat ? 1.3 : o.r.gear.glasses ? 1.14 : 1) + 6; o.x = clamp(o.x0 * w / 360, o.side, w - o.side); o.y = -o.R - 20; o.vy = 120; }
+  const L = bodies().filter(o => o.on); L.forEach(o => { o.R = o.R0 * k; o.px = o.x; });
+  for (let q = 0; q < n; q++) {
+    for (const o of L) { o.vy += 880 * s; o.vx *= Math.exp(-1.2 * s); o.ox = o.x; o.oy = o.y; o.x += o.vx * s; o.y += o.vy * s; }
+    for (let it = 0; it < 8; it++) {
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, m = a.R + b.R + 1.5 - d; if (m > 0) { const ma = b.R * b.R / (a.R * a.R + b.R * b.R), f = m * .8 / d; a.x -= dx * f * ma; a.y -= dy * f * ma; b.x += dx * f * (1 - ma); b.y += dy * f * (1 - ma); a.hit = b.hit = 1; } }
+      for (const o of L) { const e = o.side || o.R + 6; o.x = clamp(o.x, e, w - e); if (o.y > story.floor - o.R) { o.y = story.floor - o.R; o.hit = 1; } }
+    }
+    for (const o of L) { const e = o.hit ? Math.exp(-7 * s) : 1; o.vx = clamp((o.x - o.ox) / s * e, -190, 190); o.vy = Math.max((o.y - o.oy) / s * (o.hit ? .985 : 1), 0); if (o.hit && Math.hypot(o.x - o.ox, o.y - o.oy) < 5 * s) { o.x = o.ox; o.y = o.oy; o.vx = o.vy = 0; } o.hit = 0; }
+  }
+  for (const o of L) { o.turn = clamp(o.turn + (o.x - o.px) / o.R * .8, -.8, .8) * Math.exp(-dt * 2.2); }
+  if (story.white && !story.gone) { hero.x = hero.tx = story.white.x; hero.y = hero.ty = story.white.y; hero.R = hero.tR = story.white.R; }
+  const falling = pile.filter(o => o.on && o.vy > 90).at(-1);                               // everyone watches the new one come down
+  for (const o of L) if (o !== story.white) { const T = falling && falling !== o ? falling : story.at > clock ? story.spot : o.near > clock ? o.pal : null; if (T) o.r.look = [clamp((T.x - o.x) / 160, -1, 1) * .62, clamp((T.y - o.y) / 160, -1, 1) * .5]; else o.r.look = null;
+    if (!falling && Math.random() < dt * .22) { o.near = clock + .9 + Math.random(); o.pal = L[Math.floor(Math.random() * L.length)]; } }
+  if (falling && screen === 'in' && story.white === null && flood.on === false) pebble.look = [clamp((falling.x - hero.x) / 170, -1, 1) * .55, clamp((falling.y - hero.y) / 170, -1, 1) * .5];
+};
+const paintPile = dt => {
+  const cv = $('#crowd'), w = W(), h = H(), r = Math.min(devicePixelRatio || 1, 3), c = cv.getContext('2d'), CW = Math.round(w * r), CH = Math.round(h * r); if (cv.width !== CW || cv.height !== CH) { cv.width = CW; cv.height = CH; }
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, CW, CH);
+  for (const o of pile) { if (!o.on) continue; const p = o.r.step(dt); p.x = p.y = 0; p.size = Math.min(p.size, 1.03); p.roll += o.turn; o.r.put(c, r, o.x, o.y, o.R, o.r.gear, p); }
+};
+const watch = (x, y, s) => { story.at = clock + s; story.spot = { x, y }; };
+$('#in').onpointermove = $('#in').onpointerdown = e => { const a = app.getBoundingClientRect(); watch(e.clientX - a.left, e.clientY - a.top, 1.2); };
+$('#signin').onclick = () => { $('#in').classList.add('pick'); watch(W() / 2, H(), 1.6); pebble.look = [0, .45]; after(1.5, () => pebble.look = null); };
+const enter = () => {
+  pile.forEach((o, i) => { o.near = 0; after(i * .04, () => o.r.actor.play('nod')); }); pebble.actor.play('nod');
+  after(1.0, () => { story.gone = true; $('#in').classList.add('gone'); hero.w = 6; Object.assign(hero, { tx: W() / 2, ty: H() * .47, tR: 215 }); Object.assign(flood, { F: hero.R, tF: H() * 1.2, on: true }); });
+  after(1.95, () => { list(true); $('#in').classList.remove('on'); });
+  after(2.3, () => { go('home'); const [x, y] = rowSpot(pebble); hero.w = 6; Object.assign(hero, { tx: x, ty: y, tR: rowR(pebble) }); flood.tF = rowR(pebble); after(1.5, () => { if (screen === 'home') hero.hide = true; }); });
+};
+['google', 'github', 'email'].forEach(k => $('#' + k).onclick = () => hooks.signIn ? hooks.signIn(k) : enter());
+
+// ---- home: they show how they're doing by moving
+const list = fresh => {
+  hooks.times?.();
+  $('#list').classList.toggle('fresh', !!fresh);
+  $('#home').classList.remove('find'); $('#q').value = ''; $('#none').classList.remove('on');
+  $('#list').replaceChildren(...rocks.map((r, i) => { const [li, b, cv, dot, d, top, n, s, t] = ['li', 'button', 'canvas', 'i', 'div', 'p', 'b', 'span', 'time'].map(x => document.createElement(x)); n.textContent = r.name; s.textContent = r.last; t.textContent = r.when; top.append(n); if (r.tag) { const e = document.createElement('em'); e.textContent = r.tag; top.append(e); } top.append(t); d.append(top, s); dot.className = 'dot'; b.append(cv, ...((real ? !r.fresh : r.team || r.busy || ['Mon', 'Sun'].includes(r.when)) ? [] : [dot]), d); b.style.setProperty('--i', i); b.classList.toggle('new', !!r.fresh); li.append(b); r.cv = cv; r.li = li; r.born = fresh ? clock + .35 + i * .055 : -9; b.onclick = () => open(r); return li; }));
+};
+const ease = getComputedStyle(document.documentElement).getPropertyValue('--sp');
+const sift = () => {                                                                          // the ones left over slide together
+  const v = $('#q').value.trim().toLowerCase(), was = rocks.map(r => r.li.hidden ? null : r.li.offsetTop), hit = r => (r.name + ' ' + (r.tag || '')).toLowerCase().includes(v); let n = 0;
+  rocks.forEach(r => { r.li.hidden = !hit(r); n += !r.li.hidden; }); $('#none').classList.toggle('on', !n);
+  rocks.forEach((r, i) => { if (r.li.hidden) return; const d = was[i] === null ? null : was[i] - r.li.offsetTop; if (d === null) { r.born = clock; r.li.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: ease }); } else if (d) r.li.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 480, easing: ease }); if (v) r.look = [.35, -.45]; else r.look = null; });
+};
+const seek = on => { $('#home').classList.toggle('find', on); if (on) $('#q').focus(); else { $('#q').value = ''; $('#q').blur(); sift(); } };
+$('#look').onclick = () => seek(true); $('#q').oninput = sift; $('#q').onfocus = () => type(true); $('#q').onblur = () => type(false);
+const open = r => { $('#q').blur(); rocks.forEach(q => q.look = null); const [x, y] = rowSpot(r); hero.r = r; Object.assign(hero, { x, y, R: rowR(r), vx: 0, vy: 0, vR: 0, hide: false }); r.fresh = false; talk(r); go('chat'); };
+$('#leave').onclick = () => { $('#text').blur(); list(); go('home'); const r = hero.r, [x, y] = rowSpot(r); Object.assign(hero, { tx: x, ty: y, tR: rowR(r) }); after(.8, () => { if (screen === 'home') hero.hide = true; }); };
+$('#list').onpointermove = e => { if (e.pointerType === 'mouse') return; };
+
+// ---- chat
+const log = $('#log'), mini = document.createElement('canvas'); mini.id = 'mini'; const crew = document.createElement('div'); crew.id = 'crew'; crew.append(mini);
+const slideUp = h => log.childNodes.forEach(n => n.animate([{ transform: `translateY(${h}px)` }, { transform: 'none' }], { duration: 520, easing: getComputedStyle(document.documentElement).getPropertyValue('--sp'), composite: 'add' }));
+const tick = '<svg viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
+const plain = (el, text) => { const at = rocks.filter(r => !r.team && text.includes('@' + r.name))[0]; if (!at) return el.append(text); const k = text.indexOf('@' + at.name), u = document.createElement('u'); u.textContent = '@' + at.name; u.style.setProperty('--c', clear(at.body, '#26262b')); el.append(text.slice(0, k), u, text.slice(k + at.name.length + 1)); };
+const words = (el, text) => text.split(/```(?:[\w+#-]*\n)?/).forEach((t, i) => { if (i % 2) { const p = document.createElement('pre'); p.textContent = t.replace(/\n$/, ''); el.append(p); } else if (t.trim()) plain(el, i ? t.trim() : t.trimEnd()); });
+const TAG = /\[\[>{0,2}\s*(\w+)\s*\]\]/g, moods = t => [...t.matchAll(TAG)].map(m => m[1].toLowerCase()).filter(m => ANIMS[m]?.once), bareText = t => t.replace(TAG, '').replace(/ {2,}/g, ' ').trim();
+const spot = el => el.offsetTop - log.scrollTop, dayOf = t => { const d = new Date(t), n = new Date(), days = Math.round((new Date(n).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return (days < 1 ? 'Today' : days < 2 ? 'Yesterday' : days < 7 ? d.toLocaleDateString([], { weekday: 'long' }) : d.toLocaleDateString([], { day: 'numeric', month: 'long' })) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+const bubble = (m, quiet) => {
+  const [who, text, opts, chosen, by, , pic] = m, old = [...log.children].filter(n => n !== crew).at(-1), was = old && spot(old);
+  if (!quiet && who !== 'did' && who !== 'day') putActs(null);
+  if (by && !(log.lastChild?.dataset?.by === by || (log.lastChild === acts.el && acts.d?.dataset.by === by))) { const l = document.createElement('div'); l.className = 'by'; l.textContent = by; l.style.color = clear(named(by)?.body || '#fff', '#17171a'); log.append(l); if (!quiet) l.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }); }
+  const d = document.createElement('div'); d.className = who === 'did' || who === 'day' ? 'did' : who === 'oops' ? 'did oops' : 'm ' + (who === 'ask' ? 'his ask' : who); d.msg = m; m.d = d;
+  if (who === 'ask') { const p = document.createElement('p'), box = document.createElement('div'); p.textContent = text; d.append(p, box); opts.forEach((o, i) => { const b = document.createElement('button'), l = document.createElement('i'); b.type = 'button'; l.textContent = 'ABCD'[i]; b.append(l, o); b.dataset.o = o; b.onclick = () => choose(b, o); box.append(b); if (chosen) settle(b, o === chosen); }); }
+  else if (who === 'day') d.textContent = dayOf(text); else if (who === 'oops') { d.append(text + ' '); const u = document.createElement('u'); u.textContent = 'Try again'; d.append(u); d.onclick = () => hooks.again?.(d); }
+  else { if (pic) { const i = new Image(); i.src = pic; i.alt = ''; d.append(i); } if (text) words(d, text); }
+  if (by) d.dataset.by = by; log.append(d); stick(m); if (who === 'his') d.addEventListener('click', () => { if (!String(getSelection())) putActs(acts.d === d ? lastHis() : d); }); if (quiet) return d;
+  if (who === 'his') putActs(d); log.scrollTop = 1e6; if (old?.isConnected) slideUp(was - spot(old));
+  d.style.transformOrigin = who === 'mine' ? '100% 100%' : who === 'did' ? '50% 50%' : '0 100%'; d.animate([{ opacity: 0, scale: .8 }, { opacity: 1, scale: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.2,1)' }); return d;
+};
+// ---- like, dislike, copy, speak: under his last message. Tap an older one and they come to it
+const ART = { up: '<svg viewBox="0 0 24 24"><path d="M8 11.200 11.600 4c1.700 0 2.700 1.200 2.500 2.800l-.5 3.300h4.300a2.100 2.100 0 0 1 2 2.500l-1.100 5.300a2.300 2.300 0 0 1-2.300 1.900H8zM4.300 11.200v8.600"/></svg>', copy: '<svg viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11.500" height="11.500" rx="3.500"/><path d="M15.500 5.400A3 3 0 0 0 12.700 4H7a3 3 0 0 0-3 3v5.700a3 3 0 0 0 1.400 2.800"/></svg>', tick: '<svg class="alt" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>', speak: '<svg viewBox="0 0 24 24"><path d="M4.500 9.800v4.400h3.200l4.800 4V5.800l-4.800 4zM16 9.200a4 4 0 0 1 0 5.600M18.600 6.600a7.700 7.700 0 0 1 0 10.800"/></svg>', stop: '<svg class="alt" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4" fill="currentColor" stroke="none"/></svg>' };
+ART.down = ART.up.replace('<svg', '<svg class="flip"');
+const acts = { el: null, d: null }, lastHis = () => { const L = [...log.children].filter(n => n.msg && n.msg[0] !== 'did' && n.msg[0] !== 'oops'); return L.at(-1)?.msg[0] === 'his' ? L.at(-1) : null; };
+const stick = m => { const d = m.d; if (!d) return; d.querySelector('.mark')?.remove(); if (m[5] && acts.d !== d) { const i = document.createElement('i'); i.className = 'mark'; i.innerHTML = m[5] > 0 ? ART.up : ART.down; d.append(i); } };
+const voicer = m => m[4] ? hero.r.m?.find(q => q.name === m[4]) || (guest?.r.name === m[4] ? guest.r : named(m[4])) || hero.r : hero.r;
+const putActs = d => {
+  const b4 = acts.d; if (b4 === d && acts.el?.isConnected) return; acts.el?.remove(); Object.assign(acts, { el: null, d }); if (b4?.isConnected) stick(b4.msg); if (!d) return; stick(d.msg);
+  const m = d.msg, el = acts.el = document.createElement('div'); el.className = 'acts';
+  for (const [k, label, art] of [['up', 'Like', ART.up], ['down', 'Dislike', ART.down], ['copy', 'Copy', ART.copy + ART.tick], ['speak', 'Speak', ART.speak + ART.stop]]) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.setAttribute('aria-label', label); b.innerHTML = art; b.onclick = e => { e.stopPropagation(); act(k, m, b); }; el.append(b); }
+  d.after(el); lit(m); el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 160, fill: 'backwards' });
+};
+const lit = m => { if (acts.d !== m.d || !acts.el) return; const [u, d, , s] = acts.el.children; u.classList.toggle('hot', m[5] > 0); d.classList.toggle('hot', m[5] < 0); u.setAttribute('aria-pressed', m[5] > 0); d.setAttribute('aria-pressed', m[5] < 0); s.classList.toggle('swap', speech.m === m && speech.on); s.classList.toggle('load', speech.m === m && !speech.on); s.setAttribute('aria-label', speech.m === m ? 'Stop' : 'Speak'); };
+const act = (k, m, b) => {
+  const r = voicer(m);
+  if (k === 'copy') { const t = m[1]; (navigator.clipboard?.writeText(t) || Promise.reject()).catch(() => { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); }); b.classList.add('swap'); return after(1.3, () => b.classList.remove('swap')); }
+  if (k === 'speak') return speech.m === m ? hush2() : speakUp(m, r);
+  const v = k === 'up' ? 1 : -1; m[5] = m[5] === v ? 0 : v; lit(m); if (m[5]) { b.firstChild.animate([{ scale: .6 }, { scale: 1 }], { duration: 420, easing: ease }); r.feel(v > 0 ? ['love', 'happy', 'proud', 'shy'][Math.floor(Math.random() * 4)] : ['sorry', 'sad', 'awkward'][Math.floor(Math.random() * 3)]); } hooks.marked?.(r, m);
+};
+// his voice. In the demo he only moves; in the app live.js gives him the sound
+const speech = { m: null, r: null, on: false }, hush2 = () => { const { m, r } = speech; hooks.quiet?.(); if (r) r.level = 0; Object.assign(speech, { m: null, r: null, on: false }); if (m) lit(m); };
+const speakUp = (m, r) => { if (speech.m) hush2(); Object.assign(speech, { m, r, on: !hooks.speak }); r.mood = m[7]; lit(m); if (hooks.speak) return hooks.speak(m, r); const end = clock + clamp(m[1].length / 15, 1.4, 9), beat = () => { if (speech.m !== m) return; if (clock > end) return hush2(); r.level = .25 + Math.random() * .75; after(.09 + Math.random() * .1, beat); }; beat(); };
+const settle = (b, keep) => { b.disabled = true; if (keep) { b.firstChild.style.display = 'none'; b.insertAdjacentHTML('beforeend', tick); } else b.style.display = 'none'; };
+const choose = (b, o) => {
+  const box = b.parentNode, h = box.offsetHeight, r = hero.r; [...box.children].forEach(q => settle(q, q === b)); box.animate([{ height: h + 'px' }, { height: box.offsetHeight + 'px' }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  const m = r.chat.findLast(q => q[0] === 'ask'); if (m) m[3] = o; r.actor.play('nod'); if (hooks.chose) return hooks.chose(r, o);
+  if (o.startsWith('Buy')) after(1.0, () => work(r, 3.7, () => { const n = ['did', 'Bought rocks.bot']; r.chat.push(n); bubble(n); after(.45, () => reply(r, "Done. It's yours.", 'done')); })); else after(1.0, () => work(r, 3, () => reply(r, o === 'Not now' ? 'Cool. I saved it for later.' : 'getrocks.bot is $12. Kinda cute.')));
+};
+const reply = (r, text, act, by) => {
+  const f = moods(text), t = bareText(text), m = ['his', t, null, null, by || null, 0, null, f[0] || null], who = by ? r.m?.find(q => q.name === by) || (guest?.r.name === by ? guest.r : r) : r; r.chat.push(m); r.last = t; r.when = 'now';
+  if (hero.r === r && screen === 'chat') { bubble(m); if (r.always || who.of?.always) after(.1, () => speakUp(m, who)); } else r.fresh = true; if (f.length) f.slice(0, 3).forEach((k, i) => i ? after(i * 2.4, () => who.feel(k)) : who.feel(k)); else if (act) who.actor.play(act); hooks.said?.(r, m); return m;
+};
+const busy = (r, on) => { r.busy = on; if (hero.r !== r) return; $('#say').classList.toggle('busy', on); $('#send').setAttribute('aria-label', on ? 'Stop' : 'Send'); };
+let job = null;
+const work = (r, s, f, who = r) => { busy(r, true); r.look = null; r.now = who; who.look = null; who.actor.play('think'); job = after(s, () => { busy(r, false); who.actor.play('idle'); f(); }); };
+// one Rock calls another: he rolls in, they look at each other, he works, he answers, he rolls out
+const GAP = 48, come = (r, q, f) => {
+  if (hero.r !== r || screen !== 'chat') return; const cv = document.createElement('canvas'); cv.id = 'guest'; $('#guest')?.remove(); crew.append(cv); if (q.actor.name !== 'idle') q.actor = new Actor('idle'); q.busy = false; cv.style.marginLeft = r.gear.brush || q.gear.laptop ? '-24px' : '-40px'; q.look = [-.75, 0]; for (const k in GEAR) q.since[k] = -9;
+  guest = { r: q, cv, x: W() - 60, tx: 0, in: false }; $('#chat').classList.add('crew'); r.look = [.75, 0]; const n = ['did', q.name + ' rolled in']; r.chat.push(n); bubble(n); after(.85, () => { if (guest?.r === q) { for (const k in GEAR) q.since[k] = 0; guest.in = true; } }); after(1.5, () => { if (guest?.r === q) f(); });
+};
+const leave = r => { const g = guest; if (!g) return; g.r.look = [.6, 0]; after(.35, () => { g.in = false; g.tx = W() + 40; r.look = [.75, 0]; }); after(1.5, () => { if (guest === g) { guest = null; g.cv.remove(); $('#chat').classList.remove('crew'); } g.r.look = r.look = null; }); };
+const call = (r, q, text) => come(r, q, () => { r.look = [.75, .05]; work(r, 3, () => { reply(r, text, null, q.name); q.actor.play('nod'); q.look = null; after(1.5, () => { r.actor.play('nod'); leave(r); }); }, q); r.look = [.75, .05]; });
+const talk = r => { hush2(); log.replaceChildren(crew); acts.el = acts.d = null; clearTo(); $('#who').textContent = r.name; $('#on').hidden = !!r.team; $('#text').placeholder = 'Ask ' + r.name; r.chat.forEach(m => bubble(m, true)); log.scrollTop = 1e6; putActs(lastHis()); busy(r, r.busy && (real || !r.team)); after(.02, () => log.scrollTop = 1e6); };
+const canned = ['Good idea. What should it look like?', 'Yep. Give me a bit more to go on?', "I'm a drawing for now, but I like it."]; let said = 0;
+$('#say').onsubmit = e => {
+  e.preventDefault(); shutPops(); hush2(); if (hooks.send) return hooks.send(); const r = hero.r, q = to; let t = $('#text').value.trim(); if (hear !== null && !r.busy) { t = 'Voice, ' + since(hear); hush(); } else if (q) t = '@' + q.name + ' ' + t;
+  if (r.busy) { drop(job); busy(r, false); r.now.actor.play('no'); if (guest) after(.9, () => leave(r)); after(.9, () => reply(r, 'Stopped.', null, r.team ? r.now.name : undefined)); return; }
+  if (!t) return; $('#text').value = ''; clearTo(); $('#say').classList.remove('can'); r.chat.push(['mine', t]); bubble(['mine', t]); r.look = [.5, -.15]; r.last = t; const own = r.team && r.m.find(m => m.name === q?.name); if (q && !own) return after(.6, () => call(r, q, r.answer || 'On it. Give me a minute.')); if (r.team) { const m = own || r.m[said % 3]; return after(.55, () => work(r, 3.2, () => reply(r, r.answer || canned[said++ % 3], null, m.name), m)); } after(.55, () => work(r, 3.4, () => { reply(r, r.answer || canned[said++ % 3]); r.answer = null; }));
+};
+// pick somebody: type @ or press +
+let to = null, hear = null; const since = t => { const s = Math.floor(clock - t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const clearTo = () => { to = null; $('#box').classList.remove('has'); }, setTo = q => { to = q; const b = $('#to'), i = $('#text'); b.textContent = q.name; b.style.background = q.body; b.style.color = inkOn(q.body); $('#box').classList.add('has'); b.animate([{ transform: 'scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: ease }); i.value = i.value.replace(/@[^@]*$/, ''); $('#say').classList.add('can'); $('#at').classList.remove('on'); i.focus(); hero.r.look = [.6, 0]; after(.8, () => hero.r.look = null); };
+$('#to').onclick = () => { clearTo(); $('#text').focus(); };
+const picks = v => { const L = (hero.r.team ? hero.r.m.map(m => named(m.name)) : rocks.filter(r => !r.team && r !== hero.r)).filter(r => r.name.toLowerCase().includes(v)).slice(0, 4); $('#at').replaceChildren(...L.map(r => { const b = document.createElement('button'), c = document.createElement('canvas'); b.type = 'button'; b.append(c, r.name); b.dataset.n = r.name; r.pc = c; b.onclick = () => setTo(r); return b; })); $('#at').classList.toggle('on', !!L.length); };
+$('#plus').onclick = () => { $('#at').classList.remove('on'); $('#add').classList.toggle('on'); }; $('#log').onclick = shutPops;
+all('[data-a]').forEach(b => b.onclick = () => { shutPops(); if (b.dataset.a === 'call') { $('#text').value += '@'; $('#text').focus(); $('#text').dispatchEvent(new Event('input')); } else if (real) $(b.dataset.a === 'photo' ? '#pic' : '#doc').click(); });
+const micArt = $('#mic').innerHTML, hush = () => { hear = null; $('#say').classList.remove('hear', 'can'); $('#mic').innerHTML = micArt; };
+$('#mic').onclick = () => { hush2(); if (hooks.mic) return hooks.mic(); if (hear !== null) return hush(); hear = clock; $('#mic').textContent = '0:00'; $('#say').classList.add('hear', 'can'); };
+all('#say button').forEach(b => b.onmousedown = e => { if (document.activeElement === $('#text')) e.preventDefault(); });          // the keyboard stays up when you send
+$('#text').onkeydown = e => { if (e.key === 'Backspace' && !e.target.value && to) clearTo(); };
+$('#text').oninput = e => { const m = !to && e.target.value.match(/@([^@]*)$/); if (m) picks(m[1].toLowerCase()); else $('#at').classList.remove('on'); $('#say').classList.toggle('can', !!e.target.value.trim() || !!to || !!hooks.holding?.()); const r = hero.r; r.look = [clamp(e.target.value.length / 26 - .3, -.3, .45), .38]; drop(r.lk); r.lk = after(.9, () => r.look = null); };
+$('#text').onfocus = () => { type(true); hooks.warm?.(); for (let i = 1; i < 14; i++) after(i * .04, () => log.scrollTop = 1e6); }; $('#text').onblur = () => type(false);
+$('#who').onclick = () => { if (hero.r.team && !real) return hero.r.actor.play('nod'); if (hero.r.team) return hooks.team(hero.r); $('#text').blur(); fill(); go('page'); hero.r.actor.play('spin'); };
+
+// ---- colours, name and things, for Make a Rock and his page
+all('.hues').forEach(h => { h.innerHTML = Object.entries(DYES).map(([n, c]) => `<button type="button" data-h="${c}" aria-label="${n}"><i></i></button>`).join('') + '<button type="button" data-h="" aria-label="Pick for me"><i class="any"></i></button>'; });
+all('.hues button').forEach(b => { if (b.dataset.h) b.firstChild.style.background = b.dataset.h; });
+const marks = () => all('.hues button').forEach(b => b.setAttribute('aria-pressed', !!hero.r && !!b.dataset.h && gap(b.dataset.h, hero.r.body) < 16));
+all('.hues button').forEach(b => b.onclick = () => { const r = hero.r, keep = r.gear, on = {}; r.colour = b.dataset.h || null; for (const k in GEAR) on[k] = keep[k]; r.read(); if (screen === 'page') for (const k in GEAR) { r.gear[k] = on[k]; r.since[k] = 9; } marks(); thumbs(); });
+$('#new').onclick = () => { if ($('#home').classList.contains('find')) return seek(false); hero.r = bare(new Rock('', null, { at: 0 })); Object.assign(hero, { x: W() - 37, y: top() + 33, R: 4, vx: 0, vy: 0, vR: 0, hide: false }); $('#name').value = ''; $('#keep').disabled = true; go('make'); marks(); $('#crewup').hidden = !real || rocks.filter(r => !r.team).length < 2; seat(); after(.55, () => $('#name').focus()); };
+$('#undo').onclick = () => { $('#name').blur(); list(); go('home'); Object.assign(hero, { tx: W() - 37, ty: top() + 33, tR: 0 }); after(.6, () => { if (screen === 'home') hero.hide = true; }); };
+let wait = null, swap = null;
+$('#name').onfocus = () => type(true); $('#name').onblur = () => type(false);
+$('#name').oninput = e => { const r = hero.r, v = e.target.value; $('#keep').disabled = !v.trim(); r.look = [clamp(v.length / 24 - .3, -.4, .4), .42]; drop(r.lk); r.lk = after(.9, () => r.look = null); drop(wait); wait = after(.48, () => { r.name = v; if (r.actor.name !== 'spin') r.actor.play('spin'); drop(swap); swap = after(.8, () => { r.read(); marks(); seat(); }); }); };
+$('#make form').onsubmit = e => { e.preventDefault(); const r = hero.r, v = $('#name').value.trim(); if (!v) return; if (r.name !== v) { r.name = v; r.read(); } drop(wait); r.look = null; $('#name').blur(); r.last = "Hey. I'm " + v + '.'; r.when = 'now'; r.chat = real ? [] : [['did', 'Today 9:41']]; rocks.unshift(r); talk(r); go('chat'); r.actor.play('nod'); if (hooks.born) return hooks.born(r); after(.8, () => { reply(r, r.last); after(.8, () => reply(r, 'What are we making?')); }); };
+const thumbs = () => { const r = hero.r; if (!$('#wear').children.length) { $('#wear').innerHTML = Object.entries(GEAR).map(([k, n]) => `<button type="button" data-w="${k}"><canvas></canvas>${k === 'brush' ? 'Brush' : n}</button>`).join(''); all('[data-w]').forEach(b => b.onclick = () => { const r = hero.r, k = b.dataset.w; r.gear[k] = !r.gear[k]; r.since[k] = 0; thumbs(); seat(); }); }
+  const g = r.gear; if (g.glasses !== undefined) { g.dye.glasses ||= {}; g.dye.glasses.Frame = clear(g.dye.glasses.Frame || PARTS.glasses.Frame, r.body); }
+  all('[data-w]').forEach(b => { const k = b.dataset.w, t = r.tint; b.setAttribute('aria-pressed', !!g[k]); r.tint = rgbOf(r.body); r.paint(b.firstChild, 70, 66, 35 + (k === 'laptop' ? 7 : k === 'brush' ? -4 : 0), k === 'hat' ? 41 : 34, k === 'laptop' || k === 'brush' ? 19 : 22, { ...g, glasses: false, hat: false, laptop: false, brush: false, [k]: true, pop: {} }, { ...REST, yaw: k === 'brush' ? -.25 : 0 }); r.tint = t; }); };
+const fill = () => { $('#rename').value = hero.r.name; marks(); thumbs(); tone(); $('#bye').hidden = !real; $('#bye').textContent = 'Say goodbye'; seat(); };
+const VOICES = ['Puck', 'Kore', 'Charon', 'Leda', 'Fenrir', 'Aoede', 'Orus', 'Zephyr', 'Iapetus', 'Sulafat'], voiceOf = r => r.voice ||= VOICES[[...r.name].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7) % VOICES.length];
+const tone = () => { $('#hum b').textContent = voiceOf(hero.r); $('#always').setAttribute('aria-checked', !!hero.r.always); };
+$('#hum').onclick = () => { const r = hero.r; r.voice = VOICES[(VOICES.indexOf(voiceOf(r)) + 1) % VOICES.length]; tone(); speakUp(['his', `Hey. I'm ${r.name}.`, , , , , , 'happy'], r); }; $('#always').onclick = () => { const r = hero.r; r.always = !r.always; tone(); r.actor.play(r.always ? 'nod' : 'no'); };
+$('#rename').onfocus = () => type(true); $('#rename').onblur = () => type(false); $('#rename').oninput = e => { hero.r.name = e.target.value.trim() || hero.r.name; };
+const shut = e => { e?.preventDefault(); const r = hero.r; $('#rename').blur(); talk(r); go('chat'); r.actor.play('done'); hooks.changed?.(r); }; $('#page form').onsubmit = shut; $('#shut').onclick = shut;
+
+// ---- no wifi: he rolls across the moon. The things in the way are his
+const game = { on: false, x: 0, v: 0, y: 0, vy: 0, turn: 0, things: [], next: 0, best: 0, online: false, zoom: 0 };
+try { game.best = +localStorage.getItem('best') || 0; } catch {}
+const sprite = (k, dye) => { const S = 360, R = 86, c0 = document.createElement('canvas'), g = c0.getContext('2d', { willReadFrequently: true }); c0.width = c0.height = S; const gear = { shape: 'round', logo: 'wink', [k]: true, dye, pop: {} }; Stage3D.render({ ...REST, yaw: k === 'brush' ? -.3 : k === 'laptop' ? .25 : 0, roll: k === 'hat' ? .13 : 0 }, gear, S, S, R, 0, 1, 1, { body: '#f4f4f4', eye: '#1d1d1d' }); g.drawImage(Stage3D.cv, 0, 0);
+  const a = g.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = 0, y1 = 0; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (a[(y * S + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c0, -x0, -y0); return { cv: o, w: o.width, h: o.height }; };
+let sprites = null;
+const ground = () => Math.round(H() * .64), GR = 34, rnd = (n, k) => { const v = Math.sin(n * k) * 43758.5453; return v - Math.floor(v); };
+const start = () => {
+  sprites ||= [['hat', { hat: { Hat: '#ff5f57', Band: '#ffffff' } }, 88], ['laptop', { laptop: { Laptop: '#7b61ff', Logo: '#ffffff' } }, 78], ['brush', { brush: { Paint: '#ff4f8b', Handle: '#ffd23c' } }, 32], ['hat', { hat: { Hat: '#3d5bff', Band: '#ffd23c' } }, 88]].map(([k, d, w]) => { const s = sprite(k, d); return { ...s, dw: w, dh: w * s.h / s.w }; });
+  Object.assign(game, { on: true, dead: false, x: 0, v: 225, y: 0, vy: 0, turn: 0, things: [], next: 470, born: clock }); $('#off').classList.add('play', 'run'); $('#score small').textContent = game.best ? 'Best ' + game.best : ''; hero.r.actor.play('idle'); hero.r.look = [.3, 0];
+};
+const hop = () => { if (game.on && !game.dead && game.y <= .5) game.vy = 640; };
+const crash = () => { game.dead = true; const s = Math.floor(game.x / 50), top = s > game.best; if (top) { game.best = s; try { localStorage.setItem('best', s); } catch {} } $('#score small').textContent = top ? 'New best' : 'Best ' + game.best; hero.r.look = null; hero.r.actor.play('no'); after(1.3, () => { $('#off').classList.remove('run'); $('#roll').textContent = game.online ? 'Back to chat' : 'Again'; if (game.online) hero.r.actor.play('nod'); }); };
+$('#flee').onclick = e => { e.stopPropagation(); game.on = false; $('#off').classList.remove('play', 'run'); talk(hero.r); go('chat'); };
+$('#roll').onclick = e => { e.stopPropagation(); if (game.online) { game.on = false; $('#off').classList.remove('play', 'run'); talk(hero.r); return go('chat'); } start(); };
+$('#off').onpointerdown = e => { if (!e.target.closest('button')) hop(); }; addEventListener('keydown', e => { if (screen === 'off' && (e.key === ' ' || e.key === 'ArrowUp') && document.activeElement.id !== 'roll') { e.preventDefault(); hop(); } });
+const offline = r => { hero.r = r; hero.hide = false; Object.assign(game, { on: false, online: false, x: 0, things: [] }); $('#roll').textContent = 'Play'; $('#off').classList.remove('play', 'run'); go('off'); const bored = () => { if (screen !== 'off' || game.on) return; r.look = [-.5, -.2]; after(1.1, () => r.look = [.5, .1]); after(2.1, () => r.look = [.1, .5]); after(3.2, () => r.look = null); after(7, bored); }; after(.6, bored); };
+const online = () => { game.online = true; body.classList.remove('nowifi'); if (!game.on || game.dead) { $('#roll').textContent = 'Back to chat'; $('#off h2').firstChild.data = "Wifi's back."; $('#off h2 small').textContent = ''; hero.r.actor.play('nod'); } };
+const play = dt => {
+  const cv = $('#field'), w = W(), h = H(), r = Math.min(devicePixelRatio || 1, 3), c = cv.getContext('2d'); if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, h); const g = ground(), px = w * .26;
+  const dot = (x, y, R, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill(); };
+  for (let i = 0; i < 26; i++) { const W2 = w + 40, x = ((rnd(i + 1, 12.9) * W2 - game.x * .04) % W2 + W2) % W2 - 20; dot(x, (i < 5 ? 44 + rnd(i + 1, 78.2) * 40 : 236 + rnd(i + 1, 78.2) * (g - 270)), .8 + rnd(i + 1, 3.7) * 1.3, '#6a6a76'); }
+  c.fillStyle = '#d9d9df'; c.fillRect(0, g, w, h - g);
+  for (let i = Math.floor(game.x / 150) - 2; i < (game.x + w) / 150 + 2; i++) { const q = rnd(i + 40, 127.1), z = rnd(i + 40, 41.3), R = 15 + q * 34, x = i * 150 + z * 90 - game.x, y = g + 46 + rnd(i + 40, 9.13) * (h - g - 70); c.fillStyle = '#c4c4cc'; c.beginPath(); c.ellipse(x, y, R, R * .42, 0, 0, TAU); c.fill(); c.fillStyle = '#b1b1bb'; c.beginPath(); c.ellipse(x, y + R * .06, R * .74, R * .27, 0, 0, TAU); c.fill(); }
+  if (!game.on) return;
+  if (!game.dead) {
+    game.v += dt * 5; if (clock - game.born > .7) { game.x += game.v * dt; game.turn += game.v * dt / GR; }
+    game.vy -= 1450 * dt; game.y = Math.max(0, game.y + game.vy * dt); if (!game.y) game.vy = 0;
+    if (game.x > game.next - w - 60) { const s = sprites[Math.floor(rnd(game.next, 12.9898) * 4)]; game.things.push({ x: game.next, s }); game.next += 330 + rnd(game.next, 78.233) * 220 + game.v * .2; }
+    game.things = game.things.filter(t => t.x > game.x - 220);
+    for (const t of game.things) { const tx = t.x - game.x + px, cx = clamp(px, tx - t.s.dw * .34, tx + t.s.dw * .34), cy = Math.min(game.y + GR, t.s.dh * .84); if (Math.hypot(px - cx, game.y + GR - cy) < GR * .9) { crash(); break; } }
+    $('#score span').textContent = Math.floor(game.x / 50);
+  } else { game.vy -= 1450 * dt; game.y = Math.max(0, game.y + game.vy * dt); game.turn += (Math.round(game.turn / TAU) * TAU - game.turn) * (1 - Math.exp(-dt * 7)); }
+  for (const t of game.things) c.drawImage(t.s.cv, t.x - game.x + px - t.s.dw / 2, g + 3 - t.s.dh, t.s.dw, t.s.dh);
+  hero.tx = px; hero.ty = g + 2 - GR; hero.tR = GR;
+};
+
+// ---- the loop
+const hcv = $('#hero'), fl = $('#flood');
+const tickAll = dt => Rock.together(() => tick1(dt)), tick1 = dt => {
+  clock += dt; const due = jobs.filter(j => j.at <= clock); jobs = jobs.filter(j => j.at > clock); due.forEach(j => j.f());
+  if ($('#in').classList.contains('on')) { if (clock >= story.drop) physics(dt); paintPile(dt); }
+  if (screen === 'home' || from === 'home') rocks.forEach(r => { if (!r.cv?.isConnected || r === guest?.r) return; const mine = r === hero.r && !hero.hide; if (!mine) { r.step(dt); r.paint(r.cv, 80, 78, 40 + nudge(r), 41, rowR(r) * spring((clock - r.born) / .8)); } r.cv.style.opacity = mine ? 0 : 1; });
+  if (screen === 'off') play(dt);
+  const r = hero.r; hcv.style.display = !r || hero.hide ? 'none' : 'block'; if (!r || hero.hide) { fl.style.display = 'none'; return; }
+  if (still) snap(); else { const w = screen === 'off' && game.on ? 11 : hero.w; for (const k of ['x', 'y', 'R']) glide(hero, k, hero['t' + k], w, dt); }
+  if (flood.on) { if (flood.tF < 300) flood.tF = Math.min(flood.tF, hero.tR); glide(flood, 'F', flood.tF, hero.w + (flood.tF > 400 ? -.8 : .6), dt); if (flood.tF < 300 && flood.F <= hero.R * 1.004) flood.on = false; }
+  const lit = flood.on && flood.F > hero.R; fl.style.display = lit ? 'block' : 'none'; if (lit) { fl.style.background = hex(r.tint); fl.style.transform = `translate(${hero.x}px,${hero.y}px) scale(${flood.F / 100})`; } $('#bar').classList.toggle('ink', lit && flood.F > 400);
+  const p = r.step(dt), bw = Math.min(W(), 480), R = Math.max(0, hero.R), bh = 460; let gear = r.gear, q = p, y = hero.y;
+  if (screen === 'in') { story.lid = (story.lid || 0) + (story.eyes - (story.lid || 0)) * (1 - Math.exp(-dt * 7)); q = { ...p, x: 0, y: 0, size: 1, roll: story.white && !story.gone ? p.roll + story.white.turn : p.roll * .4, lidL: Math.min(p.lidL, story.lid), lidR: Math.min(p.lidR, story.lid) }; }
+  if (screen === 'off' && game.on) { gear = { ...gear, hat: false, laptop: false, brush: false }; q = { ...p, roll: (game.dead ? p.roll : 0) + game.turn, x: 0, y: 0, size: 1 }; y -= game.y; }
+  else if (screen === 'off') q = { ...p, y: 0, size: 1 };
+  r.paint(hcv, bw, bh, bw / 2, bh / 2, R, gear, q); hcv.style.width = bw + 'px'; hcv.style.height = bh + 'px'; hcv.style.transform = `translate(${hero.x - bw / 2}px,${y - bh / 2}px)`;
+  if (screen === 'chat' && mini.isConnected) r.paint(mini, 88, 58, 44, r.team ? 32 : 34, r.team ? 24 : (r.wide ? 15 : 17) * lerp(1, r.scale, .5), r.gear, p);
+  hooks.tick?.(dt);
+  if (guest) { const g = guest, q = g.r, GRR = (q.wide ? 15 : 17) * lerp(1, q.scale, .5), rolling = !g.in; glide(g, 'x', g.tx, 5.2, dt); const o = q.step(dt), G = rolling ? { ...q.gear, hat: false, laptop: false, brush: false } : q.gear; q.paint(g.cv, 88, 58, 44, 34, GRR, G, { ...o, roll: o.roll + g.x / GRR }); g.cv.style.transform = `translateX(${g.x}px)`; }
+  if ($('#at').classList.contains('on')) all('#at button').forEach(b => { const q = named(b.dataset.n); if (q !== guest?.r && screen === 'chat' && from !== 'home') q.step(dt); if (q.p) { q.look = [-.1, .4]; q.paint(b.firstChild, 58, 48, 29 + nudge(q) * .6, 26, (q.wide ? 12 : 15) * lerp(1, q.scale, .6)); } }); else if (picks.was) rocks.forEach(q => q !== hero.r && q !== guest?.r && (q.look = null)); picks.was = $('#at').classList.contains('on');
+  if (hear !== null) { const t = since(hear); if ($('#mic').textContent !== t) $('#mic').textContent = t; }
+  app.style.setProperty('--his', hex(r.tint)); app.style.setProperty('--his-ink', light(hex(r.tint)) < .3 ? '#8f9bff' : hex(r.tint)); app.style.setProperty('--on-his', inkOn(r.body));
+};
+
+// ---- the pretend keyboard
+$('#keys').innerHTML = ['qwertyuiop', 'asdfghjkl', '⇧zxcvbnm⌫', '?,_.↵'].map(l => '<div>' + [...l].map(c => c === '_' ? '<i class="s" data-k=" "></i>' : `<i class="${'⇧⌫?↵'.includes(c) ? 'w' : ''}" data-k="${c}">${{ '?': '?123', '↵': '↵' }[c] || c}</i>`).join('') + '</div>').join('');
+
+window.App = { hooks, acts, speech, act, get screen() { return screen; }, pile, story, tick: tickAll, go, after, rocks, hero, game, open, offline, online, hop, list, start, snap, seat, talk, intro, manual: false,
+  key(sel, ch) { const i = $(sel); if (ch === '\b') i.value = i.value.slice(0, -1); else i.value += ch; i.dispatchEvent(new Event('input')); const k = $(`#keys [data-k="${CSS.escape(ch.toLowerCase())}"]`); if (k) { k.classList.add('hit'); after(.11, () => k.classList.remove('hit')); } },
+  tap(sel, el) { el ||= $(sel); const b = el.getBoundingClientRect(), a = app.getBoundingClientRect(), f = $('#finger'); f.style.left = b.left - a.left + b.width / 2 + 'px'; f.style.top = b.top - a.top + b.height / 2 + 'px'; f.animate([{ opacity: 0, scale: 1.5 }, { opacity: .5, scale: 1, offset: .35 }, { opacity: .5, scale: .92, offset: .55 }, { opacity: 0, scale: 1.5 }], { duration: 560 }); after(.24, () => el.matches('input') ? el.focus() : el.click()); } };
+$('#me').onclick = () => hooks.me ? hooks.me() : offline(pebble);
+
+if (!real) { go('in'); if (!mock) intro(); } let last = performance.now();
+const loop = now => { if (!App.manual) tickAll(Math.min(.05, (now - last) / 1000)); last = now; requestAnimationFrame(loop); }; requestAnimationFrame(loop); addEventListener('resize', () => { seat(); if (screen === 'chat') log.scrollTop = 1e6; });
+}
+</script></body></html>

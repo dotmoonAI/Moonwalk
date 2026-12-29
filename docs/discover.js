@@ -1,5 +1,5 @@
 /* Discover. A world so big that you only see its horizon, and a name that walks over it. You scroll, it turns, and the next
-   world comes up with its own ground: the moon for Moonwalk, a voice for Pallow, a folder for Manilla, a line for Something, a sack for Snapsack, a leap for Twelve, and for the next one, the office where it is made. */
+   world comes up with its own ground: the moon for Moonwalk, a face for Rocks, a voice for Pallow, a folder for Manilla, a line for Something, a sack for Snapsack, a leap for Twelve, and for the next one, the office where it is made. */
 const Discover = (() => {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches, TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = k => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a, b, k) => a + (b - a) * k, blend = (a, b, k) => a.map((v, i) => mix(v, b[i], k)), css = (c, o = 1) => `rgb(${c.map(Math.round).join(' ')} / ${o})`, pop = k => { k = clamp(k); return 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; };
@@ -139,9 +139,24 @@ const Leap = (() => {
   return { ground, walk };
 })();
 
+/* Rocks. The world is one of them, so close that you only see the top of his head. His eyes go where you go. */
+const Face = (() => {
+  let x = 0, y = 0, shut = 0, next = 2, spin = 0;
+  const eyes = (g, away, w, h, lid) => { g.fillStyle = '#17171a'; for (const side of [-1, 1]) { g.beginPath(); g.ellipse(side * away, 0, w, Math.max(w * .16, h * (1 - lid)), 0, 0, TAU); g.fill(); } };
+  function ground(g, s) {
+    const { R, H, W, phone, dt, t } = s, seen = Math.asin(clamp(W / 2 / R)), to = s.hand ? clamp(s.hand.angle / seen, -1, 1) : Math.sin(t * .5) * .55 * soft(Math.sin(t * .23) * 3), k = 1 - Math.exp(-(dt || 0) * 8); x += (to - x) * k; y += ((s.hand ? -.4 : .1 * Math.sin(t * .4)) - y) * k;
+    if ((next -= dt || 0) < 0) { shut = 1; next = 2.2 + Math.random() * 3.4; } shut = Math.max(0, shut - (dt || 0) * 5.5); g.fillStyle = '#f4f4f4'; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
+    const w = phone ? W * .078 : Math.min(W * .058, H * .1); g.save(); g.translate(x * W * .028, -R + H * (phone ? .125 : .255) + y * H * .016); eyes(g, phone ? W * .165 : W * .335, w, w * 1.16, Math.sin(shut * Math.PI)); g.restore();
+  }
+  /** The o in the name is one of them too. He rolls in place when you come close. */
+  const o = (g, near, dt) => { spin += ((near > .3 ? TAU : 0) - spin) * (1 - Math.exp(-dt * 5)); g.fillStyle = '#f4f4f4'; g.beginPath(); g.arc(0, -26.500, 28, 0, TAU); g.fill(); g.save(); g.translate(0, -26.500); g.rotate(spin); g.translate(x * 6, y * 5 - 2); eyes(g, 9.500, 5.400, 6.300, Math.sin(shut * Math.PI)); g.restore(); };
+  return { ground, o };
+})();
+
 /* Each world: how its name is written, and its ground. Everything is drawn around the middle of the world, with the horizon straight above it. */
 const WORLDS = [
   { key: 'moonwalk', weight: 600, ink: '#fff' },
+  { key: 'rocks', weight: 650, ink: '#f4f4f4', sky: () => '#3d5bff', ground: (g, s) => Face.ground(g, s) },
   { key: 'pallow', weight: 800, ink: '#000', sky: () => '#fff',
     // A voice stands under the horizon.
     ground(g, s) { const half = s.half, n = 2 * Math.round(half * s.R / (s.phone ? 30 : 50)) + 1, w = 2 * half * s.R / n * .46, deep = s.H * (s.phone ? .15 : .2); g.fillStyle = '#000'; for (let i = 0; i < n; i++) { const a = mix(-half, half, (i + .5) / n), near = s.hand ? Math.exp(-(((s.hand.angle - a) * s.R / w) ** 2) / 9) : 0, h = Math.max(w, deep * clamp(.12 + .8 * voice(Math.abs(i - (n - 1) / 2) * 1.1, s.t * 1.15) + .6 * near)); g.save(); g.rotate(a); g.beginPath(); g.roundRect(-w / 2, -s.R + s.gap, w, h, w / 2); g.fill(); g.restore(); } } },
@@ -182,8 +197,8 @@ const WORLDS = [
 /** `alone` is for a page of its own: there is nothing to scroll there, somebody else opens a world and says how far it is up. */
 return function (el, L, alone) {
   const hall = el.querySelector('.hall'), title = hall.querySelector('h2'), moon = new Moon(hall.querySelector('.moon')), g = hall.querySelector('.land').getContext('2d'); title.textContent = L.discover;
-  const about = { moonwalk: L.about, pallow: L.pallow, manilla: L.manilla, something: L.something, snapsack: L.snapsack, twelve: L.twelve, next: L.more }, called = { moonwalk: 'Moonwalk', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', snapsack: 'Snapsack', twelve: 'Twelve', next: L.next };
-  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, snapsack: `<a class="way" href="/snapsack"><svg viewBox="22 14 210 220"><path fill-rule="evenodd" d="M151.95 83.5C156.47 86.15 161.58 87.42 166.5 89.33C177.88 93.76 187.95 99.53 197.5 107.26C213.18 119.94 222.54 137.67 225.16 157.5C230.22 195.74 211.1 219.66 173.5 224.74C158.31 226.79 142.78 225.81 127.5 225.81C99.77 225.81 54.17 229.13 37.05 201.5C33.07 195.07 31.17 187.86 29.83 180.5C27.42 167.26 28.63 153.08 33.29 140.5C41.37 118.69 59.36 101.67 80.5 92.27C89.98 88.06 104.15 86.66 110.16 77.5C96.78 63.09 84.71 82.49 75.5 72.92C73.1 70.43 71.88 66.91 72.63 63.5C75.03 52.58 92.33 50.04 101.5 51.14C108.78 52.02 115.06 55.9 121.5 58.17C129.11 44.21 139.95 33.34 154.5 26.71C200.17 5.9 221.23 53.03 189.5 72.67C178.13 79.71 165.03 81.82 151.95 83.5ZM143.18 62.5C150.84 63.31 179.83 59.49 182.83 50.5C183.56 48.33 183.06 46.65 182.83 44.5C170.15 36.2 150.41 52.5 143.18 62.5Z"/></svg><span>${L.meet.replace('Moonwalk', 'Snapsack')}</span></a><small>${L.free}</small>`, twelve: `<small>${L.soon}</small>`, next: '' };
+  const about = { moonwalk: L.about, rocks: L.rocks, pallow: L.pallow, manilla: L.manilla, something: L.something, snapsack: L.snapsack, twelve: L.twelve, next: L.more }, called = { moonwalk: 'Moonwalk', rocks: 'Rocks', pallow: 'Pallow', manilla: 'Manilla', something: 'Something', snapsack: 'Snapsack', twelve: 'Twelve', next: L.next };
+  const ways = { moonwalk: `<a class="way" href="moonwalk.html"><svg><use href="#m"/></svg><span>${L.meet}</span></a><small>${L.free}</small>`, rocks: `<a class="way" href="/rocks"><span>${L.meet.replace('Moonwalk', 'Rocks')}</span></a><small>${L.android}</small>`, pallow: `<a class="way" href="/pallow"><i></i><span>${L.meet.replace('Moonwalk', 'Pallow')}</span></a><small>${L.free}</small>`, manilla: `<a class="way" href="/manilla"><span>${L.meet.replace('Moonwalk', 'Manilla')}</span></a><small>${L.free}</small>`, something: `<a class="way" href="/something"><span>${L.meet.replace('Moonwalk', 'Something')}</span></a><small>${L.free}</small>`, snapsack: `<a class="way" href="/snapsack"><svg viewBox="22 14 210 220"><path fill-rule="evenodd" d="M151.95 83.5C156.47 86.15 161.58 87.42 166.5 89.33C177.88 93.76 187.95 99.53 197.5 107.26C213.18 119.94 222.54 137.67 225.16 157.5C230.22 195.74 211.1 219.66 173.5 224.74C158.31 226.79 142.78 225.81 127.5 225.81C99.77 225.81 54.17 229.13 37.05 201.5C33.07 195.07 31.17 187.86 29.83 180.5C27.42 167.26 28.63 153.08 33.29 140.5C41.37 118.69 59.36 101.67 80.5 92.27C89.98 88.06 104.15 86.66 110.16 77.5C96.78 63.09 84.71 82.49 75.5 72.92C73.1 70.43 71.88 66.91 72.63 63.5C75.03 52.58 92.33 50.04 101.5 51.14C108.78 52.02 115.06 55.9 121.5 58.17C129.11 44.21 139.95 33.34 154.5 26.71C200.17 5.9 221.23 53.03 189.5 72.67C178.13 79.71 165.03 81.82 151.95 83.5ZM143.18 62.5C150.84 63.31 179.83 59.49 182.83 50.5C183.56 48.33 183.06 46.65 182.83 44.5C170.15 36.2 150.41 52.5 143.18 62.5Z"/></svg><span>${L.meet.replace('Moonwalk', 'Snapsack')}</span></a><small>${L.free}</small>`, twelve: `<small>${L.soon}</small>`, next: '' };
   const cut = text => Intl.Segmenter ? [...new Intl.Segmenter(document.documentElement.lang, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text];
   const mark = new Path2D(), moonPart = new Path2D(LOGO.moon); mark.addPath(moonPart); for (const [x, y, r] of LOGO.dots) { mark.moveTo(x + r, y); mark.arc(x, y, r, 0, TAU); }
   /** The logo in one color and one piece, so that it can be see-through. */
@@ -259,6 +274,7 @@ return function (el, L, alone) {
       g.rotate(a); g.translate(0, -(one.up * 7 + hop - (1 - born) * 95) * S + (app.key === 'snapsack' ? Sack.wave(a, STEP / 2) * .9 : 0));
       if (one.path) g.fill(one.path);
       else if (one.shape) { const t = clock * (bar ? 6.1 : 5.2) + bar * 2, live = .5 + .5 * Math.sin(t) * Math.sin(t * .37 + bar), h = (bar ? 60 + 16 * live : 76 - 18 * live) * S; bar++; g.beginPath(); g.roundRect(-7.5 * S, -base - h, 15 * S, h, 7.5 * S); g.fill(); }
+      else if (app.key === 'rocks') { g.translate(0, -base); g.scale(S, S); if (one.char === 'o') Face.o(g, near, dt); else g.fillText(one.char, 0, 0); }
       else if (app.key === 'snapsack' || app.key === 'twelve') { g.translate(0, -base); g.scale(S, S); g.fillText(one.char, 0, 0); }
       else if (!app.outline) { g.translate(0, -base); g.scale(S, S); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeText(one.char, 0, 0); g.fillText(one.char, 0, 0); }
       else { g.translate(0, -base); g.scale(S, S); g.lineWidth = 3.4; g.strokeText(one.char, 0, 0); g.fillStyle = '#1c1e24'; g.fillText(one.char, 0, 0); }

@@ -145,7 +145,7 @@ const spring = p => p <= 0 ? 0 : 1 - (1 + 7 * p) * Math.exp(-7 * p);            
 const on = (t, a, b, i = .4, o = .5) => spring((t - a) / i) - spring((t - b) / o);
 const steps = (t, list, dur) => list.reduce((v, k, i) => i ? v + (k[1] - list[i - 1][1]) * spring((t - k[0]) / (k[2] || dur)) : k[1], 0);
 const blink = (t, times, len = .24) => times.reduce((o, b) => { const p = (t - b) / len; return p <= 0 || p >= 1 ? o : Math.min(o, p < .4 ? 1 - mj(p / .4) : mj((p - .4) / .6)); }, 1);
-const REST = { x: 0, y: 0, yaw: 0, pitch: 0, roll: 0, lidL: 1, lidR: 1, size: 1, happy: 0, split: 0, orb: 0, d0: 0, d1: 0, d2: 0, top: 0, low: 0, slant: 0, heart: 0, tear: 0 };
+const REST = { x: 0, y: 0, yaw: 0, pitch: 0, roll: 0, lidL: 1, lidR: 1, size: 1, happy: 0, split: 0, orb: 0, d0: 0, d1: 0, d2: 0, top: 0, low: 0, slant: 0, heart: 0, tear: 0, glass: 0 };
 const up = (t, dur, i = .42, o = .5) => on(t, 0, dur - o - .12, i, o), wave = (t, hz, late = 0) => Math.sin((t - late) * TAU * hz);   // a feeling comes in, stays, and lets go
 
 const ANIMS = {
@@ -164,6 +164,15 @@ const ANIMS = {
     return { ...REST, yaw: TAU * whip - .3 * wind, pitch: -.3 * mj(t / .45) * (1 - mj((t - .95) / .4)), roll: -.12 * wind + .1 * mj((t - .75) / .3), x: -.06 * wind + .05 * on(t, .95, 1.2, .3, .4), size: 1 + .05 * wind,
       lidL: o, lidR: o, split: mj((t - .98) / .62), orb: t < 1.16 ? 0 : -TAU * left, d0: d(0), d1: d(1), d2: d(2) };
   } },
+  // Looking something up. He checks one side, then the other, gets suspicious and rolls all the way round to check behind him too. Then he finds a page and reads two lines of it. All of it through a little magnifying glass.
+  search: { dur: 7.4, pose(t) {
+    const look = [[0, 0], [.15, -.52], [1.15, .5]], read = [[3.55, 0], [4.35, .3], [4.75, .58], [5.2, 0], [5.6, .3], [6, .58], [6.75, .29]], round = mj((t - 2.15) / 1.25);
+    const yaw = steps(t, look, .34) + (TAU - .79) * round + steps(t, read, .24), tilt = steps(t - .08, look, .7) * (1 - round);
+    const doubt = on(t, 1.6, 2.5, .35, .4), aha = on(t, 3.05, 3.75, .4, .5), reads = on(t, 4.1, 6.5, .4, .5), o = blink(t, [.12, 1.12, 3.95, 5.16, 6.7]);
+    return { ...REST, yaw, pitch: steps(t, [[0, 0], [.15, -.1], [1.15, -.16], [2.2, 0], [4.1, .1], [5.2, .24], [6.75, 0]], .36), roll: tilt * .24 + .1 * Math.sin(round * Math.PI), x: tilt * .08, size: 1 + .13 * aha, top: .26 * doubt + .1 * reads, low: .24 * doubt + .12 * reads, lidL: o, lidR: o, glass: 1 };
+  } },
+  // He turns his back while you type something he should not see.
+  away: { dur: Infinity, pose(t) { const k = mj(t / .7); return { ...REST, yaw: Math.PI * k, roll: .05 * Math.sin(k * Math.PI), y: .012 * Math.sin(t * 1.6) * k }; } },
   // One full turn. The face really goes round the back.
   spin: { dur: 2.3, once: true, pose(t) {
     const wind = on(t, .02, .32, .45, .5), x = clamp((t - .3) / 1.25), turn = mj(1 - Math.pow(1 - x, 1.35)), o = blink(t, [1.5]);
@@ -174,6 +183,11 @@ const ANIMS = {
     const glad = on(t, 0, 2.62, .5, .6), dip = u => { const n = Math.floor(u); return n < 0 || n > 2 ? 0 : [1, .92, .6][n] * (.5 - .5 * Math.cos(TAU * u)); };
     const d = dip((t - .28) / .76), late = dip((t - .36) / .76);
     return { ...REST, pitch: -.24 * glad + .36 * d, y: -.025 * glad + .055 * late, roll: .035 * glad, happy: glad, size: 1 + .06 * glad };
+  } },
+  // Somebody typed our name. Oh! Two blinks, a look down at himself, then a cool half-lidded nod: ok then.
+  boss: { dur: 4.5, once: true, pose(t) {
+    const oh = on(t, 0, 1.1, .28, .55), self = on(t, 1.3, 2, .42, .45), ok = on(t, 2.2, 3.75, .45, .55), o = blink(t, [1.02, 1.3, 2.14]), u = clamp((t - 2.6) / .85), dip = .5 - .5 * Math.cos(TAU * u);
+    return { ...REST, size: 1 + .3 * oh, pitch: -.15 * oh + .42 * self - .1 * ok + .36 * dip, y: -.03 * oh - .015 * ok + .04 * dip, yaw: .12 * self, roll: .07 * ok, top: .4 * ok, lidL: o, lidR: o };
   } },
   // Eyes shut tight, a small head shake that fades out, then both eyes open together.
   no: { dur: 2.3, once: true, pose(t) {
@@ -275,6 +289,17 @@ function eye(o, size, happy, { top = 0, low = 0, slant = 0, heart = 0, side = 1 
 }
 
 const HALF = Math.PI / 2;
+/** The magnifying glass he holds to one eye, the right one when you look at him. Drawn by hand: four drawings of the same thing, one after the other, so the line boils. It goes round with him, so half the time it is behind the ball. */
+function lens(c, p, body, r0, show, time, behind) {
+  const k = p.glass * show, lon = wrap(p.yaw + .38), lat = p.pitch - .06, front = Math.cos(lon) > 0; if (k < .02 || front === behind) return;
+  const n = Math.floor(time * 8) % 4, wob = (a, i) => .05 * Math.sin(2 * a + n * 1.9 + i) + .035 * Math.sin(3 * a + n * 2.7 + i * 2), [R, G, B] = rgbOf(body), ink = R > 200 && G < 175 ? '#3d5bff' : '#ff6b4a';
+  c.save(); c.translate(p.x, p.y); c.rotate(p.roll); c.translate(1.08 * r0 * Math.sin(lon) * Math.cos(lat), 1.08 * r0 * Math.sin(lat)); c.scale(Math.max(.22, Math.abs(Math.cos(lon))) * k * r0, k * r0);
+  c.lineCap = c.lineJoin = 'round'; c.strokeStyle = ink;
+  const ring = Array.from({ length: 41 }, (_, i) => { const a = 1.24 + i / 40 * (TAU + .22), q = .375 * (1 + wob(a, 0)) + .012 * i / 40; return [q * Math.cos(a), q * Math.sin(a)]; }), line = pts => { c.beginPath(); pts.forEach(q => c.lineTo(q[0], q[1])); };   // the ends overlap a bit, like a circle made with a pen
+  line(ring); c.fillStyle = 'rgba(125,200,255,.2)'; c.fill(); c.lineWidth = .088 + .008 * (n % 2); c.stroke();
+  const h = Math.PI - 1.98 + .035 * Math.sin(n * 2.3), at = (d, side) => [d * Math.cos(h) - side * Math.sin(h), d * Math.sin(h) + side * Math.cos(h)]; c.lineWidth = .155 + .012 * ((n + 1) % 3); c.beginPath(); c.moveTo(...at(.47, 0)); c.quadraticCurveTo(...at(.64, .03 * Math.sin(n * 1.7 + 1)), ...at(.8, .012 * Math.cos(n * 2.1))); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = .05; c.beginPath(); c.arc(0, 0, .25 + .01 * Math.sin(n * 2), 3.55 + .06 * Math.sin(n * 3), 4.35 + .06 * Math.cos(n * 2)); c.stroke(); c.restore();
+}
 const flat = (c, pts, fill) => { c.beginPath(); pts.forEach(q => c.lineTo(q[0], q[1])); c.closePath(); c.fillStyle = fill; c.fill(); };
 
 // ---- What he can wear and hold: real 3D models from Blender (models.js), one flat colour per part, no lighting ----
@@ -347,6 +372,7 @@ const Stage3D = (() => {
 function draw(c, p, col, gear = {}, view) {
   const { shapes, r0 } = outlines(p), melt = clamp(p.split), show = 1 - mj(melt / .5), fit = 1 - mj(melt / .3);
   const X0 = view.x || 0, Y0 = view.y || 0; c.setTransform(view.k, 0, 0, view.k, X0 + view.w / 2, Y0 + view.h / 2 + view.drop);
+  if (p.glass) lens(c, p, col.body, r0, show, gear.time || 0, true);
   c.save(); c.translate(p.x, p.y);
   c.save(); c.rotate(p.roll * (1 - mj(melt)));                                         // the row of dots stays level
   c.beginPath(); for (const s of shapes) { s.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.closePath(); }
@@ -355,7 +381,7 @@ function draw(c, p, col, gear = {}, view) {
     c.rotate(p.roll); c.beginPath(); c.arc(0, 0, r0, 0, TAU); c.clip();
     for (const side of [-1, 1]) {
       const mid = wrap(p.yaw + side * .38); if (Math.abs(mid) > HALF + .3) continue;    // round the back
-      flat(c, eye(side < 0 ? p.lidL : p.lidR, p.size * show, p.happy, { ...p, side }).map(([x, y]) => {
+      flat(c, eye(side < 0 ? p.lidL : p.lidR, p.size * show * (side > 0 ? 1 + .22 * p.glass : 1), p.happy, { ...p, side }).map(([x, y]) => {
         const lon = clamp(mid + x, -HALF, HALF), lat = p.pitch - .06 + y; return [r0 * Math.sin(lon) * Math.cos(lat), r0 * Math.sin(lat)];
       }), col.eye);
     }
@@ -367,11 +393,13 @@ function draw(c, p, col, gear = {}, view) {
   c.restore();
   if (view.cell) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(drawMany.sheet, ...view.cell, view.w, view.h, X0, Y0, view.w, view.h); }
   else if (view.cell === undefined && Stage3D?.render(p, gear, view.w, view.h, view.k, view.drop, r0, fit, col)) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(Stage3D.cv, 0, 0, view.w, view.h, X0, Y0, view.w, view.h); }
+  if (p.glass) { c.setTransform(view.k, 0, 0, view.k, X0 + view.w / 2, Y0 + view.h / 2 + view.drop); lens(c, p, col.body, r0, show, gear.time || 0, false); }
 }
 /** Many at once: jobs are lists of what draw() takes. Everything they wear is drawn on one sheet first. Copying the sheet once is what keeps cheap phones fast. */
 function drawMany(jobs) {
   const MAX = 2048; let list = [], x = 0, y = 0, row = 0, wide = 0;
-  const go = () => { if (!list.length) return; if (wide) { Stage3D.size(Math.ceil(wide / 128) * 128, Math.ceil((y + row) / 128) * 128); for (const [, p, col, gear, v, o] of list) if (v.cell) Stage3D.render(p, gear, v.w, v.h, v.k, v.drop, o.r0, o.fit, col, v.cell); const t = drawMany.sheet ||= document.createElement('canvas'), { cv } = Stage3D, g = t.getContext('2d'); if (t.width < cv.width || t.height < cv.height) { t.width = Math.max(t.width, cv.width); t.height = Math.max(t.height, cv.height); } g.clearRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0); } for (const [c, p, col, gear, v] of list) draw(c, p, col, gear, v); list = []; x = y = row = wide = 0; };
+  const go = () => { if (!list.length) return; if (wide) { const nw = Math.ceil(wide / 128) * 128, nh = Math.ceil((y + row) / 128) * 128, big = Stage3D.cv; if (big.width < nw || big.height < nh || big.width * big.height > 4 * nw * nh) Stage3D.size(nw, nh);   // a new size is slow, so it stays while it more or less fits
+    for (const [, p, col, gear, v, o] of list) if (v.cell) Stage3D.render(p, gear, v.w, v.h, v.k, v.drop, o.r0, o.fit, col, v.cell); const t = drawMany.sheet ||= document.createElement('canvas'), { cv } = Stage3D, g = t.getContext('2d'); if (t.width < cv.width || t.height < cv.height) { t.width = Math.max(t.width, cv.width); t.height = Math.max(t.height, cv.height); } g.clearRect(0, 0, nw, nh); g.drawImage(cv, 0, 0, nw, nh, 0, 0, nw, nh); } for (const [c, p, col, gear, v] of list) draw(c, p, col, gear, v); list = []; x = y = row = wide = 0; };
   for (const [c, p, col, gear, view] of jobs) {
     const v = { ...view, cell: null }, o = { r0: 1, fit: 0 }; if (Stage3D && Object.keys(GEAR).some(k => gear[k])) { o.r0 = outlines(p).r0; o.fit = 1 - mj(clamp(p.split) / .3); }
     if (o.fit >= .02) { if (v.w > MAX || v.h > MAX) { go(); draw(c, p, col, gear, view); continue; } if (x + v.w > MAX) { x = 0; y += row; row = 0; } if (y + v.h > MAX) go(); v.cell = [x, y]; x += v.w; row = Math.max(row, v.h); wide = Math.max(wide, x); }
@@ -395,7 +423,7 @@ class Actor {
     const p = sample(this.name, this.t), d = Math.exp(-this.w * this.age);
     for (const k in this.off) p[k] += (this.off[k][0] + (this.off[k][1] + this.w * this.off[k][0]) * this.age) * d;
     if (dt > 0) for (const k in REST) this.vel[k] = (k === 'yaw' || k === 'orb' ? wrap(p[k] - this.cur[k]) : p[k] - this.cur[k]) / dt;
-    this.cur = { ...p }; for (const k of ['lidL', 'lidR', 'happy', 'split', 'top', 'low', 'heart']) p[k] = clamp(p[k]);
+    this.cur = { ...p }; for (const k of ['lidL', 'lidR', 'happy', 'split', 'top', 'low', 'heart', 'glass']) p[k] = clamp(p[k]);
     return p;
   }
 }

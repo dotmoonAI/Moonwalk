@@ -34,8 +34,13 @@ class Rock {
     return this.p = p;
   }
   paint(cv, w, h, x, y, R, gear = this.gear, p = this.p) {                                    // w, h, x, y, R in css pixels
-    const r = Math.min(devicePixelRatio || 1, 3), W = Math.round(w * r), H = Math.round(h * r), c = cv.getContext('2d'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const r = Math.min(devicePixelRatio || 1, 3), W = Math.round(w * r), H = Math.round(h * r), k = this.key(p, gear, R * r) + [W, H, Math.round(x * r * 8), Math.round(y * r * 8)]; if (cv.key === k) return; cv.key = k; const c = cv.getContext('2d'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); this.ink(c, r, { ...p, x: p.x + (x - w / 2) / R }, 0, 0, W, H, (y - h / 2) * r, R, gear);
+  }
+  /** How he looks, to about a quarter of a pixel. When that is the same as last time, nobody has to draw him again: that is most of the time, and it keeps a long list fast. */
+  key(p, gear, k) {
+    const q = v => Math.round(v * k * 4), t = gear.time || 0; let s = hex(this.tint) + q(1) + ',' + gear.shape + gear.shine + gear.shades + gear.logo; for (const i in REST) s += ',' + q(i === 'yaw' || i === 'orb' ? wrap(p[i]) : p[i]);
+    for (const i in GEAR) if (gear[i]) s += i + q(gear.pop[i] ?? 1); if (gear.brush) s += '|' + q(.07 * Math.sin(t * 1.9) + .03 * Math.sin(t * 3.7)) + q(.05 * Math.cos(t * 1.4)); if (gear.laptop) s += '|' + q(.008 * Math.sin(t * 2.1)); return p.glass ? s + '|' + Math.floor(t * 8) % 4 : s;
   }
   /** Straight onto a bigger canvas, with his middle at x, y. */
   put(c, r, x, y, R, gear = this.gear, p = this.p) { const S = Math.ceil(R * (gear.hat || gear.laptop || gear.brush ? 3.9 : 2.7) * r / 2) * 2, X = Math.round(x * r - S / 2), Y = Math.round(y * r - S / 2); this.ink(c, r, p, X, Y, S, S, 0, R, gear); }

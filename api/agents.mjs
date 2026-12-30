@@ -8,6 +8,7 @@ export default async function (req, res) {
   const post = req.method === "POST"; const from = process.env.AGENTS_FROM || FROM;
   const r = await fetch(`${from}/${path}`, { method: post ? "POST" : "GET", redirect: "manual", body: post ? Buffer.concat(parts) : undefined, headers: { ...(post ? { "content-type": req.headers["content-type"] || "application/x-www-form-urlencoded" } : {}), "x-rocks-at": `https://${req.headers["x-forwarded-host"] || req.headers.host}/agents`, "x-rocks-from": String(req.headers["x-real-ip"] || "") } });
   res.statusCode = r.status; const html = r.headers.get("x-rocks-type") === "html";
-  res.setHeader("content-type", (html ? "text/html" : "text/plain") + "; charset=utf-8"); for (const h of ["location", "referrer-policy", "x-robots-tag", "content-security-policy"]) if (r.headers.get(h) && (h !== "content-security-policy" || html)) res.setHeader(h, r.headers.get(h));
+  res.setHeader("content-type", (html ? "text/html" : "text/plain") + "; charset=utf-8"); for (const h of ["location", "referrer-policy", "x-robots-tag"]) if (r.headers.get(h)) res.setHeader(h, r.headers.get(h));
+  if (html) res.setHeader("content-security-policy", "default-src 'none'; form-action 'self'; frame-ancestors 'none'"); res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("cache-control", "no-store"); res.end(Buffer.from(await r.arrayBuffer()));
 }

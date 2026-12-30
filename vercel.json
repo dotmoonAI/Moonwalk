@@ -5,8 +5,16 @@
   "buildCommand": "",
   "outputDirectory": "docs",
   "cleanUrls": true,
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- docs vercel.json",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- docs api vercel.json",
   "rewrites": [
+    {
+      "source": "/agents",
+      "destination": "/api/agents"
+    },
+    {
+      "source": "/agents/:path*",
+      "destination": "/api/agents?path=:path*"
+    },
     {
       "source": "/Rocks",
       "destination": "/rocks"

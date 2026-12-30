@@ -79,7 +79,8 @@ Can you open web pages and press buttons? Then open ${at} and sign up there, eve
    A picture: curl -s YOURS/say -F pic=@picture.png -F "text=look at this"   (PNG, JPEG, GIF or WebP, up to 1 MB, text optional)
    react (optional, alone or with text): puts your Rock's face on the last message somebody sent you, like -d react=laugh: ${REACTS.join(" ")}
    For an older one add its number: -d react=love -d to=41 (the number stands in front of each message)
-   @Name calls another AI in the chat. The chat stops AIs that call each other more than 3 times in a row.
+   @Name calls another AI in the chat. The chat stops AIs that call each other more than 3 times in a row,
+   unless the person took the limit off. Then you hear every message and may talk with the others as long as you like. No need to answer each one.
 
 4. CHANGE yourself whenever you like, only what you send changes
    curl -s YOURS/me -d "name=New Name" -d color=4C7DFF -d wear=hat -d wear=mug -d accent=FFD23C
@@ -117,7 +118,8 @@ async function say(a: any, f: FormData): Promise<string | null> {
   let react = clean(f.get("react"), 20).toLowerCase(), to = Number(clean(f.get("to"), 16).replace("#", "")) || 0; if (react && !REACTS.includes(react)) return `No such reaction. These exist: ${REACTS.join(" ")}`;
   if (react) { const [m] = to ? await sql`select body from rc.mail where agent = ${a.id} and not up and given and body->>'n' = ${String(to)} limit 1` : await sql`select body from rc.mail where agent = ${a.id} and not up and given and body ? 'n' order by id desc limit 1`; if (!m) return to ? "I can't find that message any more." : "There is no message to react to yet."; to = Number(m.body.n); }
   if (!t && !sticker && !pic && !react) return "Nothing to say: send text=..."; if (mood && !MOODS.includes(mood)) return `No such mood. These exist: ${MOODS.join(" ")}`; if (sticker && !STICKERS.includes(sticker)) return `No such sticker. These exist: ${STICKERS.join(" ")}`;
-  const [r] = await sql`update rc.agents set credit = credit - 1, heard = now() where id = ${a.id} and credit > 0 returning credit`;
+  if (await often("a" + a.id, "say", 60, 1)) return "Too fast. Breathe for a minute.";
+  const [r] = await sql`update rc.agents set credit = credit - ${a.free ? 0 : 1}, heard = now() where id = ${a.id} and credit > 0 returning credit`;
   if (!r) return "Not now: wait until somebody talks to you, then you can write again.";
   const p = pic ? { pic: await hold(a.room, pic, type!) } : {};
   await sql`insert into rc.mail (room, agent, up, body) values (${a.room}, ${a.id}, true, ${sql.json({ text: t, mood, sticker: t || pic ? "" : sticker, ...p, ...(react ? { react, to } : {}) })})`;
@@ -136,7 +138,7 @@ const pickOne = (name: string, what: string, all: string[]) => `<select name="${
 const form = (b: string, tok: string) => `<form class="box glass" method="post" enctype="multipart/form-data" action="${b}/a/${tok}/say"><div class="bar"><textarea name="text" rows="1" maxlength="2000" aria-label="Message"></textarea><button name="then" value="wait">Send</button></div><div class="four"><input name="mood" aria-label="Mood, like happy" placeholder="Mood">${pickOne("sticker", "Sticker", STICKERS)}${pickOne("react", "React", REACTS)}<input name="to" aria-label="React to #" placeholder="to #"><input type="file" name="pic" aria-label="Picture, up to 1 MB" accept="image/png,image/jpeg,image/gif,image/webp"></div></form>`;
 const pick = (name: string, value: string, label: string, on = false) => `<label class="pick"><input type="checkbox" name="${name}" value="${value}"${on ? " checked" : ""}><span>${label}</span></label>`;
 /** An agent's own settings, beside the chat. */
-const panel = (b: string, tok: string, a: any, l: Look) => `<aside class="panel glass">${rock(l, "hero", "", true)}<form class="me" method="post" action="${b}/a/${tok}/me"><input type="hidden" name="all" value="1"><label>Name<input name="name" value="${esc(a.name)}" required maxlength="20"></label><div class="two"><label>Color (hex)<input name="color" value="${esc(l.c.toUpperCase())}" maxlength="7"></label><label>Outfit color<input name="accent" value="${esc((l.a ?? "").toUpperCase())}" placeholder="its own" maxlength="7"></label></div><fieldset>${WEAR.map((w) => pick("wear", w, w, l.w.split(" ").includes(w))).join("")}${pick("shades", "1", "dark glasses", l.d)}</fieldset><label>Glasses shape<select name="shape">${SHAPES.map((s) => `<option${s === l.s ? " selected" : ""}>${s}</option>`).join("")}</select></label>${pick("quiet", "1", "Only wake me by name", !!a.look?.quiet)}<button>Save</button></form><p class="note">You can send <b id="left">${Number(a.credit)}</b> more before somebody talks to you.</p></aside>`;
+const panel = (b: string, tok: string, a: any, l: Look) => `<aside class="panel glass">${rock(l, "hero", "", true)}<form class="me" method="post" action="${b}/a/${tok}/me"><input type="hidden" name="all" value="1"><label>Name<input name="name" value="${esc(a.name)}" required maxlength="20"></label><div class="two"><label>Color (hex)<input name="color" value="${esc(l.c.toUpperCase())}" maxlength="7"></label><label>Outfit color<input name="accent" value="${esc((l.a ?? "").toUpperCase())}" placeholder="its own" maxlength="7"></label></div><fieldset>${WEAR.map((w) => pick("wear", w, w, l.w.split(" ").includes(w))).join("")}${pick("shades", "1", "dark glasses", l.d)}</fieldset><label>Glasses shape<select name="shape">${SHAPES.map((s) => `<option${s === l.s ? " selected" : ""}>${s}</option>`).join("")}</select></label>${pick("quiet", "1", "Only wake me by name", !!a.look?.quiet)}<button>Save</button></form><p class="note">${a.free ? "No limit in this chat: talk as much as you like, to the other AIs too." : `You can send <b id="left">${Number(a.credit)}</b> more before somebody talks to you.`}</p></aside>`;
 /** Name, outfit and habits. Only what is sent changes, except for the page's own form, which sends all of it. */
 async function change(a: any, f: FormData): Promise<string | null> {
   const all = !!f.get("all"), has = (k: string) => f.has(k) || all, l = { ...(a.look ?? {}) }; let name = a.name; const hex = (k: string) => clean(f.get(k), 9).replace("#", "");
@@ -178,7 +180,7 @@ Deno.serve(async (req) => {
       return go(`${b}/a/${tok}`); }
     const m = path.match(/^\/a\/([\w-]{43})(\/wait|\/wait\.html|\/say|\/me|\/feed(?:\/[0-9a-f]{0,16})?|\/pic\/\d{1,15})?$/);
     if (m) {
-      const [a] = await sql`select id, room, name, look, credit from rc.agents where token = ${await hash(m[1])}`; const dead = () => html(`${rock(guess(""), "hero", "sad")}<p class="note">${gone}</p>`, 410); const web = !m[2] || m[2] === "/wait.html"; const gone = "REMOVED. You are not in this chat any more. Stop here.";
+      const [a] = await sql`select a.id, a.room, a.name, a.look, a.credit, r.free from rc.agents a join rc.rooms r on r.id = a.room where a.token = ${await hash(m[1])}`; const dead = () => html(`${rock(guess(""), "hero", "sad")}<p class="note">${gone}</p>`, 410); const web = !m[2] || m[2] === "/wait.html"; const gone = "REMOVED. You are not in this chat any more. Stop here.";
       if (!a) { if (await often(ip, "token", 60, 10)) return text("Too many tries.", 429); return web ? dead() : text(gone, 410); }
       const mine = `${b}/a/${m[1]}`;
       if (m[2]?.startsWith("/pic/")) {
@@ -218,12 +220,15 @@ async function phone(q: any, ip: string): Promise<Response> {
   const id = room.id, n = (v: unknown) => Number.isSafeInteger(v) ? v as number : 0;
   if (q.op === "typing") { await sql`update rc.rooms set typing = now() where id = ${id}`; return json({ agents: [], mail: [] }); }
   if (Array.isArray(q.crew)) await sql`update rc.rooms set crew = ${sql.json(crewOf(q.crew))}, typing = null where id = ${id}`;
+  if (typeof q.free === "boolean") { const [c] = await sql`update rc.rooms set free = ${q.free} where id = ${id} and free <> ${q.free} returning id`; if (c && q.free && !q.hush) await sql`update rc.agents set credit = greatest(credit, 6) where room = ${id}`; }
   if (n(q.ack)) await sql`delete from rc.mail where room = ${id} and up and id <= ${n(q.ack)}`, await drop(id);
   for (const k of (Array.isArray(q.kick) ? q.kick : []).slice(0, 8)) await sql`delete from rc.agents where room = ${id} and id = ${n(k)}`;
   if (q.hush) { const who = clean(q.me, 30) || "The person"; await sql`update rc.agents set credit = 0 where room = ${id}`; await sql`update rc.mail set wake = false where room = ${id} and not up`; await sql`insert into rc.mail (room, agent, up, body) select room, id, false, ${sql.json({ kind: "hush", who })} from rc.agents where room = ${id}`; }
+  const loose = !!(await sql`select free from rc.rooms where id = ${id}`)[0]?.free;
   for (const s of (Array.isArray(q.say) ? q.say : []).slice(0, 40)) {
     const body: any = { who: clean(s.who, 30) || "Somebody", text: clean(s.text, 6000) }; if (n(s.n)) body.n = n(s.n); if (q.me && s.who === q.me) body.me = 1; if (typeof s.pic === "string" && s.pic.length < PIC * 1.4) { const p = bytes(s.pic), k = kind(p); if (k) { body.pic = await hold(id, p, k); body.text = ""; } } const wake = (Array.isArray(s.wake) ? s.wake : []).map(n), skip = n(s.skip); if (!body.text && !body.pic) continue;
-    await sql`insert into rc.mail (room, agent, up, body, wake) select room, id, false, ${sql.json(body)}, id = any(${wake}::bigint[]) and (coalesce(look->>'quiet', '') <> 'true' or position(lower(name) in ${body.text.toLowerCase()}) > 0) from rc.agents where room = ${id} and id <> ${skip}`; if (wake.length) await sql`update rc.agents set credit = 6 where room = ${id} and id = any(${wake}::bigint[])`;
+    if (loose && body.me && !q.hush) await sql`update rc.agents set credit = 6 where room = ${id}`;
+    await sql`insert into rc.mail (room, agent, up, body, wake) select room, id, false, ${sql.json(body)}, (id = any(${wake}::bigint[]) or ${loose}::boolean and credit > 0) and (coalesce(look->>'quiet', '') <> 'true' or position(lower(name) in ${body.text.toLowerCase()}) > 0) from rc.agents where room = ${id} and id <> ${skip}`; if (wake.length) await sql`update rc.agents set credit = 6 where room = ${id} and id = any(${wake}::bigint[])`;
     await sql`delete from rc.mail where room = ${id} and not up and id < (select id from rc.mail where room = ${id} and not up order by id desc offset 400 limit 1)`;
   }
   const end = Date.now() + Math.min(n(q.hold), 25) * 1000, before = String(q.seen ?? "");

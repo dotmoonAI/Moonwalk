@@ -315,9 +315,34 @@ const MESH = { frame: ['Frame', 1], arms: ['Arms', 1], lens: ['Lenses', 1], hat:
 const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), light = h => { const [r, g, b] = rgbOf(h); return (r * .3 + g * .59 + b * .11) / 255; };
 const partColour = (gear, item, part) => gear.dye?.[item]?.[part] || (part === 'Lenses' && gear.shades ? '#1d1d1d' : part === 'Arms' ? gear.dye?.glasses?.Frame : 0) || PARTS[item][part];
 
+// No graphics chip: the same few calls, drawn point by point with a depth buffer. Slow, so only small pages use it.
+const plainGL = cv => {
+  const c = cv.getContext('2d'); if (!c) return null; let m, o, k, col, mask = true, at = {}, v = [0, 0, 1, 1], S = 2, W, H, Z, A, short; const no = () => ({});
+  return { soft: true, ARRAY_BUFFER: 1, ELEMENT_ARRAY_BUFFER: 2, FLOAT: 1, SHORT: 2, COLOR_BUFFER_BIT: 1, DEPTH_BUFFER_BIT: 2, createShader: no, shaderSource: no, compileShader: no, createProgram: no, attachShader: no, linkProgram: no, useProgram: no, getUniformLocation: (_, n) => n, getAttribLocation: no, enableVertexAttribArray: no, enable: no, disable: no, depthFunc: no, blendFunc: no, scissor: no, clearColor: no,
+    createBuffer: () => ({}), bindBuffer(t, b) { at[t] = b; }, bufferData(t, d) { at[t].d = d; }, vertexAttribPointer(_, n, type) { short = type === 2; },
+    viewport(...a) { v = a; }, colorMask(b) { mask = b; }, clear() { S = v[2] * v[3] > 2e5 ? 1 : 2; W = v[2] * S; H = v[3] * S; Z = new Float32Array(W * H).fill(-1e9); A = new Float32Array(W * H * 4); },
+    uniformMatrix3fv(_, t, a) { m = a; }, uniform3f(n, ...a) { if (n === 'o') o = a; else k = a; }, uniform4f(_, ...a) { col = a; },
+    drawElements(_, n) {
+      const d = at[1].d, ix = at[2].d, N = d.length / 3, P = new Float32Array(N * 3), f = short ? 1 / 32767 : 1;
+      for (let i = 0; i < N; i++) { const x = d[i * 3] * f, y = d[i * 3 + 1] * f, z = d[i * 3 + 2] * f; P[i * 3] = ((m[0] * x + m[3] * y + m[6] * z + o[0]) * k[0] + 1) / 2 * W; P[i * 3 + 1] = (1 - (m[1] * x + m[4] * y + m[7] * z + o[1]) * k[1] - k[2]) / 2 * H; P[i * 3 + 2] = m[2] * x + m[5] * y + m[8] * z + o[2]; }
+      for (let t = 0; t < n; t += 3) {
+        const a = ix[t] * 3, b = ix[t + 1] * 3, e = ix[t + 2] * 3, ax = P[a], ay = P[a + 1], bx = P[b], by = P[b + 1], ex = P[e], ey = P[e + 1], area = (bx - ax) * (ey - ay) - (by - ay) * (ex - ax); if (!area) continue;
+        const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, ex) - .5)), x1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, ex) - .5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, ey) - .5)), y1 = Math.min(H - 1, Math.floor(Math.max(ay, by, ey) - .5));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const X = x + .5, Y = y + .5, u = ((bx - X) * (ey - Y) - (by - Y) * (ex - X)) / area, w = ((ex - X) * (ay - Y) - (ey - Y) * (ax - X)) / area, q = 1 - u - w; if (u < 0 || w < 0 || q < 0) continue;
+          const i = y * W + x, z = u * P[a + 2] + w * P[b + 2] + q * P[e + 2]; if (z < Z[i]) continue; Z[i] = z; if (!mask) continue; const j = i * 4, r = 1 - col[3]; for (let g = 0; g < 4; g++) A[j + g] = col[g] + A[j + g] * r;
+        }
+      }
+    },
+    flush() {
+      const w = v[2], h = v[3], im = c.createImageData(w, h), out = im.data;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = [0, 0, 0, 0]; for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) { const j = ((y * S + b) * W + x * S + a) * 4; for (let g = 0; g < 4; g++) q[g] += A[j + g]; } const j = (y * w + x) * 4, al = q[3]; if (al) { for (let g = 0; g < 3; g++) out[j + g] = q[g] / al * 255; out[j + 3] = al / S / S * 255; } }
+      c.putImageData(im, v[0], cv.height - v[1] - h);
+    } };
+};
 const HOLD = {};   // a page can hand him more things to hold
 const Stage3D = (() => {
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true }) || (document.querySelector('i.rock') && plainGL(cv));
   if (!gl || !window.MODELS) return null;
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec3 p;uniform mat3 m;uniform vec3 o,k;void main(){vec3 q=m*p+o;gl_Position=vec4(q.x*k.x,q.y*k.y+k.z,-q.z*.3,1.);}'));
@@ -350,7 +375,7 @@ const Stage3D = (() => {
   // w, h in pixels; k pixels per radius; drop = how far his centre sits below the middle, in pixels
   // cell: his place on a shared sheet, so that many are drawn first and copied once
   const size = (w, h) => { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
-  return { cv, size, render(p, gear, w, h, k, drop, r0, fit, col, cell) {
+  return { cv, size, soft: !!gl.soft, render(p, gear, w, h, k, drop, r0, fit, col, cell) {
     const list = Object.keys(GEAR).filter(i => gear[i]); if (!list.length || fit < .02) return false;
     if (cell) { const y = cv.height - cell[1] - h; gl.enable(gl.SCISSOR_TEST); gl.scissor(cell[0], y, w, h); gl.viewport(cell[0], y, w, h); } else { size(w, h); gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, w, h); }
      gl.clearColor(0, 0, 0, 0); gl.colorMask(true, true, true, true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform3f(uk, 2 * k / w, 2 * k / h, -2 * drop / h);
@@ -364,7 +389,7 @@ const Stage3D = (() => {
         gl.uniform4f(uc, c[0] * a, c[1] * a, c[2] * a, a); put(g);
       }
     }
-    return true;
+    gl.flush(); return true;
   } };
 })();
 

@@ -9,7 +9,7 @@ p,a{color:#fff}small{font-size:13px}p{text-shadow:0 1px 6px rgba(20,50,100,.45)}
 .rock{display:inline-block;position:relative;width:34px;height:34px;flex:none}.rock canvas{position:absolute;left:-50%;top:-50%;width:200%;height:200%;pointer-events:none}
 .hero{align-self:center;width:128px;height:128px;margin:34px 0 26px}
 .crowd{display:flex;justify-content:center;gap:26px;margin-top:8px}
-.note{align-self:center;text-align:center;max-width:24em}
+.note{align-self:center;text-align:center;max-width:100%;overflow-wrap:anywhere;padding:0 10px}
 form{display:flex;flex-direction:column;gap:12px}
 .glass{border-radius:30px;padding:16px}
 label,legend{font-size:15px}fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}legend{margin-bottom:8px}
@@ -29,4 +29,4 @@ li .rock{position:absolute;left:-41px;bottom:-1px}li.me .rock{left:auto;right:-4
 li.pic{padding:0;background:none!important;box-shadow:none}li.pic b{margin:0 0 3px 6px;color:#fff}li.pic img{display:block;max-width:100%;max-height:420px;border-radius:21px}
 li.say{align-self:center;margin:6px 0;background:rgba(20,45,85,.35);font-size:14px;padding:6px 14px;border-radius:99px}
 .box{position:sticky;bottom:12px;z-index:2;gap:10px;border-radius:28px;padding:12px}
-.box .four{display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr;gap:7px;font-size:14px}.box .four>*{padding:7px 11px;font-size:14px}.box input[type=file]{font-size:13px;padding:6px 11px}.box input::file-selector-button{font:inherit;color:#fff;background:rgba(255,255,255,.2);border:0;border-radius:99px;padding:3px 10px;margin-right:8px}
+.box .four{display:grid;grid-template-columns:1.5fr .95fr .9fr .6fr;gap:7px;font-size:14px}.box .four>*{padding:7px 11px;font-size:14px}.box input[type=file]{font-size:13px;padding:6px 11px}.box input::file-selector-button{font:inherit;color:#fff;background:rgba(255,255,255,.2);border:0;border-radius:99px;padding:3px 10px;margin-right:8px}

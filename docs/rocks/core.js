@@ -315,6 +315,7 @@ const MESH = { frame: ['Frame', 1], arms: ['Arms', 1], lens: ['Lenses', 1], hat:
 const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), light = h => { const [r, g, b] = rgbOf(h); return (r * .3 + g * .59 + b * .11) / 255; };
 const partColour = (gear, item, part) => gear.dye?.[item]?.[part] || (part === 'Lenses' && gear.shades ? '#1d1d1d' : part === 'Arms' ? gear.dye?.glasses?.Frame : 0) || PARTS[item][part];
 
+const HOLD = {};   // a page can hand him more things to hold
 const Stage3D = (() => {
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!gl || !window.MODELS) return null;
@@ -336,7 +337,7 @@ const Stage3D = (() => {
   const mat = (m, s) => gl.uniformMatrix3fv(um, false, [0, 1, 2].flatMap(c => [0, 1, 2].map(r => m[r][c] * s)));
   // how each thing is held: R moves its pivot, M turns the model around that pivot
   const pose = (item, p, t) => {
-    const roll = Z(-p.roll), turn = mul(Y(p.yaw), X(p.pitch));
+    const roll = Z(-p.roll), turn = mul(Y(p.yaw), X(p.pitch)); if (HOLD[item]) return HOLD[item]({ mul, X, Y, Z, roll, turn }, p, t);
     if (item === 'glasses') { const M = mul(roll, turn); return { pivot: [0, .05, 1], R: M, M, follow: 1 }; }
     if (item === 'hat') {                                                                 // worn a little crooked, so you can see it turn; it also leans into each look and nod
       const lean = mul(roll, mul(Z(-.16 * Math.sin(p.yaw)), X(.13))), M = mul(lean, mul(Y(p.yaw), mul(X(p.pitch * 1.25), mul(Z(.13), X(-.05)))));

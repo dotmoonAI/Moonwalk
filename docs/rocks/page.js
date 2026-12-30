@@ -114,4 +114,4 @@ const pace = { t: [], sum: -1200, first: 0, done: false }; const keepUp = ms => 
 let last = performance.now(); const frame = dt => { clock2 += dt; clock += dt; for (const j of jobs.filter(j => j.at <= clock)) { jobs.splice(jobs.indexOf(j), 1); j.f(); } for (const s of scenes) if (s.on) { s.t += dt; fit(s); s.draw(s, dt); } }, loop = now => { const dt = Math.min(.04, (now - last) / 1000); keepUp(now - last); last = now; frame(dt); requestAnimationFrame(loop); }; document.fonts.ready.then(() => requestAnimationFrame(loop));
 }
 
-new IntersectionObserver((e, o) => e[0].isIntersecting && (e[0].target.classList.add('in'), o.disconnect()), { threshold: .35 }).observe($('#chat'));
+new IntersectionObserver((e, o) => e[0].isIntersecting && (e[0].target.classList.add('in'), o.disconnect()), { threshold: .35 }).observe(document.querySelector('#chat'));

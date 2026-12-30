@@ -115,3 +115,5 @@ let last = performance.now(); const frame = dt => { clock2 += dt; clock += dt; f
 }
 
 new IntersectionObserver((e, o) => e[0].isIntersecting && (e[0].target.classList.add('in'), o.disconnect()), { threshold: .35 }).observe(document.querySelector('#chat'));
+// The newest Rocks Chat, whatever its file is called. Without an answer the button opens the release page.
+fetch('https://api.github.com/repos/dotmoonAI/rocks-chat/releases/latest').then(r => r.ok ? r.json() : null).then(r => { const a = r && r.assets.find(a => a.name.endsWith('.apk')); if (a && a.browser_download_url.startsWith('https://github.com/dotmoonAI/rocks-chat/')) document.querySelector('#chatapk').href = a.browser_download_url; }).catch(() => {});

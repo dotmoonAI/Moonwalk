@@ -3,7 +3,7 @@ name = "moonwalk"
 version = "0.8.1"
 description = "Say what you want done, and Moonwalk does it on your computer."
 authors = ["DotMoon"]
-license-file = "../LICENSE"
+license = "AGPL-3.0-only"
 edition = "2021"
 publish = false
 

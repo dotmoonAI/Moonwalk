@@ -71,7 +71,18 @@ The app is written in Rust and draws with the web engine already in Windows, so 
 
 ## License
 
-© 2026 DotMoon. All rights reserved. Look at the code all you want, but it isn't open source: you can't copy it, sell it or build on it without our permission. See the [license](LICENSE).
+Copyright (C) 2026 DotMoon. Licensed under the [GNU AGPL-3.0](LICENSE) (AGPL-3.0-only). You can use it, change it and share it. Keep the credit to DotMoon, and keep your copy open under the same license, also when people use it over a network. It comes with no warranty.
+
+The names "DotMoon" and "Moonwalk" and their logos are not part of the license: give your version its own name.
+
+Not ours, and under their own licenses:
+
+- Hanken Grotesk font: SIL Open Font License 1.1.
+- Inter font: SIL Open Font License 1.1.
+- Speech models in `app/ear`: Apache 2.0 and MIT. See [`app/ear/README.md`](app/ear/README.md).
+- three.js in `docs/day/moon`: MIT.
+- Spoken lines, sounds and music made with ElevenLabs: ElevenLabs' terms apply.
+- The marks of other companies, which belong to them.
 
 [Privacy](https://dotmoon.vercel.app/privacy) · [Terms](https://dotmoon.vercel.app/terms)
 
